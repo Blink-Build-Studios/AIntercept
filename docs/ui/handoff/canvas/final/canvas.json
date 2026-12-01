@@ -400,8 +400,8 @@
    "x": 27360,
    "y": 0,
    "w": 1440,
-   "h": 6620,
-   "title": "Turns & work · round 19",
+   "h": 6720,
+   "title": "Turns & work · round 20",
    "page": "components"
   },
   "SessionContent.dc.html": {
@@ -420,6 +420,70 @@
    "h": 1760,
    "title": "Person page · Work tab · with content recorded",
    "expand": "fill",
+   "page": "screens"
+  },
+  "CompAttribution.dc.html": {
+   "x": 28880,
+   "y": 0,
+   "w": 1440,
+   "h": 7540,
+   "title": "Attribution · round 21",
+   "page": "components"
+  },
+  "Attribution.dc.html": {
+   "x": -3040,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution page · partial (regression)",
+   "page": "screens"
+  },
+  "AttributionLong.dc.html": {
+   "x": -1520,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution · very long list",
+   "page": "screens"
+  },
+  "AttributionNoDirectory.dc.html": {
+   "x": 0,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution · admin directory not configured",
+   "page": "screens"
+  },
+  "AttributionComplete.dc.html": {
+   "x": 1520,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution · everything attributed",
+   "page": "screens"
+  },
+  "AttributionEmpty.dc.html": {
+   "x": 3040,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution · no traffic yet",
+   "page": "screens"
+  },
+  "AttributionLoading.dc.html": {
+   "x": 4560,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution · loading",
+   "page": "screens"
+  },
+  "AttributionError.dc.html": {
+   "x": 6080,
+   "y": 9200,
+   "w": 1440,
+   "h": 1600,
+   "title": "Attribution · endpoint error",
    "page": "screens"
   }
  },
@@ -470,7 +534,15 @@
   "ExpActivity.dc.html",
   "ExpScale.dc.html",
   "ExpLongContent.dc.html",
-  "CompTurns.dc.html"
+  "CompTurns.dc.html",
+  "CompAttribution.dc.html",
+  "Attribution.dc.html",
+  "AttributionLong.dc.html",
+  "AttributionNoDirectory.dc.html",
+  "AttributionComplete.dc.html",
+  "AttributionEmpty.dc.html",
+  "AttributionLoading.dc.html",
+  "AttributionError.dc.html"
  ],
  "notes": {
   "n1": {
