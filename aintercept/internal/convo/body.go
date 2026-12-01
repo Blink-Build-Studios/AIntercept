@@ -114,7 +114,17 @@ func DecideBody(format string, body []byte, dec Deciders) (out []byte, stopped b
 			tc.Arguments, argKey = it.Arguments, "arguments"
 		case format == FormatResponses && it.Type == "custom_tool_call":
 			tc.Arguments, tc.Custom, argKey = string(it.Input), true, "input"
+		case format == FormatAnthropic && advisoryBlock(it.Type):
+			tc.Arguments, tc.Advisory = string(it.Input), true
+		case format == FormatResponses && advisoryItem(it.Type):
+			tc.Name, tc.Arguments, tc.Advisory = firstOf(it.Name, it.Type), string(b.raw), true
 		default:
+			continue
+		}
+		if tc.Advisory { // the provider ran it: told, never changed
+			if dec.ToolCall != nil {
+				dec.ToolCall(tc)
+			}
 			continue
 		}
 		if dec.ToolCall == nil {

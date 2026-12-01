@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-timeline-error",
+  "captured": "2026-11-20",
+  "notes": "claude.ai StreamTimeline ended by an error in Connect's end-of-stream message."
+}

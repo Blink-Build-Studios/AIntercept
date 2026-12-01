@@ -33,6 +33,10 @@ func (r Request) IDs(seed string) []string {
 	prev := h.Sum(nil)
 	out := make([]string, len(r.Messages))
 	for i, m := range r.Messages {
+		if m.ID != "" { // the provider's own id
+			out[i] = m.ID
+			continue
+		}
 		h.Reset()
 		h.Write(prev)
 		field(string(m.Role))
@@ -72,6 +76,9 @@ type Edit struct {
 // media stays). Media, opaque parts and server tools' structured results
 // can't be edited.
 func (r Request) Apply(edits []Edit) ([]byte, error) {
+	if ClaudeAI(r.Format) {
+		return r.applyOwn(edits)
+	}
 	type splice struct {
 		span Span
 		with []byte

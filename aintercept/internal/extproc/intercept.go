@@ -29,7 +29,9 @@ type interceptState struct {
 	// The request's format, when its reply goes to OnReply and OnToolCall;
 	// observe: the reply's stream, or its body held whole.
 	replyFormat string
+	replyID     string // the reply's id, when the request named it (claude.ai)
 	reply       *convo.Stream
+	connect     connectSplitter // a Connect stream's reply (claude.ai's timeline), cut into envelopes
 	replyBody   []byte
 	replyTrunc  bool
 	// replyKind is what the reply is (from its content-type, or sniffed from
@@ -114,13 +116,19 @@ func (st *streamState) icState() *interceptState {
 
 // callInfo describes the call for OnCallStart, parsing the request body.
 func (srv *Server) callInfo(st *streamState, body []byte) *interceptor.CallInfo {
-	return &interceptor.CallInfo{
+	ci := &interceptor.CallInfo{
 		CallID: st.correlationID, Enforce: st.enforce, WebSocket: st.wsRequested,
 		Host: st.host, Method: st.method, Path: st.path, StartNS: st.reqStartNS,
 		KeyHash: st.keyHash, KeyHint: st.keyHint, IP: st.ip, Auth: st.auth,
 		Headers: st.reqHeaders, Summary: events.SummarizeRequest(st.host, st.path, st.reqHeaders, body),
 		RequestBytes: len(body), Identities: srv.ids, Lookup: st.lookup,
 	}
+	if ci.Summary.Model == "" && len(body) > 0 && isConnectRPC(st.path) { // a binary body the summary can't read
+		if plain, err := events.DecodeBody(body, st.reqHeaders["content-encoding"]); err == nil {
+			ci.Summary.Model = convo.ModelOf(st.host, st.path, plain)
+		}
+	}
+	return ci
 }
 
 // observeStart queues OnCallStart (and, with content, OnRequest) once
@@ -145,7 +153,7 @@ func (srv *Server) observeStart(st *streamState) {
 			if r, ok := srv.parseRequest(st, plain); ok {
 				srv.ic.ObserveRequest(ic.call, r)
 				if srv.holdsReply(r.Format) {
-					ic.replyFormat = r.Format
+					ic.replyFormat, ic.replyID = r.Format, r.Reply
 				}
 			}
 		}
@@ -264,6 +272,10 @@ func (srv *Server) observeReply(st *streamState, chunk []byte, eos bool) {
 // reply without a content-type is sniffed from its first bytes.
 func (srv *Server) followReply(st *streamState, chunk []byte, eos bool) {
 	ic := st.ic
+	if ic.replyFormat == convo.FormatClaudeAITimeline { // a Connect stream, whatever its content-type says
+		srv.followConnect(st, chunk, eos)
+		return
+	}
 	if ic.replyKind == kindUnknown {
 		if k := replyKindOf(st.respHeaders["content-type"]); k != kindUnknown {
 			ic.replyKind = k
@@ -283,6 +295,7 @@ func (srv *Server) followReply(st *streamState, chunk []byte, eos bool) {
 	case kindSSE:
 		if ic.reply == nil {
 			ic.reply = convo.NewStream(ic.replyFormat, convo.SSE, srv.observers(st))
+			ic.reply.SetReply(ic.replyID)
 		}
 		for _, ev := range ic.sse.feed(chunk) {
 			ic.reply.Feed(ev.name, ev.data, ev.raw)
@@ -301,6 +314,33 @@ func (srv *Server) followReply(st *streamState, chunk []byte, eos bool) {
 		if eos {
 			ic.replyBody = nil
 		}
+	}
+}
+
+// followConnect reads a Connect stream's reply (observe): envelope by
+// envelope as they come (a timeline stays open for minutes, and may never
+// end cleanly), each compressed one decompressed on its own.
+func (srv *Server) followConnect(st *streamState, chunk []byte, eos bool) {
+	ic := st.ic
+	if ic.reply == nil {
+		ic.reply = newTimeline(srv.observers(st))
+	}
+	envs, over := ic.connect.feed(chunk)
+	if over {
+		srv.ic.Unparsed("reply over the buffer")
+		ic.replyFormat = ""
+		return
+	}
+	for _, env := range envs {
+		if env.bad {
+			srv.ic.Unparsed("undecodable reply")
+			continue
+		}
+		ic.reply.Feed(env.name(), env.data, env.raw)
+	}
+	ic.reply.Pump()
+	if eos {
+		ic.reply.Flush()
 	}
 }
 

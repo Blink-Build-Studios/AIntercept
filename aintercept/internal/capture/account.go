@@ -255,6 +255,9 @@ func readsOf(host, path string, status int, resp bool) (all bool, fields []strin
 	}
 	if resp && status >= 400 { // events.APIError
 		fields = append(fields, "error.type", "error.message", "error.code", "detail", "message")
+		if strings.HasPrefix(p, "/claudeai-rpc/") { // a Connect error: its code and details' types (TestErrorShapesMatchCorpus)
+			fields = append(fields, "code", "details[].type")
+		}
 	}
 	switch {
 	case resp && strings.HasPrefix(p, "/v1/messages/count_tokens"): // the count of input tokens
@@ -400,6 +403,13 @@ func reduceScalar(raw string) string {
 // BodyOf anonymizes a call's body (plain: decoded) as the code reads it: all
 // of it, or only some fields (readsOf).
 func (a *Anonymizer) BodyOf(plain []byte, contentType, host, path string, status int, resp bool) ([]byte, error) {
+	if host == "claude.ai" && strings.HasPrefix(path, "/claudeai-rpc/") && len(plain) > 0 && !json.Valid(plain) {
+		// Connect-RPC: protobuf (an error is JSON, read as any).
+		if strings.HasPrefix(contentType, "application/connect+") || strings.Contains(contentType, "event-stream") {
+			return a.Connect(plain)
+		}
+		return a.Proto(plain)
+	}
 	all, fields := readsOf(host, path, status, resp)
 	if all || len(plain) == 0 {
 		return a.Body(plain, contentType)

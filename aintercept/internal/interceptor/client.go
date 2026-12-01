@@ -167,6 +167,9 @@ type Client struct {
 	verdicts map[string]*callVerdicts
 	// unparsedWhy counts the unparsed requests by reason.
 	unparsedWhy map[string]uint64
+	// notApplied counts the answers recorded, not applied, because they
+	// can't change anything: by callback and reason ("tool_call:advisory").
+	notAppliedN map[string]uint64
 
 	queued, dropped, delivered, failed, decided, decideFailed, unparsed, heldCalls atomic.Uint64
 	// noNew counts requests with no new messages: no OnRequest.
@@ -705,6 +708,10 @@ type Stats struct {
 	// HeldForIdentity: observed calls whose callbacks waited for their
 	// credential's lookup (in a buffer of their own, not the queues).
 	HeldForIdentity uint64 `json:"held_for_identity"`
+	// NotApplied: answers (Replace, Respond) recorded and not applied
+	// because they can't change anything, by "callback:reason" (advisory:
+	// the provider already acted; signed: a device-signed send).
+	NotApplied map[string]uint64 `json:"not_applied,omitempty"`
 }
 
 // Stats returns the counters.
@@ -714,8 +721,21 @@ func (c *Client) Stats() Stats {
 		Queued: c.queued.Load(), Dropped: c.dropped.Load(), Delivered: c.delivered.Load(),
 		Failed: c.failed.Load(), Decided: c.decided.Load(), DecideFailed: c.decideFailed.Load(),
 		Unparsed: c.unparsed.Load(), UnparsedReasons: c.unparsedReasons(), NoNewMessages: c.noNew.Load(),
-		HeldForIdentity: c.heldCalls.Load(),
+		HeldForIdentity: c.heldCalls.Load(), NotApplied: c.notAppliedCounts(),
 	}
+}
+
+func (c *Client) notAppliedCounts() map[string]uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.notAppliedN) == 0 {
+		return nil
+	}
+	out := make(map[string]uint64, len(c.notAppliedN))
+	for k, v := range c.notAppliedN {
+		out[k] = v
+	}
+	return out
 }
 
 func (c *Client) unparsedReasons() map[string]uint64 {

@@ -46,6 +46,9 @@ func (srv *Server) readRequest(st *streamState, body []byte) (convo.Request, boo
 func (srv *Server) respondHTTP(st *streamState, ci *interceptor.CallInfo, r convo.Request, ok bool, d interceptor.Decision) ([]*extprocv3.ProcessingResponse, []byte) {
 	switch {
 	case !ok:
+	case r.Signed: // a device-signed send: what it says can't change
+		srv.ic.NotApplied(st.correlationID, d, interceptor.ReasonSigned)
+		return nil, nil
 	case r.Chained:
 		if b, err := r.Rewrite(d.Text); err == nil {
 			srv.ic.Responded(st.correlationID, d, "rewritten")
@@ -114,7 +117,11 @@ func (srv *Server) holdsReplies() bool { return srv.ic.Replies() || srv.ic.ToolC
 // holdsReply reports whether a reply to a request in format goes to the
 // Interceptor.
 func (srv *Server) holdsReply(format string) bool {
-	return srv.holdsReplies() && (format == convo.FormatAnthropic || format == convo.FormatResponses || format == convo.FormatChat)
+	switch format {
+	case convo.FormatAnthropic, convo.FormatResponses, convo.FormatChat, convo.FormatClaudeAITimeline, convo.FormatClaudeAIREST:
+		return srv.holdsReplies()
+	}
+	return false // claude.ai's PerformAction: its reply is a timestamp; the turn's is on the timeline
 }
 
 // deciders ask OnReply and OnToolCall about the stream's reply (enforce).
@@ -162,9 +169,15 @@ func (srv *Server) holdReplyHeaders(st *streamState) []*extprocv3.ProcessingResp
 	case st.status != 200:
 	case st.respEncoding != "":
 		srv.undecodable(st, "reply with content-encoding "+st.respEncoding)
+	case st.ic.replyFormat == convo.FormatClaudeAITimeline:
+		// A Connect stream, whatever its content-type says.
+		e.mode = respConnect
+		e.tools = newTimeline(srv.deciders(st))
+		return []*extprocv3.ProcessingResponse{headersResponse(false, []string{"content-length"})}
 	case strings.Contains(ct, "text/event-stream"):
 		e.mode = respToolsSSE
 		e.tools = convo.NewStream(st.ic.replyFormat, convo.SSE, srv.deciders(st))
+		e.tools.SetReply(st.ic.replyID)
 		return []*extprocv3.ProcessingResponse{headersResponse(false, []string{"content-length"})}
 	case strings.Contains(ct, "json"):
 		e.mode, e.respHeld = respToolsWhole, true

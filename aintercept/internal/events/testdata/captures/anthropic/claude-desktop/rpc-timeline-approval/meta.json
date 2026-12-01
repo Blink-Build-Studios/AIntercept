@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-timeline-approval",
+  "captured": "2026-11-20",
+  "notes": "claude.ai StreamTimeline: a control request asking to approve an MCP tool call (told to OnToolCall as advisory)."
+}

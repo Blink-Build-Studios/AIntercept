@@ -68,6 +68,19 @@ func (s *Stream) pass(h held) []byte {
 		t.held = append(t.held, h)
 		return nil
 	}
+	if s.text != nil {
+		return s.wireOf(h, s.text.released.String())
+	}
+	return s.wireOf(h, "")
+}
+
+// wireOf is an event as it goes out: as received, or on claude.ai's
+// timeline re-encoded to repeat the text the client has (client: the open
+// block's text so far, as released).
+func (s *Stream) wireOf(h held, client string) []byte {
+	if h.fix && s.format == FormatClaudeAITimeline {
+		return s.timelineWire(h, client)
+	}
 	return h.wire
 }
 
@@ -108,6 +121,9 @@ func (s *Stream) endText() []byte {
 	}
 	out := s.decideText(true)
 	s.text = nil
+	if s.format == FormatClaudeAITimeline {
+		s.tl.client[t.key.item] = t.released.String()
+	}
 	if t.changed && t.key.item != "" {
 		if s.texts[t.key.item] == nil {
 			s.texts[t.key.item] = map[int]string{}
@@ -138,6 +154,13 @@ func (s *Stream) answerText(a Answer, done bool) []byte {
 		}
 		a = Answer{}
 	case Respond:
+		if s.format == FormatClaudeAITimeline {
+			// The conversation's channel stays open: the text replaces the
+			// pending text, and the rest of the message's text is dropped.
+			s.freeze(t.key.item)
+			a.Verdict = Replace
+			break
+		}
 		out := append(s.frame(t.held[0].name, s.textData(t.held[0], a.Text)), s.textEnd(t, t.released.String()+a.Text)...)
 		s.ended = true
 		t.held, t.heldN = nil, 0
@@ -153,6 +176,13 @@ func (s *Stream) answerText(a Answer, done bool) []byte {
 	}
 	cut := len(pending) - keep // the text released (or replaced) ends here
 	replace := a.Verdict == Replace
+	base := t.released.String()
+	client := func(n int) string { // the client's text of the block once out has gone
+		if replace {
+			return base + a.Text
+		}
+		return base + pending[:n]
+	}
 	var out []byte
 	if replace && a.Text != "" {
 		out = s.frame(t.held[0].name, s.textData(t.held[0], a.Text))
@@ -164,7 +194,7 @@ func (s *Stream) answerText(a Answer, done bool) []byte {
 		case len(rest) > 0: // after the cut: still held
 			rest = append(rest, h)
 		case h.typ != "text":
-			out = append(out, h.wire...)
+			out = append(out, s.wireOf(h, client(n))...)
 		case n+len(h.text) <= cut && (cut > n || h.text == ""): // released whole
 			n += len(h.text)
 			if !replace {
@@ -224,7 +254,9 @@ func (s *Stream) renumber(h held) held {
 // textData is h's data (a text delta) carrying text instead.
 func (s *Stream) textData(h held, text string) []byte {
 	switch s.format {
-	case FormatAnthropic:
+	case FormatClaudeAITimeline:
+		return timelineDelta(h.data, text)
+	case FormatAnthropic, FormatClaudeAIREST:
 		return set(h.data, "delta", obj("type", "text_delta", "text", text))
 	case FormatResponses:
 		return set(h.data, "delta", jsonString(text))
@@ -247,7 +279,7 @@ func (s *Stream) dropped(h held) []byte {
 func (s *Stream) textEnd(t *textBlock, full string) []byte {
 	var out []byte
 	switch s.format {
-	case FormatAnthropic:
+	case FormatAnthropic, FormatClaudeAIREST:
 		evs := anthropicText(t.key.index, "")[2:] // the block's stop, end_turn
 		for _, ev := range evs {
 			out = append(out, s.frame(eventType(ev), ev)...)

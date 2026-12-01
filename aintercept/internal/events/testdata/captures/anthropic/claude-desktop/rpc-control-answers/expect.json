@@ -1,0 +1,96 @@
+{
+  "call.client_version": "5.0",
+  "call.host": "claude.ai",
+  "call.ip": "192.0.2.2",
+  "call.key_hash": "9390f04c14d7c9f596b6730bd9c2566a",
+  "call.key_hint": "sk-ant…SESS",
+  "call.kind": "config",
+  "call.method": "POST",
+  "call.org_id": "00000000-0000-4000-8000-000000000009",
+  "call.path": "/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction",
+  "call.request_id": "req_000XxXxXxx00Xx0xx0x0XX12",
+  "call.status": 200,
+  "call.user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
+  "convo.chained": true,
+  "convo.format": "claude_ai_rpc",
+  "convo.messages": [
+    {
+      "parts": [
+        {
+          "call_id": "00000000000000000000000000000011",
+          "kind": "tool_result",
+          "size": 29
+        }
+      ],
+      "role": "tool"
+    }
+  ],
+  "convo.new": [
+    0
+  ],
+  "interceptor.callbacks": [
+    "start",
+    "request",
+    "complete"
+  ],
+  "on_call_complete.call.api": "API_CLAUDE_AI_WEB",
+  "on_call_complete.call.client.user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
+  "on_call_complete.call.host": "claude.ai",
+  "on_call_complete.call.identity.ip": "192.0.2.2",
+  "on_call_complete.call.identity.key_hash": "9390f04c14d7c9f596b6730bd9c2566a",
+  "on_call_complete.call.identity.key_hint": "sk-ant…SESS",
+  "on_call_complete.call.identity.org_id": "00000000-0000-4000-8000-000000000009",
+  "on_call_complete.call.method": "POST",
+  "on_call_complete.call.mode": "MODE_OBSERVE",
+  "on_call_complete.call.path": "/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction",
+  "on_call_complete.call.provider": "PROVIDER_ANTHROPIC",
+  "on_call_complete.call.transport": "TRANSPORT_HTTP",
+  "on_call_complete.response.status": 200,
+  "on_call_start.call.api": "API_CLAUDE_AI_WEB",
+  "on_call_start.call.client.headers.anthropic-client-platform": "xxxxxxx_xxx",
+  "on_call_start.call.client.headers.user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
+  "on_call_start.call.client.headers.x-organization-uuid": "00000000-0000-4000-8000-000000000009",
+  "on_call_start.call.client.user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
+  "on_call_start.call.host": "claude.ai",
+  "on_call_start.call.identity.ip": "192.0.2.2",
+  "on_call_start.call.identity.key_hash": "9390f04c14d7c9f596b6730bd9c2566a",
+  "on_call_start.call.identity.key_hint": "sk-ant…SESS",
+  "on_call_start.call.identity.org_id": "00000000-0000-4000-8000-000000000009",
+  "on_call_start.call.method": "POST",
+  "on_call_start.call.mode": "MODE_OBSERVE",
+  "on_call_start.call.path": "/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction",
+  "on_call_start.call.provider": "PROVIDER_ANTHROPIC",
+  "on_call_start.call.transport": "TRANSPORT_HTTP",
+  "on_request.chained": true,
+  "on_request.format": "claude_ai_rpc",
+  "on_request.messages": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "parts": [
+        {
+          "id": "00000000-0000-4000-8000-000000000010/0",
+          "size": "29",
+          "tool_result": {
+            "call_id": "00000000000000000000000000000011",
+            "text": "{\"q0\":\"Xxx, xxxx xxx xxxxxx\"}"
+          }
+        }
+      ],
+      "role": "ROLE_TOOL"
+    }
+  ],
+  "on_request.total_messages": 1,
+  "row.client.anthropic-client-platform": "xxxxxxx_xxx",
+  "row.client.user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
+  "row.client.x-organization-uuid": "00000000-0000-4000-8000-000000000009",
+  "row.host": "claude.ai",
+  "row.ip": "192.0.2.2",
+  "row.key_hash": "9390f04c14d7c9f596b6730bd9c2566a",
+  "row.key_hint": "sk-ant…SESS",
+  "row.method": "POST",
+  "row.path": "/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction",
+  "row.provider.anthropic-workspace-id": "wrkspc_00XxXxxxXx00XXXxXxXx0X10",
+  "row.provider.request-id": "req_000XxXxXxx00Xx0xx0x0XX12",
+  "row.provider_org_id": "00000000-0000-4000-8000-000000000009",
+  "row.status": 200
+}

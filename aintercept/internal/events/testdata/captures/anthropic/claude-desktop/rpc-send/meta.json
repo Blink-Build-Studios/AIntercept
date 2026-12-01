@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-send",
+  "captured": "2026-12-01",
+  "notes": "claude.ai Connect-RPC PerformAction from the desktop app: a send (the prompt, its model). Protobuf without a schema, anonymized field by field (capture.Proto)."
+}

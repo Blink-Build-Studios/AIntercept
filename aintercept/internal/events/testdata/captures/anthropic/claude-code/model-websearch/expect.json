@@ -65,6 +65,7 @@
   "interceptor.callbacks": [
     "start",
     "request",
+    "tool_call",
     "reply",
     "reply",
     "reply",
@@ -318,6 +319,21 @@
     }
   ],
   "on_request.total_messages": 1,
+  "on_tool_call.message": {
+    "id": "srvtoolu_00XxXxxXXxxXxxxxxXXxxx23",
+    "parts": [
+      {
+        "id": "srvtoolu_00XxXxxXXxxXxxxxxXXxxx23/0",
+        "size": "49",
+        "tool_call": {
+          "arguments": "{\"query\": \"Xxxxxx Xxxxxxxxx Xxxxxxx xxxxxx xxxx\"}",
+          "call_id": "srvtoolu_00XxXxxXXxxXxxxxxXXxxx23",
+          "name": "web_search"
+        }
+      }
+    ],
+    "role": "ROLE_ASSISTANT"
+  },
   "row.account_uuid": "00000000-0000-4000-8000-000000000015",
   "row.client.anthropic-client-platform": "xxxxxxx_xxx",
   "row.client.user-agent": "claude-cli/2.1.326 (external, claude-desktop, agent-sdk/0.3.326)",
