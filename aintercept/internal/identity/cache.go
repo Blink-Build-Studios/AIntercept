@@ -210,6 +210,10 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 	}
 	r, token := c.resolver(host, hdrs)
 	if r == nil {
+		if tok := events.APIKey(hdrs); tok != "" {
+			req := requestOf(hdrs)
+			c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: tokenKind(tok), Client: req.Client, Route: req.Route})
+		}
 		c.mu.Unlock()
 		return nil
 	}
@@ -307,7 +311,7 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, req Failure, 
 	if errors.As(err, &se) {
 		req.Status = se.Code
 	}
-	c.stats.note(r.Name(), res, req)
+	c.stats.note(r.Name(), res, res == "ok" && !o.Person(), req)
 	c.stats.lookupMS.add(took)
 	switch {
 	case res == "ok":

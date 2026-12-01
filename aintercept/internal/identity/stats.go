@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -12,6 +13,7 @@ type counters struct {
 	lookups  map[string]uint64            // by result
 	resolver map[string]map[string]uint64 // by resolver, then result
 	failures []Failure                    // the latest, oldest first
+	noRes    map[NoResolver]uint64        // calls, by what's safe to show (Calls zero)
 	lookupMS hist
 	waitMS   map[string]*hist // by mode: observe, enforce
 	hits     map[string]uint64
@@ -22,6 +24,7 @@ type counters struct {
 func (s *counters) init() {
 	s.lookups = map[string]uint64{}
 	s.resolver = map[string]map[string]uint64{}
+	s.noRes = map[NoResolver]uint64{}
 	s.waitMS = map[string]*hist{"observe": {}, "enforce": {}}
 	s.hits = map[string]uint64{}
 }
@@ -42,15 +45,42 @@ type Failure struct {
 	At       string `json:"at"`
 }
 
-// note counts a lookup's result for its resolver, and keeps it when it
-// failed. Called with Cache.mu held.
-func (s *counters) note(resolver, res string, f Failure) {
+// maxNoResolver bounds the kinds of credential without a resolver /stats
+// counts.
+const maxNoResolver = 200
+
+// NoResolver is a kind of credential no resolver takes, with only what's
+// safe to show: the host, the token's type marker (tokenKind), the client,
+// the request's first two path segments; and how many calls carried one.
+type NoResolver struct {
+	Host   string `json:"host"`
+	Kind   string `json:"kind"`
+	Client string `json:"client,omitempty"`
+	Route  string `json:"route,omitempty"`
+	Calls  uint64 `json:"calls"`
+}
+
+// noResolver counts a call whose credential no resolver takes. Called with
+// Cache.mu held.
+func (s *counters) noResolver(k NoResolver) {
+	if _, ok := s.noRes[k]; ok || len(s.noRes) < maxNoResolver {
+		s.noRes[k]++
+	}
+}
+
+// note counts a lookup's result for its resolver (and, for an answer that
+// names only an organization, org_only too), and keeps it when it failed.
+// Called with Cache.mu held.
+func (s *counters) note(resolver, res string, orgOnly bool, f Failure) {
 	m := s.resolver[resolver]
 	if m == nil {
 		m = map[string]uint64{}
 		s.resolver[resolver] = m
 	}
 	m[res]++
+	if orgOnly {
+		m["org_only"]++
+	}
 	if res == "ok" {
 		return
 	}
@@ -134,6 +164,7 @@ type Stats struct {
 	Lookups         map[string]uint64            `json:"lookups"`
 	ByResolver      map[string]map[string]uint64 `json:"by_resolver"`
 	RecentFailures  []Failure                    `json:"recent_failures"`
+	NoResolver      []NoResolver                 `json:"no_resolver"`
 	LookupMS        map[string]uint64            `json:"lookup_ms"`
 	WaitMS          map[string]map[string]uint64 `json:"wait_ms"`
 	AccountMismatch uint64                       `json:"account_mismatch"`
@@ -157,6 +188,16 @@ func (c *Cache) Stats() Stats {
 		s.ByResolver[r] = maps.Clone(m)
 	}
 	s.RecentFailures = slices.Clone(c.stats.failures)
+	for k, n := range c.stats.noRes {
+		k.Calls = n
+		s.NoResolver = append(s.NoResolver, k)
+	}
+	slices.SortFunc(s.NoResolver, func(a, b NoResolver) int {
+		if a.Calls != b.Calls {
+			return cmp.Compare(b.Calls, a.Calls)
+		}
+		return cmp.Compare(a.Host+a.Kind+a.Client+a.Route, b.Host+b.Kind+b.Client+b.Route)
+	})
 	for k, h := range c.stats.waitMS {
 		s.WaitMS[k] = h.out()
 	}

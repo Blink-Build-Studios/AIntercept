@@ -157,6 +157,7 @@ What each credential resolves to today:
 | Credential | Claims | Observe | Lookup | Resolves to |
 |---|---|---|---|---|
 | Anthropic OAuth (`sk-ant-oat…`, Claude Code) | — (opaque) | `/api/oauth/profile`, `/api/claude_cli/bootstrap` | `GET https://api.anthropic.com/api/oauth/profile`, `Authorization: Bearer` (the client's own call) | person (account, email, name) and org: `CREDENTIAL` |
+| Anthropic OAuth without the profile scope (`claude setup-token`, the Agent SDK's token, the Claude desktop app's environment runner): the profile answers 403 `oauth_scope_insufficient` | — | — | then `GET https://api.anthropic.com/api/claude_code/policy_limits` (the client's own call, which these tokens reach), reading its `anthropic-organization-id` header | the org only: no endpoint these tokens reach names the person |
 | Anthropic API key (`sk-ant-api…`) | — | — | `GET https://api.anthropic.com/v1/organizations/me`, `x-api-key`, `anthropic-version: 2023-06-01` | the org; the person who created the key when the Anthropic admin directory is on (`observer.identityDirectory.anthropic.adminKeySecret`: the org's keys are listed with the Admin API, and a key whose `partial_key_hint` matches exactly one is attributed to its creator): `CREDENTIAL` |
 | OpenAI API key (`sk-…` on `api.openai.com`) | — | — | `GET https://api.openai.com/v1/me`, `Authorization: Bearer` | person and default org: `CREDENTIAL` |
 | ChatGPT / Codex (JWT bearer on `chatgpt.com`) | email, name, account (`events.AuthIdentityFromHeaders`) | — | `GET https://chatgpt.com/backend-api/wham/accounts/check` (Codex's own call), which lists the accounts a token ChatGPT accepts can reach | the claims, confirmed when the claims' account is listed: `CREDENTIAL`; else `CLAIMS` |
@@ -164,17 +165,22 @@ What each credential resolves to today:
 | claude.ai session (`sessionKey` cookie on `claude.ai`; the web app and the Claude desktop app) | — | — | `GET https://claude.ai/api/account`, `Cookie: sessionKey=…` and `anthropic-client-platform: web_claude_ai` (never the request's other cookies) | person (account, email, name), and the org when the account belongs to exactly one: `CREDENTIAL` |
 
 Each lookup's outcome is counted per resolver in the observer's `/stats`
-(`identity.by_resolver`: `ok`, `unauthorized`, `forbidden`, `challenged` for
-a bot challenge in front of the provider, `parse`, `timeout`, `error`), and
-the latest failures are listed (`identity.recent_failures`: resolver, result,
-status, key hint, client, the request's first two path segments). That is how
-to see which kind of credential a provider refuses.
+(`identity.by_resolver`: `ok`, and `org_only` for an answer that names only
+an organization; `unauthorized`, `forbidden`, `challenged` for a bot
+challenge in front of the provider, `parse`, `timeout`, `error`), and the
+latest failures are listed (`identity.recent_failures`: resolver, result,
+status, key hint, client, the request's first two path segments). Calls whose
+credential no resolver takes are counted by host, the token's type marker
+(`sk-ant-oat01`, `jwt`: never more of the token), client and route
+(`identity.no_resolver`). That is how to see which kind of credential a
+provider refuses, and which kinds have no lookup yet.
 
 Tests (`identity/resolvers_test.go`): for each lookup, success, 401, 403, an
 unexpected shape and a timeout against a fake server; the resolver's
 eligibility (host and shape); `Observe` from a complete row. The lookup
 endpoint's own call is a corpus case (`anthropic/claude-code/account-profile`,
-`openai/codex/accounts-check`, `anthropic/claude-desktop/account`): the replay answers the lookup with its
+`openai/codex/accounts-check`, `anthropic/claude-desktop/account`,
+`anthropic/claude-code/policy-limits`): the replay answers the lookup with its
 response. Add the provider's row to the table above and to
 `docs/harness-parity.md`.
 
