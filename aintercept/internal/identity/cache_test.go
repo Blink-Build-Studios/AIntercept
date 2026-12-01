@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -350,5 +351,85 @@ func TestClose(t *testing.T) {
 	}
 	if c.Begin("kh-2", "", "api.anthropic.com", oauthHdrs) != nil {
 		t.Error("a lookup started after Close")
+	}
+}
+
+// /stats counts each resolver's lookups by result, and keeps the latest
+// failures with what's safe to show (hint, client, route, result, status):
+// enough to tell which kind of credential a provider refuses.
+func TestLookupOutcomesByResolver(t *testing.T) {
+	p := newProvider(t)
+	c := newCache(p, nil, nil)
+	c.Begin("kh-ok", "sk-ant…0001", "api.anthropic.com", oauthHdrs).Wait(2 * time.Second)
+	p.status.Store(403)
+	c.Begin("kh-no", "sk-ant…0002", "api.anthropic.com", map[string]string{
+		"authorization": "Bearer " + oauthTok, "user-agent": "claude-code/2.1.330 (cli)",
+		":path": "/v1/code/sessions/cse_FAKE/worker/heartbeat?x=1",
+	}).Wait(2 * time.Second)
+
+	s := c.Stats()
+	if r := s.ByResolver["anthropic-oauth"]; r["ok"] != 1 || r["forbidden"] != 1 {
+		t.Errorf("by resolver %v", s.ByResolver)
+	}
+	if len(s.RecentFailures) != 1 {
+		t.Fatalf("recent failures %+v", s.RecentFailures)
+	}
+	f := s.RecentFailures[0]
+	if f.Resolver != "anthropic-oauth" || f.Result != "forbidden" || f.Status != 403 || f.KeyHint != "sk-ant…0002" ||
+		f.Client != "claude-code/2.1.330" || f.Route != "/v1/code" || f.At == "" {
+		t.Errorf("failure %+v", f)
+	}
+	b, _ := json.Marshal(s)
+	if strings.Contains(string(b), oauthTok) || strings.Contains(string(b), "cse_FAKE") {
+		t.Errorf("stats hold the token or the request's ids: %s", b)
+	}
+}
+
+// The failures kept are the latest, bounded.
+func TestRecentFailuresBounded(t *testing.T) {
+	p := newProvider(t)
+	p.status.Store(401)
+	c := New(Config{Lookup: true, Origin: p.URL, Client: p.Client(), RatePerSecond: 1000, Burst: 1000})
+	for i := range maxRecentFailures + 5 {
+		c.Begin("kh-"+strconv.Itoa(i), "sk-ant…"+strconv.Itoa(i), "api.anthropic.com", oauthHdrs).Wait(2 * time.Second)
+	}
+	fs := c.Stats().RecentFailures
+	if len(fs) != maxRecentFailures || fs[len(fs)-1].KeyHint != "sk-ant…"+strconv.Itoa(maxRecentFailures+4) {
+		t.Errorf("%d kept, last %+v", len(fs), fs[len(fs)-1])
+	}
+}
+
+// A lookup that names only an organization is counted as such, per resolver.
+func TestLookupOrgOnlyCounted(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"org-1","type":"organization","name":"Example Co"}`))
+	}))
+	defer s.Close()
+	c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client()})
+	c.Begin("kh-key", "sk-ant…0001", "api.anthropic.com", map[string]string{"x-api-key": apiKey}).Wait(2 * time.Second)
+	if r := c.Stats().ByResolver["anthropic-key"]; r["ok"] != 1 || r["org_only"] != 1 {
+		t.Errorf("by resolver %v", c.Stats().ByResolver)
+	}
+}
+
+// Credentials no resolver takes are counted by what's safe to show (host,
+// the token's type marker, client, route), so a new kind shows up in /stats.
+func TestNoResolverCounted(t *testing.T) {
+	c := New(Config{Lookup: true})
+	hdrs := map[string]string{"authorization": "Bearer sk-ant-si-FAKEworkerTOKEN01", "user-agent": "claude-code/2.1.330 (cli)",
+		":path": "/v1/code/sessions/cse_FAKE/worker/heartbeat"}
+	for range 3 {
+		if c.Begin("kh-w", "sk-ant…KEN0", "api.anthropic.com", hdrs) != nil {
+			t.Fatal("a lookup started for a credential no resolver takes")
+		}
+	}
+	c.Begin("kh-g", "AIzaFA…", "generativelanguage.googleapis.com", map[string]string{"x-goog-api-key": "AIzaFAKEgeminiKEY"})
+	nr := c.Stats().NoResolver
+	if len(nr) != 2 || nr[0] != (NoResolver{Host: "api.anthropic.com", Kind: "sk-ant-si", Client: "claude-code/2.1.330", Route: "/v1/code", Calls: 3}) {
+		t.Errorf("no resolver %+v", nr)
+	}
+	b, _ := json.Marshal(c.Stats())
+	if strings.Contains(string(b), "FAKEworker") || strings.Contains(string(b), "cse_FAKE") {
+		t.Errorf("stats hold the token or the request's ids: %s", b)
 	}
 }

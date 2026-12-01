@@ -38,6 +38,9 @@ var corpusShapes = []string{
 	"anthropic/claude-code/model-title",       // the <session> title side request
 	"anthropic/claude-code/model-json",        // a reply that isn't streamed
 	"anthropic/claude-code/model-websearch",   // a server tool (web search)
+	"anthropic/claude-desktop/account",        // claude.ai's /api/account: the claude.ai session's identity lookup
+	"anthropic/claude-code/policy-limits",     // an inference-only OAuth token's organization (the lookup's fallback)
+	"anthropic/claude-code/error-403-scope",   // /api/oauth/profile refusing an inference-only OAuth token
 	"anthropic/claude-code/model-disconnect",  // the client hung up before a response
 	"anthropic/claude-code/count-tokens",
 	"anthropic/claude-code/account-profile", // the identity lookup's own endpoint

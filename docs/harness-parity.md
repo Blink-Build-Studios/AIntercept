@@ -51,6 +51,12 @@ and a long turn's refresh never finished. Costs are dropped (no price table).
 | Device | `device_id` (request metadata); env (platform, arch, terminal, shell) in analytics: captured | `installation_id` + user-agent OS/arch | mapped | shown (no platform, terminal, shell) / extracted |
 | Client version | user-agent `claude-cli/…` | user-agent + `originator`: `codex_exec` (non-interactive), `codex-tui` (interactive), `codex_cli_rs`, `codex-mcp-client`; OS, arch, terminal in the user-agent | common | shown / served (`client`, `clientVersion`) |
 
+The Claude desktop app and claude.ai in a browser carry a `sessionKey` cookie
+instead of a token: its owner is looked up at `claude.ai/api/account` (case
+[account](../aintercept/internal/events/testdata/captures/anthropic/claude-desktop/account/)),
+the same way as Claude Code's OAuth token. The rest of their traffic isn't
+mapped yet (web and desktop chat are deferred).
+
 ## Sessions and prompts
 
 | Concept | Claude Code | Codex | Mapping | AIntercept (Claude Code / Codex) |

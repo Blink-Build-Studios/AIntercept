@@ -397,7 +397,7 @@ observer:
   # their own disclosures. Egress goes straight to the provider.
   identityLookup:
     enabled: true
-    # Limit lookups to these providers (anthropic, openai, chatgpt); empty:
+    # Limit lookups to these providers (anthropic, openai, chatgpt, claude.ai); empty:
     # every provider with a lookup.
     providers: []
     # How long a call's first callbacks wait for its credential's lookup:

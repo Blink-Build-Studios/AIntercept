@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 )
@@ -16,6 +17,7 @@ const (
 	oauthTok  = "sk-ant-oat01-FAKEoauthTOKENfortests0001"
 	apiKey    = "sk-ant-api03-FAKEapiKEYfortests000000000001"
 	openaiKey = "sk-proj-FAKEopenaiKEYfortests0001"
+	sessKey   = "sk-ant-sid01-FAKEsessionKEYfortests0001"
 )
 
 // jwt is an unsigned JWT with claims.
@@ -108,7 +110,49 @@ var lookupCases = []lookupCase{
 		},
 		badShape: `{"accounts":"nope"}`,
 	},
+	{
+		name: "claude.ai session", r: claudeSession{}, path: "/api/account", header: "Cookie", want: "sessionKey=" + sessKey, token: sessKey,
+		okBody: claudeAccountBody,
+		check: func(t *testing.T, o *Owner) {
+			if *o != (Owner{AccountID: "acc-1", Email: "c@example.com", Name: "Cleo Example", OrgID: "org-1", Org: "Example Co"}) {
+				t.Errorf("owner %+v", *o)
+			}
+		},
+		badShape: `{"memberships":[]}`,
+	},
 }
+
+// claude.ai names an organization only when the account has exactly one:
+// with several, which one the session works in isn't in the account.
+func TestClaudeSessionOrgs(t *testing.T) {
+	two := `{"uuid":"acc-1","email_address":"c@example.com","full_name":"Cleo Example","memberships":[` +
+		`{"organization":{"uuid":"org-1","name":"One"}},{"organization":{"uuid":"org-2","name":"Two"}}]}`
+	s := fake(t, "/api/account", "Cookie", "sessionKey="+sessKey, 0, two)
+	o, err := (claudeSession{}).Lookup(t.Context(), s.Client(), s.URL, sessKey)
+	if err != nil || o == nil || o.AccountID != "acc-1" || o.Email != "c@example.com" || o.OrgID != "" || o.Org != "" {
+		t.Errorf("two organizations: %+v, %v; want the person and no org", o, err)
+	}
+}
+
+// A provider's bot challenge (Cloudflare's cf-mitigated: challenge) is its
+// own result: the lookup was turned away before the provider saw it.
+func TestChallenged(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("cf-mitigated", "challenge")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer s.Close()
+	o, err := (claudeSession{}).Lookup(t.Context(), s.Client(), s.URL, sessKey)
+	var se *StatusError
+	if o != nil || !errors.As(err, &se) || se.Code != 403 || !se.Challenge || result(o, err) != "challenged" {
+		t.Errorf("challenge: %+v, %v, result %q", o, err, result(o, err))
+	}
+}
+
+// claudeAccountBody is claude.ai's /api/account, trimmed: the account at the
+// top level and its organizations under memberships.
+const claudeAccountBody = `{"tagged_id":"user_FAKE1","uuid":"acc-1","email_address":"c@example.com","full_name":"Cleo Example","display_name":"Cleo",` +
+	`"memberships":[{"organization":{"id":0,"uuid":"org-1","name":"Example Co","settings":{}},"role":"user"}],"settings":{}}`
 
 // Every resolver's lookup: success, 401, 403, an unexpected shape, a timeout.
 func TestLookups(t *testing.T) {
@@ -191,6 +235,12 @@ func TestEligibility(t *testing.T) {
 		{"api.deepseek.com", "authorization", "Bearer " + openaiKey, ""},
 		{"evil.example", "authorization", "Bearer " + oauthTok, ""},
 		{"generativelanguage.googleapis.com", "x-goog-api-key", "AIzaFAKEgeminiKEY", ""},
+		{"claude.ai", "cookie", "anthropic-device-id=d-1; sessionKey=" + sessKey + "; lastActiveOrg=org-1", "claude.ai"},
+		{"claude.ai:443", "cookie", "sessionKey=" + sessKey, "claude.ai"},
+		{"claude.ai", "cookie", "anthropic-device-id=d-1", ""},
+		{"claude.ai", "cookie", "sessionKey=not-a-session", ""},
+		{"api.anthropic.com", "cookie", "sessionKey=" + sessKey, ""},
+		{"evil.example", "cookie", "sessionKey=" + sessKey, ""},
 	} {
 		r, tok := c.resolver(tc.host, map[string]string{tc.header: tc.value})
 		got := ""
@@ -232,5 +282,112 @@ func TestLookupTargetIsFixed(t *testing.T) {
 	}
 	if len(rec.urls) != 1 || rec.urls[0] != "https://api.anthropic.com/api/oauth/profile" {
 		t.Errorf("asked %v", rec.urls)
+	}
+	rec.urls = nil
+	p = c.Begin("kh-2", "sk-ant…0001", "claude.ai", map[string]string{
+		"cookie": "sessionKey=" + sessKey, ":authority": "evil.example", "host": "evil.example", ":path": "https://evil.example/x",
+	})
+	if !p.Wait(time.Second) {
+		t.Fatal("claude.ai lookup didn't end")
+	}
+	if len(rec.urls) != 1 || rec.urls[0] != "https://claude.ai/api/account" {
+		t.Errorf("claude.ai asked %v", rec.urls)
+	}
+}
+
+// An OAuth token without the profile scope (claude setup-token, the Agent
+// SDK's, the desktop app's environment runner) is refused by
+// /api/oauth/profile; the lookup then asks /api/claude_code/policy_limits,
+// which those tokens reach, for the organization in its
+// anthropic-organization-id header.
+func TestOAuthScopeFallback(t *testing.T) {
+	serve := func(profile, limits int, orgHeader string) (*httptest.Server, *[]string) {
+		var asked []string
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = append(asked, r.URL.Path)
+			if r.Header.Get("Authorization") != "Bearer "+oauthTok {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			switch r.URL.Path {
+			case "/api/oauth/profile":
+				w.WriteHeader(profile)
+				_, _ = w.Write([]byte(`{"type":"error","error":{"type":"permission_error","details":{"error_code":"oauth_scope_insufficient"}}}`))
+			case "/api/claude_code/policy_limits":
+				if orgHeader != "" {
+					w.Header().Set("anthropic-organization-id", orgHeader)
+				}
+				w.WriteHeader(limits)
+				_, _ = w.Write([]byte(`{}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(s.Close)
+		return s, &asked
+	}
+
+	s, asked := serve(403, 200, "org-1")
+	o, err := (anthropicOAuth{}).Lookup(t.Context(), s.Client(), s.URL, oauthTok)
+	if err != nil || o == nil || *o != (Owner{OrgID: "org-1"}) || o.Person() {
+		t.Errorf("fallback: %+v, %v; want org-1 only", o, err)
+	}
+	if want := []string{"/api/oauth/profile", "/api/claude_code/policy_limits"}; !slices.Equal(*asked, want) {
+		t.Errorf("asked %v, want %v", *asked, want)
+	}
+
+	// The fallback refused too, or naming no organization: the profile's refusal stands.
+	for _, tc := range []struct {
+		limits int
+		org    string
+	}{{403, "org-1"}, {200, ""}} {
+		s, _ := serve(403, tc.limits, tc.org)
+		o, err := (anthropicOAuth{}).Lookup(t.Context(), s.Client(), s.URL, oauthTok)
+		if o != nil || result(o, err) != "forbidden" {
+			t.Errorf("limits %d org %q: %+v, %v (%s)", tc.limits, tc.org, o, err, result(o, err))
+		}
+	}
+
+	// Only a 403 falls back: a rejected token (401) is rejected.
+	s, asked = serve(401, 200, "org-1")
+	if o, err := (anthropicOAuth{}).Lookup(t.Context(), s.Client(), s.URL, oauthTok); o != nil || result(o, err) != "unauthorized" || len(*asked) != 1 {
+		t.Errorf("401: %+v, %v, asked %v", o, err, *asked)
+	}
+}
+
+// The fallback's target is fixed too.
+func TestOAuthFallbackTargetIsFixed(t *testing.T) {
+	var urls []string
+	tr := roundTripper(func(r *http.Request) (*http.Response, error) {
+		urls = append(urls, r.URL.String())
+		return &http.Response{StatusCode: 403, Body: http.NoBody, Header: http.Header{}, Request: r}, nil
+	})
+	_, _ = (anthropicOAuth{}).Lookup(t.Context(), &http.Client{Transport: tr}, "https://api.anthropic.com", oauthTok)
+	if want := []string{"https://api.anthropic.com/api/oauth/profile", "https://api.anthropic.com/api/claude_code/policy_limits"}; !slices.Equal(urls, want) {
+		t.Errorf("asked %v", urls)
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// tokenKind keeps only a token's type marker: the short segments that name
+// its kind, never the secret part.
+func TestTokenKind(t *testing.T) {
+	for tok, want := range map[string]string{
+		oauthTok:                      "sk-ant-oat01",
+		apiKey:                        "sk-ant-api03",
+		sessKey:                       "sk-ant-sid01",
+		"sk-ant-si-FAKEworkerTOKEN01": "sk-ant-si",
+		openaiKey:                     "sk-proj",
+		"sk-FAKEopenaiLEGACYkey0001":  "sk",
+		codexTok:                      "jwt",
+		"AIzaFAKEgeminiKEY":           "other",
+		"":                            "",
+	} {
+		if got := tokenKind(tok); got != want {
+			t.Errorf("tokenKind(%.12s…) = %q, want %q", tok, got, want)
+		}
 	}
 }

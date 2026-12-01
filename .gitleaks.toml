@@ -22,3 +22,13 @@ condition = "AND"
 paths = ['''^aintercept/internal/events/testdata/captures/''']
 regexTarget = "line"
 regexes = ['''key_hash|pageToken=''']
+
+# The corpus's anonymizer renames the fields no code reads to key_1, key_2, …
+# (their values are placeholders), which the generic API-key rule takes for a
+# key. Scoped to the corpus and to a match that starts at such a name.
+[[allowlists]]
+description = "Capture corpus: the anonymizer's placeholder field names"
+condition = "AND"
+paths = ['''^aintercept/internal/events/testdata/captures/''']
+regexTarget = "match"
+regexes = ['''^key_[0-9]+":"''']

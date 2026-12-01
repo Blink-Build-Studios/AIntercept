@@ -152,12 +152,18 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	t.Helper()
 	// Each new credential is looked up as the observer does, at the
 	// provider's account endpoint; only a case that is that endpoint's own
-	// call answers it (with its response), the rest are refused.
+	// call answers it (with its response, headers included), the rest are
+	// refused (403).
 	path, _, _ := strings.Cut(c.Request.Path, "?")
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != path || c.Response.Status == 0 {
-			http.NotFound(w, r)
+			w.WriteHeader(http.StatusForbidden)
 			return
+		}
+		for k, v := range c.Response.Headers {
+			if !strings.HasPrefix(k, ":") && !strings.EqualFold(k, "content-encoding") && !strings.EqualFold(k, "content-length") {
+				w.Header().Set(k, v)
+			}
 		}
 		w.Header().Set("content-type", "application/json")
 		w.WriteHeader(c.Response.Status)
@@ -269,6 +275,8 @@ func standIn(cr *capture.Credential) string {
 		return "AIza" + "corpus" + fill[:29]
 	case capture.CredChatGPT:
 		return capture.JWT(cr.Claims)
+	case capture.CredClaudeSession: // the whole Cookie header
+		return "sessionKey=sk-ant-sid01-corpus" + fill + "SESS"
 	}
 	return "corpus-credential"
 }

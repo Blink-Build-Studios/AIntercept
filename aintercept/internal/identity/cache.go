@@ -3,9 +3,11 @@ package identity
 import (
 	"container/list"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -208,6 +210,10 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 	}
 	r, token := c.resolver(host, hdrs)
 	if r == nil {
+		if tok := events.APIKey(hdrs); tok != "" {
+			req := requestOf(hdrs)
+			c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: tokenKind(tok), Client: req.Client, Route: req.Route})
+		}
 		c.mu.Unlock()
 		return nil
 	}
@@ -220,8 +226,29 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 	c.inflight[keyHash] = p
 	c.lookups.Add(1)
 	c.mu.Unlock()
-	go c.lookup(r, token, keyHash, keyHint, p)
+	go c.lookup(r, token, keyHash, keyHint, requestOf(hdrs), p)
 	return p
+}
+
+// requestOf is what a failed lookup's /stats entry says about the request
+// that started it: the client (the User-Agent's first token) and the path's
+// first two segments.
+func requestOf(hdrs map[string]string) Failure {
+	var f Failure
+	for k, v := range hdrs {
+		switch strings.ToLower(k) {
+		case "user-agent":
+			f.Client, _, _ = strings.Cut(v, " ")
+		case ":path":
+			p, _, _ := strings.Cut(v, "?")
+			if parts := strings.SplitN(strings.TrimPrefix(p, "/"), "/", 3); len(parts) >= 2 {
+				f.Route = "/" + parts[0] + "/" + parts[1]
+			} else if p != "" {
+				f.Route = "/" + parts[0]
+			}
+		}
+	}
+	return f
 }
 
 // Close starts no more lookups and waits for those in flight (each bounded
@@ -263,7 +290,7 @@ func (c *Cache) take(now time.Time) bool {
 
 // lookup asks the provider, keeps the answer and records it. The token lives
 // only here: it's never logged, kept or put in an error.
-func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, p *Pending) {
+func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, req Failure, p *Pending) {
 	defer c.lookups.Done()
 	origin := r.Origin()
 	if c.cfg.Origin != "" {
@@ -279,6 +306,12 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, p *Pending) {
 	var learned *Learned
 	c.mu.Lock()
 	c.stats.lookups[res]++
+	req.Resolver, req.Result, req.KeyHint, req.At = r.Name(), res, keyHint, now.UTC().Format(time.RFC3339)
+	var se *StatusError
+	if errors.As(err, &se) {
+		req.Status = se.Code
+	}
+	c.stats.note(r.Name(), res, res == "ok" && !o.Person(), req)
 	c.stats.lookupMS.add(took)
 	switch {
 	case res == "ok":
@@ -298,7 +331,8 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, p *Pending) {
 	delete(c.inflight, keyHash)
 	c.mu.Unlock()
 	if res != "ok" {
-		slog.Info("identity lookup", "provider", r.Provider(), "key_hint", keyHint, "result", res, "ms", took.Milliseconds())
+		slog.Info("identity lookup", "provider", r.Provider(), "resolver", r.Name(), "key_hint", keyHint, "result", res,
+			"status", req.Status, "client", req.Client, "route", req.Route, "ms", took.Milliseconds())
 	}
 	if learned != nil {
 		c.cfg.Learned(*learned)

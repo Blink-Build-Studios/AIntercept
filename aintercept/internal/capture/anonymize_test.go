@@ -628,3 +628,27 @@ func TestHighEntropy(t *testing.T) {
 		}
 	}
 }
+
+// Which credential stands in for a call's redacted one: a claude.ai session's
+// is its sessionKey cookie (the observer redacts the whole Cookie header; its
+// hint says it was a session).
+func TestCredentialKinds(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+		hint    string
+		want    *Credential
+	}{
+		{"oauth", map[string]string{"authorization": redacted}, "sk-ant…0001", &Credential{Header: "authorization", Scheme: "Bearer", Kind: CredAnthropicOAuth}},
+		{"api key", map[string]string{"x-api-key": redacted}, "sk-ant…0001", &Credential{Header: "x-api-key", Kind: CredAnthropicKey}},
+		{"claude.ai session", map[string]string{"cookie": redacted}, "sk-ant…0001", &Credential{Header: "cookie", Kind: CredClaudeSession}},
+		{"a cookie that isn't a session", map[string]string{"cookie": redacted}, "", nil},
+		{"none", map[string]string{"accept": "*/*"}, "", nil},
+	} {
+		req := &events.Event{Headers: tc.headers, KeyHint: tc.hint}
+		got := credential(NewAnonymizer(), req, nil, nil)
+		if (got == nil) != (tc.want == nil) || got != nil && (got.Header != tc.want.Header || got.Scheme != tc.want.Scheme || got.Kind != tc.want.Kind) {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}

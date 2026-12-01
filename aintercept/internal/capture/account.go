@@ -263,6 +263,9 @@ func readsOf(host, path string, status int, resp bool) (all bool, fields []strin
 		fields = append(fields, "account.uuid", "account.email", "account.full_name", "account.display_name",
 			"organization.uuid", "organization.name", "oauth_account.account_uuid", "oauth_account.account_email",
 			"oauth_account.display_name", "oauth_account.organization_name", "oauth_account.organization_uuid")
+	case resp && host == "claude.ai" && p == "/api/account": // identity's claude.ai session lookup
+		fields = append(fields, "uuid", "tagged_id", "email_address", "full_name", "display_name",
+			"memberships[].organization.uuid", "memberships[].organization.name")
 	case resp && p == "/backend-api/wham/accounts/check": // identity's ChatGPT lookup
 		for _, f := range []string{"id", "account_id", "name", "is_deactivated"} {
 			fields = append(fields, "accounts[]."+f, "accounts.*.account."+f)
