@@ -5,14 +5,16 @@ Usage: client_event_registry.py REGISTRY_DIR DIR [DIR ...]
 
 REGISTRY_DIR holds one file per client source (claude_code.json, claude_web.json,
 codex.json, chatgpt_web.json, otel.json). Reads gzipped NDJSON under each DIR:
-client_event rows (phase=client_event, from the observer), and, if present, dev
+client_event rows (phase=client_event, from the observer), schema samples of new
+client events (reason new_client_event*, under schema-samples/: structure only, so
+a deployment can update the registry from them alone), and, if present, dev
 full-body capture rows carrying a client's analytics batches. Every event name and leaf
 field path seen is ADDED to its source's registry; nothing is ever removed, so
 older clients' shapes stay known. Paths are built exactly as the observer builds them
 (clientEventPaths): nested keys joined by ".", array elements as "[]".
 "common" holds paths seen across nearly every event name (env, auth, …).
 """
-import base64, collections, gzip, json, os, sys, zlib
+import base64, collections, gzip, json, os, re, sys, zlib
 
 
 def decode_embedded(d):
@@ -44,6 +46,38 @@ def paths(v, p="", out=None):
 # Raw analytics batch paths in dev captures, by client source.
 CAPTURE_PATHS = {"/api/event_logging/": "claude_code", "/backend-api/codex/analytics-events/": "codex"}
 CHATGPT_WEB_PATHS = ("/ces/v1/rgstr", "/ces/v1/telemetry/intake", "/ces/statsc/flush")
+
+
+ARRAY_KEY = re.compile(r"^array\[\d+\]$")
+
+
+def from_skeleton(v):
+    """A schema-sample skeleton as data with the same leaf paths: the sampler
+    writes an array as {"array[n]": [distinct element shapes]}."""
+    if isinstance(v, dict):
+        if len(v) == 1:
+            k, c = next(iter(v.items()))
+            if ARRAY_KEY.match(k) and isinstance(c, list):
+                return [from_skeleton(x) for x in c]
+        return {k: from_skeleton(c) for k, c in v.items()}
+    return v
+
+
+def sample_event(e):
+    """(source, name, data) for a schema sample of a new client event, else None.
+    The sample's path is the batch path + "#<event name>"; its request skeleton is
+    the event's data. A truncated skeleton would miss paths, so it is skipped."""
+    fp = e.get("schema_fingerprint") or {}
+    if not _str(fp.get("reason")).startswith("new_client_event"):
+        return None
+    path, _, name = _str(e.get("path")).partition("#")
+    source = capture_source(e.get("host"), path)
+    if source == "claude_web_rum":
+        source = "claude_web"
+    req = _obj(fp.get("request"))
+    if not source or req.get("truncated") or not isinstance(req.get("skeleton"), dict):
+        return None
+    return source, name, from_skeleton(req["skeleton"])
 
 
 def capture_source(host, path):
@@ -220,7 +254,10 @@ def events_from(dirs):
                         except ValueError:
                             continue
                         ce = e.get("client_event")
-                        if e.get("phase") == "client_event" and ce and ce.get("name"):
+                        sampled = sample_event(e)
+                        if sampled:
+                            yield sampled
+                        elif e.get("phase") == "client_event" and ce and ce.get("name"):
                             source = ce.get("source") or "claude_code"
                             if source == "claude_code" and e.get("host") == "claude.ai":
                                 source = "claude_web"  # rows from before claude_web existed

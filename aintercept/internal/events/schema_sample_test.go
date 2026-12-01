@@ -360,15 +360,118 @@ func TestSample_NoConversationIsSampled(t *testing.T) {
 	}
 }
 
-// Messages but no top-level tool catalog: sampled as no_tools, so tools
-// declared somewhere new get noticed.
+// Tool blocks in the conversation but no top-level tool catalog: sampled as
+// no_tools, so tools declared somewhere new get noticed.
 func TestSample_NoToolsIsSampled(t *testing.T) {
 	e := Event{Phase: PhaseComplete, Path: "/v1/messages"}
-	e.AttachBodies([]byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}`),
+	e.AttachBodies([]byte(`{"model":"claude-opus-5-5","messages":[{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1"}]}]}`),
 		[]byte(`{"usage":{"input_tokens":5,"output_tokens":2}}`), "", nil)
 	e.ExtractDeferred()
 	sample, ok := e.SampleIfUnrecognized()
 	if !ok || sample.SchemaFingerprint.Reason != "no_tools" {
 		t.Fatalf("want a no_tools sample, got ok=%v %+v", ok, sample.SchemaFingerprint)
+	}
+}
+
+// A genuinely tool-less call (no catalog, no tool blocks) is not a gap.
+func TestSample_ToolLessCallNotSampled(t *testing.T) {
+	for _, body := range []string{
+		`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}`,
+		`{"model":"claude-opus-5-5","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`,
+	} {
+		e := Event{Phase: PhaseComplete, Path: "/v1/messages"}
+		e.AttachBodies([]byte(body), []byte(`{"usage":{"input_tokens":5,"output_tokens":2}}`), "", nil)
+		e.ExtractDeferred()
+		if s, ok := e.SampleIfUnrecognized(); ok {
+			t.Fatalf("tool-less call sampled: %+v", s.SchemaFingerprint)
+		}
+	}
+}
+
+// A model call the provider refused in its JSON error shape is not sampled.
+// Everything else about an error still is: an empty or non-JSON body, a JSON
+// body that isn't the error shape, and an error from a request we didn't
+// recognize as a model call (a new endpoint's errors are still news).
+func TestSample_ErrorResponses(t *testing.T) {
+	model := []byte(`{"model":"claude-opus-5-5","messages":[]}`)
+	providerErr := []byte(`{"type":"error","error":{"type":"authentication_error","message":"x"}}`)
+	cases := []struct {
+		name    string
+		req     []byte
+		status  int
+		resp    []byte
+		enc     string
+		sampled bool
+	}{
+		{"model call, provider error", model, 401, providerErr, "", false},
+		{"model call, gzip provider error", model, 429, gz(t, string(providerErr)), "gzip", false},
+		{"model call, empty body", model, 403, nil, "", true},
+		{"model call, text body", model, 503, []byte("upstream connect error"), "", true},
+		{"model call, JSON without error", model, 400, []byte(`{"detail":"x"}`), "", true},
+		{"not a model call, provider error", []byte(`{"q":1}`), 401, providerErr, "", true},
+	}
+	for _, c := range cases {
+		e := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "POST", Path: "/v1/messages", Status: c.status}
+		e.AttachBodies(c.req, c.resp, c.enc, nil)
+		e.ExtractDeferred()
+		if _, ok := e.SampleIfUnrecognized(); ok != c.sampled {
+			t.Errorf("%s: sampled = %v, want %v", c.name, ok, c.sampled)
+		}
+	}
+}
+
+func TestIsProviderError(t *testing.T) {
+	cases := []struct {
+		name string
+		body []byte
+		enc  string
+		want bool
+	}{
+		{"anthropic", []byte(`{"type":"error","error":{"type":"x"}}`), "", true},
+		{"openai", []byte(`{"error":{"message":"x","code":null}}`), "", true},
+		{"gzip", gz(t, `{"error":{}}`), "gzip", true},
+		{"brotli", brotliBytes(t, `{"error":{}}`), "br", true},
+		{"no error key", []byte(`{"detail":"x"}`), "", false},
+		{"array", []byte(`[{"error":{}}]`), "", false},
+		{"text", []byte("error"), "", false},
+		{"empty", nil, "", false},
+		{"corrupt gzip", []byte("x"), "gzip", false},
+		{"unknown encoding", []byte(`{"error":{}}`), "zstd", false},
+	}
+	for _, c := range cases {
+		if got := isProviderError(c.body, c.enc); got != c.want {
+			t.Errorf("%s: isProviderError = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestUsesTools(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       bool
+	}{
+		{"tool_use", `{"messages":[{"content":[{"type":"tool_use"}]}]}`, true},
+		{"tool_result", `{"messages":[{"content":[{"type":"text"},{"type":"tool_result"}]}]}`, true},
+		{"server_tool_use", `{"messages":[{"content":[{"type":"server_tool_use"}]}]}`, true},
+		{"text blocks only", `{"messages":[{"content":[{"type":"text"}]}]}`, false},
+		{"string content", `{"messages":[{"content":"hi"}]}`, false},
+		{"no messages", `{"input":[]}`, false},
+		{"empty", ``, false},
+		{"not json", `x`, false},
+	}
+	for _, c := range cases {
+		if got := usesTools([]byte(c.body)); got != c.want {
+			t.Errorf("%s: usesTools = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Non-model endpoints are still sampled: nothing about them is presumed known.
+func TestSample_NonModelEndpointsStillSampled(t *testing.T) {
+	e := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "POST", Path: "/v1/code/sessions/s1/worker/events", Status: 200}
+	e.AttachBodies([]byte(`{"events":[{"payload":{"type":"x"}}]}`), []byte(`{"results":[]}`), "", nil)
+	e.ExtractDeferred()
+	if _, ok := e.SampleIfUnrecognized(); !ok {
+		t.Fatal("an endpoint we don't parse must be sampled")
 	}
 }

@@ -103,6 +103,15 @@ client-event-registry: ## Merge client_event shapes from the object store into t
 	python3 -I scripts/client_event_registry.py aintercept/internal/events/client_events .cache/telemetry
 	@git --no-pager diff --stat aintercept/internal/events/client_events
 
+.PHONY: client-event-registry-samples
+client-event-registry-samples: ## The same merge from the schema samples alone (structure only, a small download). Review the diff, then rebuild.
+	@mkdir -p .cache/schema-samples
+	AWS_ACCESS_KEY_ID="$$OBSERVER_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$$OBSERVER_S3_SECRET_ACCESS_KEY" \
+		aws s3 sync "s3://$$OBSERVER_S3_BUCKET/$$OBSERVER_S3_PREFIX/schema-samples/" .cache/schema-samples/ --only-show-errors \
+		--region "$$OBSERVER_S3_REGION" $${OBSERVER_S3_ENDPOINT:+--endpoint-url "$$OBSERVER_S3_ENDPOINT"}
+	python3 -I scripts/client_event_registry.py aintercept/internal/events/client_events .cache/schema-samples
+	@git --no-pager diff --stat aintercept/internal/events/client_events
+
 # --- UI and query API (docs/ui/BUILD_PLAN.md). The UI needs Node 24 (ui/.nvmrc).
 AINTERCEPT_DATA_DIR ?= $(CURDIR)/data/telemetry
 export AINTERCEPT_DATA_DIR
@@ -175,6 +184,7 @@ check-ui: ## UI: ESLint (story per component, formatting, a11y, ...), lint-ui (t
 check-repo: ## Repo: exact pins and release-age rule, no real identifiers, no secrets in history
 	python3 scripts/check-pins.py
 	python3 scripts/check-real-data.py
+	python3 -I -m unittest discover -s scripts -p '*_test.py'
 	@command -v gitleaks >/dev/null || { echo "gitleaks not installed (brew install gitleaks)"; exit 1; }
 	gitleaks git . --no-banner --redact
 

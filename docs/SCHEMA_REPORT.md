@@ -102,6 +102,20 @@ the top. To extend coverage, map the skeleton's keys to the extractor in
 `aintercept/internal/events/` (model via `usage.go`/`ModelFromPath`, usage via
 `applyUsageJSON`, tools via `tools.go`).
 
+### What is not sampled
+
+Nothing is presumed known: every endpoint we don't parse is sampled, whatever it
+looks like. Two cases on model calls are not gaps:
+
+- **A refusal in the provider's error shape.** A request recognized as a model
+  call (its model was read) that got status ≥ 400 with a JSON `{"error": …}`
+  body has no usage or tools by nature, and the error shapes have their own
+  corpus (`TestErrorShapesMatchCorpus`). An empty or non-JSON error body, or an
+  error from a request that wasn't recognized as a model call, is still sampled.
+- **A tool-less call.** `no_tools` means the conversation carries
+  `tool_use`/`tool_result` blocks but no tool catalog was read, i.e. tools are
+  declared somewhere new. A call with no tools at all is not a gap.
+
 ## Client analytics events (new events and fields)
 
 Clients like Claude Code report their own analytics (`client_event` rows).
@@ -123,6 +137,7 @@ To fold what's been seen into the registry:
 
 ```sh
 make client-event-registry   # pulls client_event rows, ADDS new names/paths (never removes)
+make client-event-registry-samples   # the same, from the schema samples alone (structure only, a small download)
 git diff aintercept/internal/events/client_events/   # review
 # rebuild + deploy the observer; those shapes stop being reported as new
 ```
