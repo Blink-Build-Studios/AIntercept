@@ -80,6 +80,23 @@ export const formatExactBytes = (n: number): string => `${formatExact(n)} B`;
 /** A percentage as given, with at most one decimal: `99.7%`, `41%`. */
 export const formatPct = (p: number): string => `${trim(p)}%`;
 
+/**
+ * A share of model calls, as a percentage (handoff §11U Percent): one decimal; `100%` only
+ * when every call counts (`99.96` shows `99.9%`) and `0%` only when none does; a non-zero
+ * share under 0.1 shows `<0.1%`; no traffic (null) shows `—`.
+ */
+export function formatShare(pct: number | null): string {
+  if (pct === null || Number.isNaN(pct)) return "—";
+  if (pct >= 100) return "100%";
+  if (pct <= 0) return "0%";
+  if (pct < 0.1) return "<0.1%";
+  if (pct > 99.9) return "99.9%";
+  return `${pct.toFixed(1)}%`;
+}
+
+/** A change in percentage points, unsigned, one decimal: `3.0 pts` (handoff §11U Delta; the caller gives ▼ or ▲). */
+export const formatPoints = (pts: number): string => `${Math.abs(pts).toFixed(1)} pts`;
+
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");

@@ -1,0 +1,83 @@
+/* AttributionTrend (CompAttribution "AttributionHeadline/*Trend", handoff §11U Trend): a 28px
+   scale column, then the plot (56px, dashed gridlines at 5% and 10%), bins 2px apart. */
+@layer components {
+  .attr-trend-title {
+    margin-bottom: 6px;
+  }
+  .attr-trend-body {
+    display: flex;
+    gap: 6px;
+  }
+  .attr-trend-y {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 28px;
+    height: 56px;
+    font: 400 10px/10px var(--font-mono);
+    text-align: right;
+  }
+  .attr-trend-plot {
+    position: relative;
+    flex: 1;
+  }
+  .attr-trend-grid {
+    position: absolute;
+    inset: 0;
+  }
+  .attr-trend-gridline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px dashed var(--line);
+  }
+  .attr-trend-bins {
+    position: relative;
+    display: flex;
+    gap: 2px;
+  }
+  .attr-trend-bin {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    box-sizing: content-box;
+    border-bottom: 1px solid var(--line-strong);
+    cursor: default;
+  }
+  .attr-trend-bin-empty {
+    border-bottom: 0 none;
+  }
+  .attr-trend-bin:hover,
+  .attr-trend-bin[data-force="hover"] {
+    background: var(--surface-raised);
+  }
+  .attr-trend-bin:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .attr-trend-part {
+    display: block;
+    flex: none;
+  }
+  .attr-trend-base {
+    display: block;
+    flex: none;
+    height: 1px;
+  }
+  /* A bin above the 10% scale: clipped, with a 2px --danger cap at the top (§11U). */
+  .attr-trend-cap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+  }
+  .attr-trend-x {
+    display: flex;
+    justify-content: space-between;
+    margin: 4px 0 0 34px;
+    font: 400 10.5px/14px var(--font-mono);
+  }
+}
