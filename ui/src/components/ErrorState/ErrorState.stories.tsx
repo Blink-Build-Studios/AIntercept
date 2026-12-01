@@ -20,3 +20,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Compact: Story = { args: { compact: true, back: undefined } };
+/** Attribution's first load failed (handoff §11U): the error's message and query id, Retry. */
+export const Attribution: Story = {
+  args: { title: "✕ Couldn’t load attribution", body: "The attribution query timed out after 30 s.", meta: "query qy_…4e1a", back: undefined },
+};

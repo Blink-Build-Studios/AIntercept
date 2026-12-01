@@ -17,6 +17,8 @@ export type PaginationProps = {
   newAfterEnd?: number;
   /** Inset to the 12px cell padding, as a table footer. */
   inset?: boolean;
+  /** What the rows are, after the range: `1–20 of 1,204 credentials without a person` (handoff §11U). */
+  noun?: string;
   onPage: (page: number) => void;
 };
 
@@ -34,9 +36,9 @@ function windowed(page: number, count: number): (number | "…")[] {
  * Page through a list (handoff §6.1): the range on the left, the pages on the
  * right. `aria-current` moves to the target page immediately.
  */
-export function Pagination({ page, pageCount, from, to, total, loading, newAfterEnd, inset, onPage }: PaginationProps) {
+export function Pagination({ page, pageCount, from, to, total, loading, newAfterEnd, inset, noun, onPage }: PaginationProps) {
   const why = loading ? `Loading page ${page}…` : undefined;
-  const range = total === 0 ? "no rows" : `${formatCount(from)}–${formatCount(to)} of ${formatCount(total)}`;
+  const range = total === 0 ? "no rows" : `${formatCount(from)}–${formatCount(to)} of ${formatCount(total)}${noun ? ` ${noun}` : ""}`;
   const next = (disabled: boolean) => (
     <Button disabled={disabled} disabledReason={why ?? "Last page"} onClick={() => onPage(page + 1)}>
       Next ›

@@ -1,0 +1,60 @@
+/* AttributionHeadline (CompAttribution "AttributionHeadline/*", handoff §11U): the number (260px),
+   the ShareBar and legend (flex, from 360px), the trend (340px); it wraps when narrow. */
+@layer components {
+  .attr-headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 32px;
+    width: 100%;
+    padding: 16px;
+  }
+  .attr-headline-loading {
+    flex-wrap: nowrap;
+  }
+  .attr-headline-number {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 260px;
+  }
+  .attr-headline-number-loading {
+    gap: 8px;
+  }
+  .attr-headline-big {
+    font: 500 34px/40px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .attr-headline-share {
+    display: flex;
+    flex: 1 1 360px;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding-top: 20px;
+  }
+  .attr-headline-share-loading {
+    flex: 1;
+  }
+  .attr-headline-trend-skeleton {
+    opacity: 0.55;
+  }
+  .attr-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+  .attr-legend-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 150px;
+  }
+  .attr-legend-share {
+    font: 500 12.5px/20px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .attr-legend-count {
+    font: 400 11.5px/20px var(--font-mono);
+  }
+}

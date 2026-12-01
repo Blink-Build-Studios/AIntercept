@@ -1,0 +1,10 @@
+/* DirectoryNotice (CompAttribution "DirectoryNotice/*"; handoff §11U): a neutral Notice laid out in one wrapping line. */
+@layer components {
+  .directory-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+  }
+}

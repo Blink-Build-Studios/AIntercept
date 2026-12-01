@@ -1,0 +1,10 @@
+/* AttributionNotice (CompAttribution "AttributionNotice/*"; handoff §11U), People's notice slot. */
+@layer components {
+  .attr-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 12px;
+  }
+}

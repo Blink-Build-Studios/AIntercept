@@ -1,0 +1,36 @@
+/* UnresolvedFilters (CompAttribution "UnresolvedFilters/default", handoff §11U): a 220px search,
+   the reason buttons (3px 8px; the selected one takes the ink fill at 600, §11G.B2), the sort. */
+@layer components {
+  .unresolved-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .unresolved-search {
+    display: flex;
+    width: 220px;
+  }
+  .unresolved-reason-label {
+    margin-left: 4px;
+  }
+  .unresolved-reasons {
+    display: contents;
+  }
+  .btn.reason-filter {
+    padding: 3px 8px;
+  }
+  .btn.reason-filter[aria-pressed="true"] {
+    background: var(--ink);
+    border-color: var(--line-strong);
+    color: var(--bg);
+    /* Important: the button's type utility (500) outranks this layer otherwise. */
+    font-weight: 600 !important;
+  }
+  .btn.reason-filter[aria-pressed="true"]:hover {
+    background: var(--ink-muted);
+  }
+  .reason-filter-count {
+    opacity: 0.75;
+  }
+}

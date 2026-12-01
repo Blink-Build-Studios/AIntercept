@@ -28,8 +28,8 @@ const RESERVED = [
   },
   {
     re: /(?<![\w-])(?:[a-z-]+:)*(?:bg|text|border|fill|stroke|outline|ring|decoration)-danger\b|var\(--danger\)/g,
-    owners: ["src/design/", `${C}Marker/`, `${C}HeaderStat/`, `${C}Timeline/`, `${C}Notice/`, `${C}RequestDrawer/`, `${C}Tooltip/`, `${C}FilterChip/`, `${C}StepRow/`],
-    msg: "`danger` is reserved for errors, a reached usage limit and the older sheets' specimens (render a Marker)",
+    owners: ["src/design/", `${C}Marker/`, `${C}HeaderStat/`, `${C}Timeline/`, `${C}Notice/`, `${C}RequestDrawer/`, `${C}Tooltip/`, `${C}FilterChip/`, `${C}StepRow/`, `${C}DeltaPts/`, `${C}AttributionTrend/`, `${C}AttributionNotice/`],
+    msg: "`danger` is reserved for errors, a reached usage limit, an attribution drop of 1.0 pt or more (DeltaPts, AttributionNotice, the trend's clipped cap) and the older sheets' specimens (render a Marker)",
   },
   {
     re: /(?<![\w-])(?:[a-z-]+:)*(?:bg|text|border|fill|stroke|outline|ring|decoration)-agent-[a-z-]+|var\(--agent-[a-z-]+\)/g,

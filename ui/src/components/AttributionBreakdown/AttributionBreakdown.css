@@ -1,0 +1,22 @@
+/* AttributionBreakdown (CompAttribution "AttributionBreakdown/*", "BreakdownProviderRow",
+   "BreakdownRow/*"; handoff §11U Breakdown). Rows are DataTable rows on its columns. */
+@layer components {
+  /* A credential type sits under its provider (the sheet's 28px inset). */
+  .breakdown-type {
+    padding-left: 28px;
+  }
+  /* The muted "no traffic" line runs the table's width; the last row has no rule of its own. */
+  .dt-row.breakdown-none > :nth-child(1) {
+    flex: 1 1 auto;
+  }
+  .dt-grid > .dt-row.breakdown-none:last-child {
+    border-bottom-width: 0;
+  }
+  /* Loading rows: a name bar, a gap, the 180px bar's placeholder (not on the columns). */
+  .dt-row.breakdown-skeleton > * {
+    flex: none;
+  }
+  .dt-row.breakdown-skeleton > .breakdown-skeleton-gap {
+    flex: 1 1 0;
+  }
+}
