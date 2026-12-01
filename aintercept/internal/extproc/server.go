@@ -479,6 +479,10 @@ func (srv *Server) observeBody(st *streamState, dir events.Direction, phase even
 		}
 	}
 	if b.GetEndOfStream() && dir == events.DirOutbound {
+		// Charge this last chunk before handing the buffers to the event: the
+		// drain goroutine may release them at once, and a release that lands
+		// before the charge leaves the peak short by the chunk.
+		srv.account(st)
 		if st.ws != nil {
 			srv.wsClose(st)
 		} else {
