@@ -129,10 +129,12 @@ FROM unnest(%(accts)s::text[]) a(account_id), LATERAL (
   SELECT s.session_id, s.repo, s.last_ns FROM session_accounts sa JOIN sessions s USING (session_id)
   WHERE sa.account_id = a.account_id AND s.last_ns >= %(since)s ORDER BY s.last_ns DESC LIMIT 1) s"""
 
-# The overview's requests: coding agents' calls in the window, whole hours inside it, minutes at its edges.
-_REQUESTS = """SELECT coalesce((SELECT sum(n) FROM cred_hours WHERE hour_ns >= %(hlo)s AND hour_ns < %(hhi)s), 0)
+# The overview's requests: coding agents' calls in the window (agent_call), whole hours inside it, minutes at its
+# edges.
+_REQUESTS = """SELECT coalesce((SELECT sum(n) FROM cred_hours
+              WHERE hour_ns >= %(hlo)s AND hour_ns < %(hhi)s AND agent_call), 0)
   + coalesce((SELECT sum(n) FROM cred_minutes WHERE minute_ns >= %(lo)s AND minute_ns <= %(hi)s
-              AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s)), 0) AS n"""
+              AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND agent_call), 0) AS n"""
 _UNATTRIBUTED = """SELECT count(*) AS n, coalesce(sum(model_calls), 0) AS calls, min(start_ns) AS first
 FROM sessions WHERE unattributed"""
 

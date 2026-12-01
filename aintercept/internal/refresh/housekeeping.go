@@ -45,12 +45,12 @@ marks AS (
 	UNION SELECT 'minute', c.scope_session_id || '/' || (c.start_ns - c.start_ns %% %[1]d) FROM swept c
 	WHERE c.scope_session_id IS NOT NULL
 	UNION SELECT 'cred_minute', coalesce(c.key_hash, '') || '/' || (c.start_ns - c.start_ns %% %[1]d) FROM swept c
-	WHERE %[2]s
+	WHERE NOT c.synthetic
 	UNION SELECT 'step', c.call_id FROM swept c WHERE c.prompt_id IS NOT NULL),
 marked AS (
 	INSERT INTO dirty (kind, key) SELECT kind, key FROM marks ORDER BY kind, key
 	ON CONFLICT (kind, key) DO UPDATE SET seq = excluded.seq RETURNING 1)
-SELECT (SELECT count(*) FROM swept), (SELECT count(*) FROM marked)`, minuteNS, agentCall)
+SELECT (SELECT count(*) FROM swept), (SELECT count(*) FROM marked)`, minuteNS)
 
 // Sweep closes every open call whose wait has passed in data time, a batch
 // at a time. It returns how many it closed.
@@ -83,6 +83,7 @@ var retained = []struct{ table, old string }{
 	{"session_keys", "hour_ns < $1"},
 	{"cred_minutes", "minute_ns < $1"},
 	{"cred_hours", "hour_ns < $1"},
+	{"cred_days", "day_ns <= $1 - " + fmt.Sprint(dayNS)}, // whole days before the cut; the day it falls in is recomputed
 	{"credentials", "greatest(verified_ns, last_attempt_ns) < $1"},
 	{"ingest_files", "loaded_at < to_timestamp($1::bigint / 1e9)"},
 }
@@ -116,11 +117,12 @@ func Retain(ctx context.Context, db *pgxpool.Pool, days int, now time.Time) (int
 }
 
 // retainMarks marks the prompts, sessions and account days that began before
-// the cut ($1).
+// the cut ($1), and the credential days it falls in.
 const retainMarks = `INSERT INTO dirty (kind, key)
 	SELECT kind, key FROM (SELECT 'prompt' AS kind, prompt_id AS key FROM prompts WHERE t_ns < $1
 		UNION SELECT 'session', session_id FROM sessions WHERE start_ns < $1
-		UNION SELECT 'account_day', account_id || '/' || day_ns FROM account_days WHERE day_ns < $1) m
+		UNION SELECT 'account_day', account_id || '/' || day_ns FROM account_days WHERE day_ns < $1
+		UNION SELECT 'cred_day', key_hash || '/' || day_ns FROM cred_days WHERE day_ns < $1) m
 	ORDER BY kind, key
 	ON CONFLICT (kind, key) DO UPDATE SET seq = excluded.seq`
 

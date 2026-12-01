@@ -191,6 +191,7 @@ func timeRefreshes(ctx context.Context, db *pgxpool.Pool) {
 		{"hour", "SELECT session_id || '/' || hour_ns FROM session_hours"},
 		{"cred_minute", "SELECT DISTINCT key_hash || '/' || minute_ns FROM cred_minutes"},
 		{"cred_hour", "SELECT DISTINCT key_hash || '/' || hour_ns FROM cred_hours"},
+		{"cred_day", "SELECT DISTINCT key_hash || '/' || day_ns FROM cred_days"},
 		{"step", "SELECT call_id FROM steps"},
 		{"prompt", "SELECT DISTINCT prompt_id FROM prompts"},
 		{"session", "SELECT session_id FROM sessions"},

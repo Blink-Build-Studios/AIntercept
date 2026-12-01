@@ -253,7 +253,7 @@ func Collapse(recs []records.Record) Rows {
 			}
 			last = max(last, at, c.EndNS)
 			minute("minute", c.SessionID, at)
-			if agentCall(c) { // the credential rollups count coding agents' calls (refresh: agentCalls)
+			if !c.Synthetic { // the credential rollups count every call but a probe (refresh: credMinute)
 				dirty[Dirty{"cred_minute", fmt.Sprintf("%s/%d", c.KeyHash, at-at%minuteNS)}] = true
 			}
 			if c.PromptID != "" { // its step (§5.3)
@@ -318,17 +318,6 @@ func Collapse(recs []records.Record) Rows {
 	}
 	slices.Sort(out.ResultIDs)
 	return out
-}
-
-// agentCall is whether a call is Claude Code's or Codex's and not a probe (the
-// API's agent_calls: render/rules.go agentCall), a call to Anthropic's API with
-// no product being Claude Code's.
-func agentCall(c *canon.Request) bool {
-	p := c.Product
-	if p == "" && c.Host == "api.anthropic.com" {
-		p = canon.ProductClaudeCode
-	}
-	return !c.Synthetic && (p == canon.ProductClaudeCode || p == canon.ProductCodex)
 }
 
 func sortedBy[K comparable, T any](m map[K]*T, key func(*T) string) []T {

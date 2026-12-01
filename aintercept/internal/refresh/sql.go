@@ -249,24 +249,59 @@ var hourKeys = []string{
 	WHERE session_id = $1 AND minute_ns >= $2 AND minute_ns < $3 GROUP BY kind, key`,
 }
 
+// providerOf is the company serving call c's host, events.ProviderOf's twin
+// (held to it by TestCredProviderIsProviderOf): the host lowercased, without
+// its port, under one of a provider's domains; ” for any other host.
+var providerOf = func() string {
+	h := `lower(regexp_replace(coalesce(c.host, ''), '^([^:]*):[0-9]*$', '\1'))`
+	under := func(domains ...string) string {
+		var out []string
+		for _, d := range domains {
+			out = append(out, h+" = '"+d+"' OR "+h+" LIKE '%."+d+"'")
+		}
+		return strings.Join(out, " OR ")
+	}
+	return `(CASE WHEN ` + under("anthropic.com", "claude.ai") + ` THEN 'anthropic'
+		WHEN ` + under("openai.com", "chatgpt.com") + ` THEN 'openai'
+		WHEN ` + under("googleapis.com") + ` THEN 'google' ELSE '' END)`
+}()
+
+// credCells are the credential rollups' cells over calls c (GROUP BY the
+// first five): every call but a probe (handoff §11U), by kind, hidden, its
+// agent (” for none), whether it's a coding agent's (agent_call: the
+// overview's request count and the request log read only these) and its
+// provider; how many, how many are the request log's transactions and model
+// calls to a provider (calls.inference, written by ingest), and the first and
+// last.
+var credCells = `c.kind, c.hidden_kind IS NOT NULL, coalesce(` + agent + `, ''), coalesce(` + agentCall + `, false), ` + providerOf + `,
+	count(*), count(*) FILTER (WHERE ` + transaction + `), count(*) FILTER (WHERE c.inference), min(` + at + `), max(` + at + `)`
+
 // credMinute recomputes cred_minutes for one (credential $1, minute [$2, $3)):
-// its agent calls (render/rules.go agentCall: the overview's request count) by
-// kind, hidden and agent, and how many are the request log's transactions.
-// A group can empty (a call's end can hide it), so the minute's rows are replaced.
+// its calls' cells (credCells). A group can empty (a call's end can hide it),
+// so the minute's rows are replaced.
 var credMinute = []string{
 	`DELETE FROM cred_minutes WHERE key_hash = $1 AND minute_ns = $2`,
-	`INSERT INTO cred_minutes (key_hash, minute_ns, kind, hidden, agent, n, n_tx)
-	SELECT $1, $2, c.kind, c.hidden_kind IS NOT NULL, ` + agent + `, count(*), count(*) FILTER (WHERE ` + transaction + `)
+	`INSERT INTO cred_minutes (key_hash, minute_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns)
+	SELECT $1, $2, ` + credCells + `
 	FROM calls c
-	WHERE (c.key_hash = $1 OR $1 = '' AND c.key_hash IS NULL) AND ` + in + ` AND ` + agentCall + `
-	GROUP BY 3, 4, 5`,
+	WHERE (c.key_hash = $1 OR $1 = '' AND c.key_hash IS NULL) AND ` + in + ` AND NOT c.synthetic
+	GROUP BY 3, 4, 5, 6, 7`,
 }
 
 // credHour recomputes cred_hours for one (credential $1, hour [$2, $3)): the
 // sums of its minutes.
 var credHour = []string{
 	`DELETE FROM cred_hours WHERE key_hash = $1 AND hour_ns = $2`,
-	`INSERT INTO cred_hours (key_hash, hour_ns, kind, hidden, agent, n, n_tx)
-	SELECT $1, $2, kind, hidden, agent, sum(n), sum(n_tx) FROM cred_minutes
-	WHERE key_hash = $1 AND minute_ns >= $2 AND minute_ns < $3 GROUP BY kind, hidden, agent`,
+	`INSERT INTO cred_hours (key_hash, hour_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns)
+	SELECT $1, $2, kind, hidden, agent, agent_call, provider, sum(n), sum(n_tx), sum(inference), min(first_ns), max(last_ns) FROM cred_minutes
+	WHERE key_hash = $1 AND minute_ns >= $2 AND minute_ns < $3 GROUP BY kind, hidden, agent, agent_call, provider`,
+}
+
+// credDay recomputes cred_days for one (credential $1, UTC day [$2, $3)): its
+// hours per provider, what /attribution reads (handoff §11U).
+var credDay = []string{
+	`DELETE FROM cred_days WHERE key_hash = $1 AND day_ns = $2`,
+	`INSERT INTO cred_days (key_hash, day_ns, provider, inference, calls, first_ns, last_ns)
+	SELECT $1, $2, provider, sum(inference), sum(n), min(first_ns), max(last_ns) FROM cred_hours
+	WHERE key_hash = $1 AND hour_ns >= $2 AND hour_ns < $3 GROUP BY provider`,
 }

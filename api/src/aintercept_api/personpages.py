@@ -188,19 +188,20 @@ ORDER BY i.t_ns / 1000, i.session_id COLLATE "C", i.seq"""
 
 # --- the summary -------------------------------------------------------------------------------------------
 
-# The credentials' coding-agent calls: whole hours inside the range, minutes at its edges.
+# The credentials' coding-agent calls (agent_call): whole hours inside the range, minutes at its edges.
 _CRED_CELLS = """SELECT hour_ns AS t, 3600000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n FROM cred_hours
 WHERE key_hash = ANY(%(creds)s) AND (%(hlo)s::bigint IS NULL OR hour_ns >= %(hlo)s)
-  AND (%(hhi)s::bigint IS NULL OR hour_ns < %(hhi)s) AND n_tx > 0
+  AND (%(hhi)s::bigint IS NULL OR hour_ns < %(hhi)s) AND n_tx > 0 AND agent_call
 GROUP BY 1, 2, 3, 4, 5
 UNION ALL
 SELECT minute_ns, 60000000000, kind, hidden, agent, sum(n_tx)::bigint FROM cred_minutes
 WHERE key_hash = ANY(%(creds)s) AND minute_ns >= %(lo)s AND minute_ns <= %(hi)s
-  AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND n_tx > 0
+  AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND n_tx > 0 AND agent_call
 GROUP BY 1, 2, 3, 4, 5
 ORDER BY 1"""
 _CRED_MINUTES = """SELECT minute_ns AS t, 60000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n
 FROM cred_minutes WHERE key_hash = ANY(%(creds)s) AND minute_ns >= %(lo)s AND minute_ns <= %(hi)s AND n_tx > 0
+  AND agent_call
 GROUP BY 1, 2, 3, 4, 5 ORDER BY 1"""
 
 # --- the request log ---------------------------------------------------------------------------------------

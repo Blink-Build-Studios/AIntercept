@@ -35,7 +35,7 @@ const Stale = time.Minute
 const claimBatch = 32
 
 // Kinds are the dirty kinds this refresher recomputes (§5.3).
-var Kinds = []string{"minute", "hour", "cred_minute", "cred_hour", "step", "prompt", "session", "account_day"}
+var Kinds = []string{"minute", "hour", "cred_minute", "cred_hour", "cred_day", "step", "prompt", "session", "account_day"}
 
 // coalesced are the kinds a claim waits Coalesce for.
 var coalesced = []string{"step", "prompt", "session", "account_day"}
@@ -124,6 +124,11 @@ func Refresh(ctx context.Context, db *pgxpool.Pool, c Claim) error {
 			at -= at % hourNS
 			width = hourNS
 			stmts = credHour
+			next = []mark{{"cred_day", key(id, at-at%dayNS)}}
+		case "cred_day":
+			at -= at % dayNS
+			width = dayNS
+			stmts = credDay
 		case "session":
 			stmts = sessionRefresh
 		case "account_day":

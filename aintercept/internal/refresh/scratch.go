@@ -83,18 +83,24 @@ var checks = []struct{ table, rows, scratch string }{
 	{"session_keys", "SELECT session_id, hour_ns, kind, key, n FROM session_keys",
 		"SELECT sid, " + bucket("at", hourNS) + ", kind, key, sum(n) FROM (" +
 			keyItems("c.session_id IS NOT NULL", "true") + ") k GROUP BY 1, 2, 3, 4"},
-	{"cred_minutes", "SELECT key_hash, minute_ns, kind, hidden, agent, n, n_tx FROM cred_minutes", credScratch(minuteNS)},
-	{"cred_hours", "SELECT key_hash, hour_ns, kind, hidden, agent, n, n_tx FROM cred_hours", credScratch(hourNS)},
+	{"cred_minutes", "SELECT key_hash, minute_ns, " + credColumns + " FROM cred_minutes", credScratch(minuteNS)},
+	{"cred_hours", "SELECT key_hash, hour_ns, " + credColumns + " FROM cred_hours", credScratch(hourNS)},
+	{"cred_days", "SELECT key_hash, day_ns, provider, inference, calls, first_ns, last_ns FROM cred_days",
+		`SELECT coalesce(c.key_hash, ''), ` + bucket(at, dayNS) + `, ` + providerOf + `, count(*) FILTER (WHERE c.inference), count(*),
+			min(` + at + `), max(` + at + `)
+		FROM calls c WHERE NOT c.synthetic GROUP BY 1, 2, 3`},
 }
+
+// credColumns are a credential rollup row's columns after its key and time.
+const credColumns = "kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns"
 
 func scratchCols(t string) string {
 	return strings.Join(append(append([]string{"session_id", t}, sumColumns...), "requests", "requests_hidden"), ", ")
 }
 
 func credScratch(width int64) string {
-	return `SELECT coalesce(c.key_hash, ''), ` + bucket(at, width) + `, c.kind, c.hidden_kind IS NOT NULL, ` + agent + `,
-		count(*), count(*) FILTER (WHERE ` + transaction + `)
-	FROM calls c WHERE ` + agentCall + ` GROUP BY 1, 2, 3, 4, 5`
+	return `SELECT coalesce(c.key_hash, ''), ` + bucket(at, width) + `, ` + credCells + `
+	FROM calls c WHERE NOT c.synthetic GROUP BY 1, 2, 3, 4, 5, 6, 7`
 }
 
 // DB is what Check reads through: a pool.

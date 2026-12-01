@@ -384,7 +384,8 @@ hour each mark the hour dirty, and the hour is recomputed after both commit.
 | `prompts` | (prompt_id, session) | One per prompt id on visible model calls (Claude Code's prompt-id header, Codex's `turn_id`): its time (first step), steps, tokens, tool counts, interrupted, its end (last step's), its work (its keys, each command's last exit by one `LIMIT 1` on `step_keys`), its text and typed parts (its first main-class step's new messages) | Its `prompt_keys` (its distinct tools, files and commands: tens to a few hundred rows) and four indexed `LIMIT 1` reads of its steps |
 | `prompt_items` | (session, seq) | The Prompts page's list: prompts in order (with what the session's other prompts decide: its number (its place), the open tail, hidden calls), with the session's calls with no prompt interleaved | The session's prompts (hundreds) and prompt-less calls |
 | `sessions` | session_id | Today's `session_rows` fields: sums from `session_hours`; distinct counts from `session_keys`; newest-wins values (effort, versions, limits, sandbox) by index lookup; `unattributed` (a visible call and no account). The turn ledger's header (§5.6): its turns, those interrupted and their times (its `prompts` rows) and its work (its `w:…` keys). A page computes the rest from these: the agent, durations, live, the label (§6.1), the children (§5.4) and Codex's limits (`agents.codex_limits` of the stored headers) | The session's hour rows and keys, its prompts rows, and an index lookup per newest value |
-| `cred_minutes`, `cred_hours` | (key_hash, minute/hour, kind, hidden, agent) | Coding agents' calls, and how many are the request log's transactions: counts for the person request log and the overview (key_hash '' for calls with none). Indexes on the minute and the hour (the overview's window) | One minute's calls / 60 rows |
+| `cred_minutes`, `cred_hours` | (key_hash, minute/hour, kind, hidden, agent, agent_call, provider) | Every call but a probe (handoff §11U): how many, how many are the request log's transactions, how many are model calls to a provider (`calls.inference`), the first and last. `agent_call` marks the coding agents' (Claude Code's and Codex's): the person request log and the overview read only those. `provider` is the host's (`events.ProviderOf`'s SQL twin, `refresh/sql.go providerOf`; '' for none); key_hash '' for calls with none. Indexes on the minute and the hour (the overview's window). Rows from before migration 0002 are coding agents' with no provider or model calls, until their minute next gets a call | One minute's calls / 60 rows |
+| `cred_days` | (key_hash, UTC day, provider) | A credential's model calls to a provider, its calls, the first and last, summed from its hours: what `/attribution` reads (§6.4). Index on the day | 24 hour rows |
 
 Friction marks and Claude Code's skills count, read at the page from events before, are gone with them (§3.2).
 Friction is the wire's now (handoff §11S): a turn's interrupt (its `prompts` row) and failed calls (an error
@@ -411,7 +412,7 @@ A turn (handoff §11R) is a `prompts` row and a step a `steps` row; the turn led
 | `step` (call id) | a flush with that call (with a prompt); a flush with a call that carries back the result of one of its tool calls (by tool call id); the sweep closing it |
 | `prompt` | retention (§5.5), for a prompt that held calls before the cut: recomputed from all its calls at once |
 | `session` | an `hour`, `step` or `prompt` refresh |
-| `cred_minute`, `cred_hour` | a flush with a call of that credential; a `cred_minute` refresh |
+| `cred_minute`, `cred_hour`, `cred_day` | a flush with a call of that credential (not a probe); a `cred_minute` refresh marks its hour, a `cred_hour` refresh its day; retention, the day its cut falls in |
 | `account_day` | a `session` refresh, for each account of the session and each day it has hours (so an account seen on a session late still gets its earlier days) |
 
 ### 5.4 Computed at read instead
@@ -430,9 +431,11 @@ runs it at a time.
   data (7 days for a WebSocket), in data time as `stream/state/expire.go` does
   today, is closed: `end_ns` set and `swept` true, its rows marked dirty.
 - **Retention** (hourly): delete facts older than the window in batches by
-  time, and their rollup rows; the prompts, sessions and account-days that
-  began before the cut are marked dirty and recomputed from what's left. Raw
-  files expire by an S3 lifecycle rule on `raw/`.
+  time, and their rollup rows (a credential day once the whole day is before
+  the cut; a credential once its newest record is); the prompts, sessions,
+  account-days and credential days that began before the cut are marked dirty
+  and recomputed from what's left. Raw files expire by an S3 lifecycle rule
+  on `raw/`.
 
 `/lag` is the age of the oldest unloaded file or dirty row, whichever is
 older. KEDA scales `worker` on it.
@@ -598,7 +601,7 @@ Measured on `8f1c6b8`. Lines are code / tests.
 
 **Rollups (12) and the dirty list:** `session_minutes`, `session_hours`, `session_minute_keys`, `session_keys`,
 `missed_reports`, `prompts`, `steps`, `prompt_items`, `sessions`,
-`cred_minutes`, `cred_hours`,
+`cred_minutes`, `cred_hours`, `cred_days`,
 `account_days`, plus `dirty`.
 
 **Removed:** `keys`, `dirty_keys`, `workers`, `tail`, `dirty_inputs`,

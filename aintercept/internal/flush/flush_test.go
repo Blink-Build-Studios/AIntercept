@@ -272,20 +272,22 @@ func TestResultMarksTheStepThatMadeTheToolCall(t *testing.T) {
 	}
 }
 
-// The credential rollups count coding agents' calls, with or without a
-// credential; other calls mark none.
-func TestCollapseMarksCredentialsOfAgentCalls(t *testing.T) {
+// The credential rollups count every call but a probe (handoff §11U: the
+// coding agents' apart), with or without a credential; a probe marks none.
+func TestCollapseMarksCredentialsOfEveryCall(t *testing.T) {
 	bare := end("b", "s", t0, t0+5)
 	bare.Call.KeyHash = ""
-	web := end("w", "", t0, t0+5)
-	web.Call.Product, web.Call.Host = "", "example.com"
+	web := end("w", "", t0+minute, t0+minute+5)
+	web.Call.Product, web.Call.Host, web.Call.KeyHash = "", "example.com", "kh-web"
+	probe := end("p", "", t0+2*minute, t0+2*minute+5)
+	probe.Call.Synthetic, probe.Call.KeyHash = true, "kh-probe"
 	var got []string
-	for _, d := range Collapse([]records.Record{bare, web}).Dirty {
+	for _, d := range Collapse([]records.Record{bare, web, probe}).Dirty {
 		if d.Kind == "cred_minute" {
 			got = append(got, d.Key)
 		}
 	}
-	if want := []string{fmt.Sprintf("/%d", t0)}; !reflect.DeepEqual(got, want) {
+	if want := []string{fmt.Sprintf("/%d", t0), fmt.Sprintf("kh-web/%d", t0+minute)}; !reflect.DeepEqual(got, want) {
 		t.Errorf("cred_minute %v, want %v", got, want)
 	}
 }

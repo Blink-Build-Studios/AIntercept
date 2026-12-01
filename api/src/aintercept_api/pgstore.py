@@ -31,7 +31,7 @@ from aintercept_api.reader import BEGIN, POOL_SIZE, Load, Reader, SchemaMismatch
 # The oldest schema version this build reads (the workers' migrations, aintercept/internal/pg/migrations,
 # docs/PIPELINE.md §3.4): raise it to a migration's number when the API starts reading what that
 # migration adds. A newer version is read too (tests/test_pg_store.py).
-OLDEST = 1
+OLDEST = 2
 
 __all__ = ["BEGIN", "POOL_SIZE", "PgStore", "SchemaMismatch"]
 

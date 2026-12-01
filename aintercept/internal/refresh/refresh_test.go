@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/flush"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pg"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pg/pgtest"
@@ -280,7 +281,8 @@ func TestCredRollups(t *testing.T) {
 	web.Call.Product, web.Call.Host = "", "example.com"
 	write(t, db, call("a", "s", t0), hidden, ws, bare, web, call("late", "s", t0+61*minute))
 	drain(t, db)
-	rows, err := db.Query(ctx(t), "SELECT key_hash || ' ' || hour_ns || ' ' || kind || ' ' || hidden || ' ' || agent || ' ' || n || ' ' || n_tx FROM cred_hours ORDER BY 1")
+	// The coding agents' calls, as the overview and the request log read them (agent_call).
+	rows, err := db.Query(ctx(t), "SELECT key_hash || ' ' || hour_ns || ' ' || kind || ' ' || hidden || ' ' || agent || ' ' || n || ' ' || n_tx FROM cred_hours WHERE agent_call ORDER BY 1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,6 +304,92 @@ func TestCredRollups(t *testing.T) {
 		t.Errorf("cred_hours:\n got %q\nwant %q", got, want)
 	}
 	checkScratch(t, db)
+}
+
+// The credential rollups count every call that isn't a probe (handoff §11U), the coding agents' apart
+// (agent_call), by provider (the host's), with its model calls to a provider (inference) and the first
+// and last; cred_days sums a credential's hours per UTC day.
+func TestCredRollupsCountEveryCall(t *testing.T) {
+	db := fresh(t)
+	curl := call("curl", "", t0+2*minute) // a model call with no session, from no coding agent
+	curl.Call.Product, curl.Call.PromptID, curl.Call.KeyHash = "", "", "kh-curl"
+	chat := call("chat", "", t0+3*minute) // ChatGPT web's turn
+	chat.Call.Product, chat.Call.PromptID, chat.Call.Host, chat.Call.Path, chat.Call.KeyHash = "", "", "chatgpt.com:443", "/backend-api/f/conversation", "kh-web"
+	page := call("page", "", t0+4*minute) // the same credential, not a model call
+	page.Call.Product, page.Call.PromptID, page.Call.Host, page.Call.Path, page.Call.Method, page.Call.KeyHash = "", "", "chatgpt.com", "/backend-api/me", "GET", "kh-web"
+	other := call("other", "", t0+5*minute) // a host no provider serves
+	other.Call.Product, other.Call.PromptID, other.Call.Host, other.Call.KeyHash = "", "", "example.com", "kh-web"
+	probe := call("probe", "", t0+6*minute)
+	probe.Call.Synthetic, probe.Call.KeyHash = true, ""
+	count := call("count", "s", t0+7*minute) // count_tokens: an agent call, not a model call
+	count.Call.Path = "/v1/messages/count_tokens"
+	write(t, db, call("a", "s", t0), call("b", "s", t0+61*minute), curl, chat, page, other, probe, count,
+		call("c", "s", t0+25*hourNS))
+	drain(t, db)
+	got := func(sql string) []string {
+		t.Helper()
+		rows, err := db.Query(ctx(t), sql)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	hours := got(fmt.Sprintf(`SELECT concat_ws(' ', key_hash, (hour_ns - %[1]d) / %[2]d, kind, agent, agent_call::text, provider, n, inference,
+		(first_ns - %[1]d) / %[2]d, (last_ns - %[1]d) / %[2]d) FROM cred_hours ORDER BY 1`, t0, minute))
+	// A call with no product to Anthropic's API is Claude Code's (agent); ChatGPT web's turn and the
+	// page are the account kind (process.RequestKind); example.com's provider is none.
+	wantHours := []string{
+		"kh-curl 0 model claude_code true anthropic 1 1 2 2",
+		"kh-web 0 account  false openai 2 1 3 4",
+		"kh-web 0 model  false  1 0 5 5",
+		"kh1 0 count claude_code true anthropic 1 0 7 7",
+		"kh1 0 model claude_code true anthropic 1 1 0 0",
+		"kh1 60 model claude_code true anthropic 1 1 61 61",
+		"kh1 1500 model claude_code true anthropic 1 1 1500 1500",
+	}
+	slices.Sort(wantHours)
+	if !reflect.DeepEqual(hours, wantHours) {
+		t.Errorf("cred_hours:\n got %q\nwant %q", hours, wantHours)
+	}
+	// t0 is 23:00 UTC: b (an hour later) is the next day, c (25 hours later) the one after.
+	day0 := t0 - t0%dayNS
+	days := got(fmt.Sprintf(`SELECT concat_ws(' ', key_hash, (day_ns - %[1]d) / %[2]d, provider, inference, calls,
+		(first_ns - %[1]d) / %[3]d, (last_ns - %[1]d) / %[3]d) FROM cred_days ORDER BY 1`, day0, dayNS, minute))
+	d0 := (t0 - day0) / minute // t0's minute in its day
+	wantDays := []string{
+		fmt.Sprintf("kh-curl 0 anthropic 1 1 %d %d", d0+2, d0+2),
+		fmt.Sprintf("kh-web 0  0 1 %d %d", d0+5, d0+5),
+		fmt.Sprintf("kh-web 0 openai 1 2 %d %d", d0+3, d0+4),
+		fmt.Sprintf("kh1 0 anthropic 1 2 %d %d", d0, d0+7),
+		fmt.Sprintf("kh1 1 anthropic 1 1 %d %d", d0+61, d0+61),
+		fmt.Sprintf("kh1 2 anthropic 1 1 %d %d", d0+1500, d0+1500),
+	}
+	slices.Sort(wantDays)
+	if !reflect.DeepEqual(days, wantDays) {
+		t.Errorf("cred_days:\n got %q\nwant %q", days, wantDays)
+	}
+	checkScratch(t, db)
+}
+
+// The provider a credential rollup row names is events.ProviderOf's for the call's host: the SQL
+// twin, held to it host by host.
+func TestCredProviderIsProviderOf(t *testing.T) {
+	db := fresh(t)
+	for _, h := range []string{"api.anthropic.com", "API.Anthropic.com:443", "claude.ai", "statsig.anthropic.com", "anthropic.com.evil.example",
+		"chatgpt.com", "ab.chatgpt.com", "api.openai.com:8443", "openai.com", "notopenai.com", "generativelanguage.googleapis.com",
+		"googleapis.com", "example.com", "", "[::1]:443"} {
+		var got string
+		if err := db.QueryRow(ctx(t), "SELECT "+providerOf+" FROM (VALUES ($1::text)) c(host)", h).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if want := events.ProviderOf(h); got != want {
+			t.Errorf("%q: %q, want %q", h, got, want)
+		}
+	}
 }
 
 // --- the refresh protocol -----------------------------------------------------------------------
@@ -615,6 +703,27 @@ func TestRetainDeletesOldFactsAndRollups(t *testing.T) {
 			t.Errorf("%s: %d rows after retention, want %d", table, n, want)
 		}
 	}
+}
+
+// A credential's day goes with its last hour: retention deletes the days wholly before the cut and
+// recomputes the day the cut falls in from the hours it keeps.
+func TestRetainTrimsCredDays(t *testing.T) {
+	db := fresh(t)
+	day0 := t0 - t0%dayNS
+	now := time.Unix(0, day0+20*dayNS+12*hourNS) // 15 days back is day 5, 12:00
+	cut := day0 + 5*dayNS + 12*hourNS
+	write(t, db, call("old", "s", day0+2*dayNS), call("morning", "s", day0+5*dayNS+hourNS), call("evening", "s", day0+5*dayNS+20*hourNS))
+	drain(t, db)
+	if _, err := Retain(ctx(t), db, 15, now); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, db)
+	expect(t, row(t, db, "SELECT count(*) AS days, min(day_ns) AS day, sum(calls) AS calls, min(first_ns) AS first FROM cred_days"),
+		map[string]any{"days": 1, "day": float64(day0 + 5*dayNS), "calls": 1, "first": float64(day0 + 5*dayNS + 20*hourNS)})
+	if cut > day0+5*dayNS+20*hourNS {
+		t.Fatal("the test's cut is past its evening call")
+	}
+	checkScratch(t, db)
 }
 
 // A credential is as old as its newest record, an owner's or an attempt's
