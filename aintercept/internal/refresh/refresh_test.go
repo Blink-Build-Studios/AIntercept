@@ -727,6 +727,26 @@ func TestRetainTrimsCredDays(t *testing.T) {
 	checkScratch(t, db)
 }
 
+// An hour written before migration 0002 has no first or last time (and no
+// provider): a credential's day is its hours since, so the day refresh skips it
+// rather than fail on the day's NOT NULL times.
+func TestCredDayIgnoresHoursBeforeTheMigration(t *testing.T) {
+	db := fresh(t)
+	day0 := t0 - t0%dayNS
+	write(t, db, call("after", "s", day0+5*hourNS))
+	drain(t, db)
+	if _, err := db.Exec(ctx(t), `INSERT INTO cred_hours (key_hash, hour_ns, kind, hidden, agent, n, n_tx)
+		VALUES ('kh1', $1, 'model', false, 'claude-code', 7, 0)`, day0+hourNS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx(t), "INSERT INTO dirty (kind, key) VALUES ('cred_day', $1)", fmt.Sprintf("kh1/%d", day0)); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, db)
+	expect(t, row(t, db, "SELECT count(*) AS days, sum(calls) AS calls, min(first_ns) AS first FROM cred_days"),
+		map[string]any{"days": 1, "calls": 1, "first": float64(day0 + 5*hourNS)})
+}
+
 // A credential is as old as its newest record, an owner's or an attempt's
 // (greatest(verified_ns, last_attempt_ns)): one verified long ago but tried
 // since stays, and so does one that was only ever tried, until it's old.

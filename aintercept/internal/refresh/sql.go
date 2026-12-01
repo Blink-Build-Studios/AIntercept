@@ -298,10 +298,12 @@ var credHour = []string{
 }
 
 // credDay recomputes cred_days for one (credential $1, UTC day [$2, $3)): its
-// hours per provider, what /attribution reads (handoff §11U).
+// hours per provider, what /attribution reads (handoff §11U). An hour written
+// before migration 0002 has no first or last time and isn't counted: attribution
+// starts at the migration.
 var credDay = []string{
 	`DELETE FROM cred_days WHERE key_hash = $1 AND day_ns = $2`,
 	`INSERT INTO cred_days (key_hash, day_ns, provider, inference, calls, first_ns, last_ns)
 	SELECT $1, $2, provider, sum(inference), sum(n), min(first_ns), max(last_ns) FROM cred_hours
-	WHERE key_hash = $1 AND hour_ns >= $2 AND hour_ns < $3 GROUP BY provider`,
+	WHERE key_hash = $1 AND hour_ns >= $2 AND hour_ns < $3 AND first_ns IS NOT NULL GROUP BY provider`,
 }
