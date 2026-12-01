@@ -62,6 +62,7 @@ const (
 	CredOpenAIKey      = "openai_api_key"    // sk-proj-…
 	CredChatGPT        = "chatgpt_jwt"       // a ChatGPT sign-in's JWT (Codex), carrying Claims
 	CredGeminiKey      = "gemini_api_key"    // AIza…
+	CredClaudeSession  = "claude_ai_session" // claude.ai's sessionKey cookie (sk-ant-sid01-…), in the Cookie header
 	CredOpaque         = "opaque"            // anything else: a placeholder token
 )
 

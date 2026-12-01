@@ -1,0 +1,36 @@
+{
+  "method": "GET",
+  "host": "claude.ai",
+  "path": "/api/account",
+  "ip": "192.0.2.2",
+  "headers": {
+    ":authority": "claude.ai",
+    ":method": "GET",
+    ":path": "/api/account",
+    ":scheme": "https",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "en-US",
+    "anthropic-client-app": "xxx.xxxxxxxxx.xxxxxxxxxxxxxxxx",
+    "anthropic-client-device-class": "xx00",
+    "anthropic-client-feature": "xxx_xxxxx",
+    "anthropic-client-os-platform": "xxxxxx",
+    "anthropic-client-os-version": "15.3.1",
+    "anthropic-client-platform": "xxxxxxx_xxx",
+    "anthropic-client-total-memory-gb": "36",
+    "anthropic-client-version": "6.28899.6",
+    "anthropic-desktop-topbar": "1",
+    "baggage": "xxxxxx-xxxxxxxxxxx=xxxxxxxxxx,xxxxxx-xxxxxxx=Xxxxxx%000.00000.0,xxxxxx-xxxxxx_xxx=00000000000000000000000000000002,xxxxxx-xxxxx_xx=00000000000000000000000000000000,xxxxxx-xxx_xx=0000003",
+    "cookie": "<redacted>",
+    "priority": "u=4, i",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "no-cors",
+    "sec-fetch-site": "none",
+    "sentry-trace": "00000000000000000000000000000000-0000000000000000",
+    "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.28899.6 Chrome/156.0.8078.100 Electron/45.3.3 Safari/537.36",
+    "x-forwarded-proto": "https"
+  },
+  "credential": {
+    "header": "cookie",
+    "kind": "claude_ai_session"
+  }
+}

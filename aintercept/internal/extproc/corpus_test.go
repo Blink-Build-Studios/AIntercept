@@ -269,6 +269,8 @@ func standIn(cr *capture.Credential) string {
 		return "AIza" + "corpus" + fill[:29]
 	case capture.CredChatGPT:
 		return capture.JWT(cr.Claims)
+	case capture.CredClaudeSession: // the whole Cookie header
+		return "sessionKey=sk-ant-sid01-corpus" + fill + "SESS"
 	}
 	return "corpus-credential"
 }

@@ -16,6 +16,7 @@ const (
 	oauthTok  = "sk-ant-oat01-FAKEoauthTOKENfortests0001"
 	apiKey    = "sk-ant-api03-FAKEapiKEYfortests000000000001"
 	openaiKey = "sk-proj-FAKEopenaiKEYfortests0001"
+	sessKey   = "sk-ant-sid01-FAKEsessionKEYfortests0001"
 )
 
 // jwt is an unsigned JWT with claims.
@@ -108,7 +109,49 @@ var lookupCases = []lookupCase{
 		},
 		badShape: `{"accounts":"nope"}`,
 	},
+	{
+		name: "claude.ai session", r: claudeSession{}, path: "/api/account", header: "Cookie", want: "sessionKey=" + sessKey, token: sessKey,
+		okBody: claudeAccountBody,
+		check: func(t *testing.T, o *Owner) {
+			if *o != (Owner{AccountID: "acc-1", Email: "c@example.com", Name: "Cleo Example", OrgID: "org-1", Org: "Example Co"}) {
+				t.Errorf("owner %+v", *o)
+			}
+		},
+		badShape: `{"memberships":[]}`,
+	},
 }
+
+// claude.ai names an organization only when the account has exactly one:
+// with several, which one the session works in isn't in the account.
+func TestClaudeSessionOrgs(t *testing.T) {
+	two := `{"uuid":"acc-1","email_address":"c@example.com","full_name":"Cleo Example","memberships":[` +
+		`{"organization":{"uuid":"org-1","name":"One"}},{"organization":{"uuid":"org-2","name":"Two"}}]}`
+	s := fake(t, "/api/account", "Cookie", "sessionKey="+sessKey, 0, two)
+	o, err := (claudeSession{}).Lookup(t.Context(), s.Client(), s.URL, sessKey)
+	if err != nil || o == nil || o.AccountID != "acc-1" || o.Email != "c@example.com" || o.OrgID != "" || o.Org != "" {
+		t.Errorf("two organizations: %+v, %v; want the person and no org", o, err)
+	}
+}
+
+// A provider's bot challenge (Cloudflare's cf-mitigated: challenge) is its
+// own result: the lookup was turned away before the provider saw it.
+func TestChallenged(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("cf-mitigated", "challenge")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer s.Close()
+	o, err := (claudeSession{}).Lookup(t.Context(), s.Client(), s.URL, sessKey)
+	var se *StatusError
+	if o != nil || !errors.As(err, &se) || se.Code != 403 || !se.Challenge || result(o, err) != "challenged" {
+		t.Errorf("challenge: %+v, %v, result %q", o, err, result(o, err))
+	}
+}
+
+// claudeAccountBody is claude.ai's /api/account, trimmed: the account at the
+// top level and its organizations under memberships.
+const claudeAccountBody = `{"tagged_id":"user_FAKE1","uuid":"acc-1","email_address":"c@example.com","full_name":"Cleo Example","display_name":"Cleo",` +
+	`"memberships":[{"organization":{"id":0,"uuid":"org-1","name":"Example Co","settings":{}},"role":"user"}],"settings":{}}`
 
 // Every resolver's lookup: success, 401, 403, an unexpected shape, a timeout.
 func TestLookups(t *testing.T) {
@@ -191,6 +234,12 @@ func TestEligibility(t *testing.T) {
 		{"api.deepseek.com", "authorization", "Bearer " + openaiKey, ""},
 		{"evil.example", "authorization", "Bearer " + oauthTok, ""},
 		{"generativelanguage.googleapis.com", "x-goog-api-key", "AIzaFAKEgeminiKEY", ""},
+		{"claude.ai", "cookie", "anthropic-device-id=d-1; sessionKey=" + sessKey + "; lastActiveOrg=org-1", "claude.ai"},
+		{"claude.ai:443", "cookie", "sessionKey=" + sessKey, "claude.ai"},
+		{"claude.ai", "cookie", "anthropic-device-id=d-1", ""},
+		{"claude.ai", "cookie", "sessionKey=not-a-session", ""},
+		{"api.anthropic.com", "cookie", "sessionKey=" + sessKey, ""},
+		{"evil.example", "cookie", "sessionKey=" + sessKey, ""},
 	} {
 		r, tok := c.resolver(tc.host, map[string]string{tc.header: tc.value})
 		got := ""
@@ -232,5 +281,15 @@ func TestLookupTargetIsFixed(t *testing.T) {
 	}
 	if len(rec.urls) != 1 || rec.urls[0] != "https://api.anthropic.com/api/oauth/profile" {
 		t.Errorf("asked %v", rec.urls)
+	}
+	rec.urls = nil
+	p = c.Begin("kh-2", "sk-ant…0001", "claude.ai", map[string]string{
+		"cookie": "sessionKey=" + sessKey, ":authority": "evil.example", "host": "evil.example", ":path": "https://evil.example/x",
+	})
+	if !p.Wait(time.Second) {
+		t.Fatal("claude.ai lookup didn't end")
+	}
+	if len(rec.urls) != 1 || rec.urls[0] != "https://claude.ai/api/account" {
+		t.Errorf("claude.ai asked %v", rec.urls)
 	}
 }

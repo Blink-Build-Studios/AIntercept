@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "account",
+  "captured": "2026-12-01",
+  "notes": "claude.ai GET /api/account from the Claude desktop app: the signed-in account, which the claude.ai session resolver looks up"
+}

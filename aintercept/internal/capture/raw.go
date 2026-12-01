@@ -361,6 +361,11 @@ func credential(a *Anonymizer, req, complete *events.Event, turns []events.Event
 		}
 	}
 	if header == "" {
+		// A chat app's session cookie: the observer redacts the whole Cookie
+		// header, and its hint says the session cookie was there.
+		if req.Headers["cookie"] == redacted && strings.HasPrefix(req.KeyHint, "sk-ant") {
+			return &Credential{Header: "cookie", Kind: CredClaudeSession}
+		}
 		return nil
 	}
 	c := &Credential{Header: header, Kind: CredOpaque}

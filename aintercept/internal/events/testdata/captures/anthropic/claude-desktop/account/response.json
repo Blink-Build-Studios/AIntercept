@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "headers": {
+    ":status": "200",
+    "cache-control": "xx-xxxxx, xx-xxxxx, xxxx-xxxxxxxxxx",
+    "cf-cache-status": "value_1",
+    "cf-ray": "x000x0xx0xx000xx-XX4",
+    "content-encoding": "zstd",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Xxx, 00 Xxx 0000 00:00:00 XXX",
+    "pragma": "value_2",
+    "request-id": "req_000XxxXXxxx000X0xxxXXXX5",
+    "server": "value_3",
+    "server-timing": "x-xxxxxxXxxxxxx6;xxx=00",
+    "set-cookie": "<redacted>",
+    "strict-transport-security": "xxx-xxx=00000007; xxxxxxxXxxXxxxxxx",
+    "vary": "value_4",
+    "x-content-type-options": "value_5",
+    "x-robots-tag": "value_6"
+  },
+  "encoding": "zstd",
+  "body": "response-body.json",
+  "chunks": [
+    7367,
+    0
+  ]
+}
