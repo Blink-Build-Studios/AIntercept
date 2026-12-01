@@ -6,6 +6,11 @@
     gap: 1px;
     flex: none;
   }
+  /* No traffic: a plain --skeleton block (CompAttribution AttributionHeadline/empty). */
+  .share-bar-empty {
+    display: block;
+    gap: normal;
+  }
   .share-part {
     display: block;
     flex-shrink: 0;

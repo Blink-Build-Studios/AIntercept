@@ -27,7 +27,9 @@ export function BreakdownProviderRow({ label, counts, unresolvedCredentials, hre
   }
   return (
     <div role="row" className="dt-row breakdown-provider bg-surface-raised type-data-strong text-ink">
-      <span role="cell">{label}</span>
+      <span role="cell">
+        <span>{label}</span>
+      </span>
       <BreakdownCells counts={counts} unresolved={unresolvedCredentials} href={href} />
     </div>
   );

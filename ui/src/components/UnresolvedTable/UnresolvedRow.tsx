@@ -33,8 +33,8 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
   return (
     <a href={href ?? credentialHref(r.credentialId)} role="row" tabIndex={-1} data-roving data-force={force} className="dt-row unresolved-row text-ink">
       <span role="none" className="unresolved-line1 type-data">
-        <span role="cell" className="unresolved-hint">
-          <span className="type-data-strong">{r.keyHint}</span>
+        <span role="cell" className="unresolved-hint type-data-strong">
+          {r.keyHint}
           {isNew(r.firstSeen, at) && (
             <>
               {" "}
@@ -51,8 +51,8 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
           </span>
         ) : (
           <Tooltip content={unknownTip("Organization", "the lookup named none")}>
-            <span role="cell" className="unresolved-org unresolved-clip text-ink-faint" {...unknownAttrs("the lookup named none")}>
-              —
+            <span role="cell" className="unresolved-org unresolved-clip" {...unknownAttrs("the lookup named none")}>
+              <span className="text-ink-faint">—</span>
             </span>
           </Tooltip>
         )}
@@ -94,7 +94,12 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
               </code>
             ),
           )}
-          {line.action && <span className="text-ink-muted">{` → ${line.action}`}</span>}
+          {line.action && (
+            <>
+              {" "}
+              <span className="text-ink-muted">{`→ ${line.action}`}</span>
+            </>
+          )}
         </span>
       </span>
     </a>

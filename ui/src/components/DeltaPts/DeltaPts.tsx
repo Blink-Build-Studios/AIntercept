@@ -20,10 +20,10 @@ export function DeltaPts({ current, previous, range }: DeltaPtsProps) {
     <span className="type-data">
       {d.lead && (
         <>
-          <span className="type-data-strong text-danger">{d.lead}</span>{" "}
+          <span className="delta-lead type-data-strong text-danger">{d.lead}</span>{" "}
         </>
       )}
-      <span className="text-ink-muted">{d.text}</span>
+      <span className="delta-text text-ink-muted">{d.text}</span>
     </span>
   );
 }

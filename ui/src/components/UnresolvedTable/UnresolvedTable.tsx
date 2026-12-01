@@ -65,26 +65,25 @@ export function UnresolvedTable({ rows, total, page, pageSize = UNRESOLVED_PAGE_
         onPage={onPage}
       />
     );
-  return (
-    <div aria-busy={loading || undefined}>
-      <DataTable columns={UNRESOLVED_COLUMNS} minWidth={UNRESOLVED_MIN_WIDTH} label="Credentials without a person" footer={footer}>
-        {loading
-          ? Array.from({ length: 4 }, (_, i) => (
-              <div key={i} role="row" className="dt-row unresolved-skeleton">
-                <span role="cell">
-                  <SkeletonBar width={160} />
-                </span>
-                <span role="cell">
-                  <SkeletonBar width={150} faint />
-                </span>
-                <span role="cell" className="unresolved-skeleton-gap" />
-                <span role="cell">
-                  <SkeletonBar width={360} faint />
-                </span>
-              </div>
-            ))
-          : rows.map((r) => <UnresolvedRow key={r.credentialId} row={r} directoryConfigured={configured.get(r.provider) ?? false} now={now} />)}
-      </DataTable>
+  const skeleton = Array.from({ length: 4 }, (_, i) => (
+    <div key={i} role="row" className="dt-row unresolved-skeleton">
+      <span role="cell">
+        <SkeletonBar width={160} />
+      </span>
+      <span role="cell">
+        <SkeletonBar width={150} faint />
+      </span>
+      <span role="cell" className="unresolved-skeleton-gap" />
+      <span role="cell">
+        <SkeletonBar width={360} faint />
+      </span>
     </div>
+  ));
+  return (
+    <DataTable columns={UNRESOLVED_COLUMNS} minWidth={UNRESOLVED_MIN_WIDTH} label="Credentials without a person" footer={footer} loading={loading} skeleton={skeleton}>
+      {rows.map((r) => (
+        <UnresolvedRow key={r.credentialId} row={r} directoryConfigured={configured.get(r.provider) ?? false} now={now} />
+      ))}
+    </DataTable>
   );
 }

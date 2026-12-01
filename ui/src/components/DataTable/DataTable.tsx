@@ -21,6 +21,8 @@ export type DataTableProps = {
   footer?: ReactNode;
   loading?: boolean;
   skeletonRows?: number;
+  /** Loading rows at the content's own shape, in place of the default cell lines (the attribution tables). */
+  skeleton?: ReactNode;
   empty?: ReactNode;
   /** Its rows expand (prompts, events): a treegrid, where rows may carry aria-expanded. */
   expandable?: boolean;
@@ -47,7 +49,7 @@ export const columnVars = (columns: Column[]) =>
  * one tab stop (§6B.8): ↑/↓ move rows, Enter clicks, → / ← walk the focused row's targets
  * and cells with tooltips, Home / End jump to the first / last row on the page.
  */
-export function DataTable({ columns, minWidth, label, children, footer, loading, skeletonRows = 8, empty, expandable, headClassName = "" }: DataTableProps) {
+export function DataTable({ columns, minWidth, label, children, footer, loading, skeletonRows = 8, skeleton, empty, expandable, headClassName = "" }: DataTableProps) {
   const style = { ...columnVars(columns), "--dt-min-width": `${minWidth}px` } as CSSProperties;
   const roving = useRovingFocus({ group: "table", orientation: "vertical" });
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -80,7 +82,8 @@ export function DataTable({ columns, minWidth, label, children, footer, loading,
           ))}
         </div>
         {loading
-          ? Array.from({ length: skeletonRows }, (_, i) => (
+          ? (skeleton ??
+            Array.from({ length: skeletonRows }, (_, i) => (
               <div key={i} role="row" className="dt-row">
                 {columns.map((c) => (
                   <span key={c.id} role="cell">
@@ -88,7 +91,7 @@ export function DataTable({ columns, minWidth, label, children, footer, loading,
                   </span>
                 ))}
               </div>
-            ))
+            )))
           : (children ?? empty)}
       </div>
       {footer && <div className="border-t border-line px-3 py-2">{footer}</div>}

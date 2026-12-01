@@ -7,6 +7,16 @@
     align-items: stretch;
     gap: 2px;
     padding-block: 8px;
+    white-space: normal;
+    background: var(--surface);
+  }
+  /* The row's own surface (CompAttribution draws rows alone too) under DataTable's hover and focus fills. */
+  .dt-row.unresolved-row:hover,
+  .dt-row.unresolved-row[data-force="hover"],
+  .dt-row.unresolved-row:focus-visible,
+  .dt-row.unresolved-row[data-force="focus"],
+  .dt-row.unresolved-row[data-pending="true"] {
+    background: var(--surface-raised);
   }
   .dt-row.unresolved-row > * {
     flex: none;

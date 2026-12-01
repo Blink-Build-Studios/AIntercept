@@ -26,6 +26,9 @@ export const Canvas: StoryObj = {
       <P spec="Pagination/loadingNextPage" track={600}><Pagination {...at(2, 21, 40)} loading /></P>
       <P spec="Pagination/liveNewRowsPastTheEnd" track={600}><Pagination {...at(9, 161, 176)} total={176} newAfterEnd={6} /></P>
       <P spec="Pagination/pendingLocked" track={658}><Pagination {...at(3, 41, 60)} loading inset /></P>
+      {/* CompAttribution (§11U): the unresolved list's footer, one page and the long list. */}
+      <P spec="Pagination/unresolved" track={1240}><Pagination page={1} pageCount={1} from={1} to={8} total={8} noun="credentials without a person" onPage={on} /></P>
+      <P spec="Pagination/unresolvedLong" track={1342}><Pagination page={1} pageCount={61} from={1} to={20} total={1_204} noun="credentials without a person · sorted by model calls" onPage={on} /></P>
     </div>
   ),
 };

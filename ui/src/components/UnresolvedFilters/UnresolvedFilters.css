@@ -9,7 +9,8 @@
   }
   .unresolved-search {
     display: flex;
-    width: 220px;
+    /* The sheet's 220px input is content-box: 238px with its padding and border. */
+    width: 238px;
   }
   .unresolved-reason-label {
     margin-left: 4px;

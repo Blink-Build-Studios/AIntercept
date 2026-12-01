@@ -30,7 +30,7 @@ export function ShareBar({ person, orgOnly, unattributed, width, height = 12 }: 
   const modelCalls = person + orgOnly + unattributed;
   const style = { width: width ?? "100%", height };
   const label = shareBarLabel({ modelCalls, person, orgOnly, unattributed });
-  if (modelCalls <= 0) return <span role="img" aria-label={label} className="share-bar bg-skeleton" style={style} />;
+  if (modelCalls <= 0) return <span role="img" aria-label={label} className="share-bar share-bar-empty bg-skeleton" style={style} />;
   const parts: [SharePart, number][] = [
     ["person", person],
     ["org", orgOnly],

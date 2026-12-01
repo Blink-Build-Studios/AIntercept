@@ -42,6 +42,7 @@
     flex: 1;
     flex-direction: column;
     justify-content: flex-end;
+    box-sizing: content-box;
     border-bottom: 1px solid var(--line-strong);
     cursor: default;
   }

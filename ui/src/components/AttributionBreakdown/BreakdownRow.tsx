@@ -52,8 +52,8 @@ function WithoutCell({ counts, unresolved, href }: { counts: AttributionCounts; 
   }
   if (counts.person === counts.modelCalls) {
     return (
-      <span role="cell" className="dt-right text-ink-muted">
-        ✓ all named
+      <span role="cell" className="dt-right">
+        <span className="text-ink-muted">✓ all named</span>
       </span>
     );
   }
