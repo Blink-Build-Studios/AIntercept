@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
@@ -176,6 +177,29 @@ func TestStartThenEndAndEndThenStart(t *testing.T) {
 		if endNS == nil || out == nil || *out != 5 {
 			t.Errorf("call %s: end %v tokens %v, want its end's row", id, endNS, out)
 		}
+	}
+}
+
+// Ingest decides whether a call is a model call to a provider (canon.IsInference)
+// and writes the answer: a start, its end, a curl call with no session, and a
+// call that isn't one.
+func TestIngestWritesInference(t *testing.T) {
+	db := fresh(t)
+	curl := end("curl", "", t0, t0+5)
+	curl.Call.Product, curl.Call.SessionID, curl.Call.PromptID = "", "", ""
+	profile := end("profile", "s", t0, t0+5)
+	profile.Call.Method, profile.Call.Path = "GET", "/api/oauth/profile"
+	write(t, db, start("open", "s", t0), end("a", "s", t0, t0+5), curl, profile)
+	rows, err := db.Query(ctx(t), "SELECT call_id || ' ' || inference FROM calls ORDER BY call_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a true", "curl true", "open true", "profile false"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("inference %v, want %v", got, want)
 	}
 }
 

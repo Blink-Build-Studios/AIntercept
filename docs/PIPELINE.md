@@ -142,6 +142,7 @@ they build, to read.
 | `hidden_kind`, `synthetic` | From the record |
 | `request_id`, `client_request_id`, `message_id`, `parent_message_id` | For prev/next |
 | `raw_key`, `raw_offset`, `raw_len` | The raw file and the byte range of this call's gzip member (§2.1) |
+| `inference` | Whether it's a model call to a provider, whatever the client (`canon.IsInference`; handoff §11U). Written by ingest, never derived in SQL. Calls from before migration 0002 are false: attribution's trend starts at that deploy |
 
 **Indexes:** `(scope_session_id, start_ns)`, `(session_id, start_ns)`,
 `(prompt_id, start_ns)`, `(key_hash, start_ns)`, `(request_id)`,
@@ -224,7 +225,7 @@ unchanged until the pages are redrawn):
 | `ingest_pods` | one per observer pod: `last_ns` (its newest record) | Upsert per file |
 | `ingest_files` | one per raw file: key, listed, loaded | §2.2 |
 | `goose_db_version` | one per migration applied (goose's) | Migrations (§3.4) |
-| `schema_version` | v0.6.2's schema hash, from before migrations: v0.6.2's API reads it, so its pods stay ready through the upgrade. A later migration drops it | Nothing |
+| `schema_version` | v0.6.2's schema hash, from before migrations: v0.6.2's API read it, so its pods stayed ready through the upgrade. Migration 0002 drops it | Nothing |
 
 A person is an email group: the accounts that share an email, keyed by the
 group's lowest account id (as `process/personmap.go` does). It's resolved at

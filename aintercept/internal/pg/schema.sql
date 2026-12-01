@@ -15,12 +15,6 @@ CREATE TABLE goose_db_version (
     tstamp timestamp NOT NULL DEFAULT now()
 );
 
--- Before migrations (v0.6.2), the schema's hash: v0.6.2's API reads it, so its pods stay ready
--- through the upgrade to migrations. Nothing reads it now; a later migration drops it.
-CREATE TABLE schema_version (
-    hash text NOT NULL
-);
-
 -- §3.3 One row per observer pod: its newest record (/status's lastDataAt).
 CREATE TABLE ingest_pods (
     incarnation text NOT NULL,
@@ -92,7 +86,10 @@ CREATE TABLE calls (
     parent_message_id text,
     raw_key text,
     raw_offset bigint,
-    raw_len bigint
+    raw_len bigint,
+    -- A model call to a provider (canon.IsInference), whatever the client (handoff §11U). Written by
+    -- ingest; calls from before migration 0002 are false.
+    inference boolean NOT NULL DEFAULT false
 );
 CREATE INDEX ON calls (scope_session_id, start_ns);
 CREATE INDEX ON calls (session_id, start_ns);

@@ -104,10 +104,11 @@ func schemaTables(t *testing.T) []string {
 }
 
 // legacy makes p's database one from before migrations: no goose table, and a
-// schema's hash in schema_version.
+// schema's hash in schema_version (which this build's chain drops past version 1).
 func legacy(t *testing.T, p *pgxpool.Pool, hash string) {
 	t.Helper()
-	for _, sql := range []string{"DROP TABLE goose_db_version", "DELETE FROM schema_version"} {
+	for _, sql := range []string{"DROP TABLE goose_db_version", "CREATE TABLE IF NOT EXISTS schema_version (hash text NOT NULL)",
+		"DELETE FROM schema_version"} {
 		if _, err := p.Exec(ctx(t), sql); err != nil {
 			t.Fatal(err)
 		}

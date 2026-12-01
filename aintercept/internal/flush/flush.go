@@ -40,10 +40,13 @@ type Rows struct {
 	LastNS    int64 // the newest time in the records
 }
 
-// Call is a calls row: the record's request, and what's derived at insert.
+// Call is a calls row: the record's request, and what's derived at insert:
+// its scope session, its kind and whether it's a model call to a provider
+// (canon.IsInference).
 type Call struct {
 	R           canon.Request
 	Scope, Kind string
+	Inference   bool
 	// Raw is the call's member in the raw file being loaded (WriteTx; RawKey
 	// "": none).
 	RawKey            string
@@ -195,7 +198,7 @@ func Collapse(recs []records.Record) Rows {
 		case r.Call != nil:
 			c := r.Call
 			// kind: the Requests tab's channel (the endpoint catalog, events/endpoints.json).
-			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path)}
+			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path), Inference: canon.IsInference(c)}
 			if cur := calls[c.CallID]; cur == nil {
 				calls[c.CallID] = row
 			} else if c.EndNS != 0 && (cur.R.EndNS == 0 || c.EndNS > cur.R.EndNS) {

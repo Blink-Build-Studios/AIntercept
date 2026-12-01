@@ -399,6 +399,46 @@ func IsModelCall(r *Request) bool {
 	return false
 }
 
+// IsInference is whether a call asks a provider's model for a reply, whatever
+// the client and with or without a session (handoff §11U: attribution counts
+// these): Anthropic's Messages API (not count_tokens), claude.ai's chat turn
+// (the desktop app's too), a Codex turn (not its WebSocket's upgrade, nor a
+// prewarm, which generates nothing), ChatGPT web's turn, and OpenAI's
+// Responses and Chat Completions APIs. Only paths a capture or the web chat
+// parser (events/webchat.go) shows. Ingest writes the answer (calls.inference),
+// so nothing re-derives it in SQL. IsModelCall, the calls sessions are built
+// from, is a narrower question.
+func IsInference(r *Request) bool {
+	if r.Synthetic {
+		return false
+	}
+	host := strings.ToLower(r.Host)
+	if h, port, ok := strings.Cut(host, ":"); ok && strings.Trim(port, "0123456789") == "" {
+		host = h
+	}
+	path, _, _ := strings.Cut(r.Path, "?")
+	post := r.Method == "POST"
+	switch host {
+	case "api.anthropic.com":
+		return path == "/v1/messages"
+	case "claude.ai":
+		// api/organizations/<org>/chat_conversations/<conv>/completion (or retry_completion)
+		parts := strings.Split(strings.Trim(path, "/"), "/")
+		return post && len(parts) == 6 && parts[1] == "organizations" && parts[3] == "chat_conversations" &&
+			(parts[5] == "completion" || parts[5] == "retry_completion")
+	case "chatgpt.com":
+		switch path {
+		case "/backend-api/codex/responses":
+			return r.HiddenKind != "prewarm" && (r.WSTurn > 0 || post)
+		case "/backend-api/f/conversation", "/backend-api/conversation":
+			return post
+		}
+	case "api.openai.com":
+		return post && (path == "/v1/responses" || path == "/v1/chat/completions")
+	}
+	return false
+}
+
 // codexKeys are the client metadata fields a Codex request row keeps in ext_json.
 var codexKeys = []string{
 	"agent_name", "forked_from_ordinal_exclusive", "forked_from_thread_id", "history_initialization",
