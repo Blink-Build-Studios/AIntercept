@@ -38,6 +38,8 @@ export type UnresolvedTableProps = {
   empty?: ReactNode;
   /** ISO; rows' times and NEW are against it. */
   now?: string;
+  /** A row's link (default: its credential's traffic, `credentialHref`); null for none. */
+  hrefFor?: (row: UnresolvedCredential) => string | null;
 };
 
 const NOUN = "credentials without a person";
@@ -46,7 +48,7 @@ const NOUN = "credentials without a person";
  * "Credentials without a person" (handoff §11U): UnresolvedRows on the table's columns, 20 a page,
  * sorted by model calls unless the URL says otherwise. Each row links to its credential's traffic.
  */
-export function UnresolvedTable({ rows, total, page, pageSize = UNRESOLVED_PAGE_SIZE, sort, directories, onPage, loading, pageLoading, empty, now }: UnresolvedTableProps) {
+export function UnresolvedTable({ rows, total, page, pageSize = UNRESOLVED_PAGE_SIZE, sort, directories, onPage, loading, pageLoading, empty, now, hrefFor }: UnresolvedTableProps) {
   if (!loading && rows.length === 0 && empty) return <>{empty}</>;
   const configured = new Map(directories.map((d) => [d.provider, d.configured]));
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -82,7 +84,7 @@ export function UnresolvedTable({ rows, total, page, pageSize = UNRESOLVED_PAGE_
   return (
     <DataTable columns={UNRESOLVED_COLUMNS} minWidth={UNRESOLVED_MIN_WIDTH} label="Credentials without a person" footer={footer} loading={loading} skeleton={skeleton}>
       {rows.map((r) => (
-        <UnresolvedRow key={r.credentialId} row={r} directoryConfigured={configured.get(r.provider) ?? false} now={now} />
+        <UnresolvedRow key={r.credentialId} row={r} directoryConfigured={configured.get(r.provider) ?? false} now={now} href={hrefFor?.(r)} />
       ))}
     </DataTable>
   );

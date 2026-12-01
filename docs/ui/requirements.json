@@ -1546,6 +1546,18 @@
   ],
   "screens": [
     {
+      "name": "AttributionScreen",
+      "states": [
+        "partial",
+        "long",
+        "noDirectory",
+        "complete",
+        "empty",
+        "loading",
+        "error"
+      ]
+    },
+    {
       "name": "PeopleScreen",
       "states": [
         "default",
@@ -1739,6 +1751,11 @@
       "name": "PeoplePage",
       "screen": "PeopleScreen",
       "route": "/people"
+    },
+    {
+      "name": "AttributionPage",
+      "screen": "AttributionScreen",
+      "route": "/attribution"
     },
     {
       "name": "PersonPage",

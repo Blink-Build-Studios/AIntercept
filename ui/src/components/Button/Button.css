@@ -46,6 +46,10 @@
     background: var(--skeleton);
     border-color: var(--ink-muted);
   }
+  /* The current page's link (Attribution.dc.html Button/attribution): the raised fill. */
+  .btn[aria-current="page"] {
+    background: var(--surface-raised);
+  }
   .btn[aria-pressed="true"] {
     background: var(--surface-raised);
     border-color: var(--ink);

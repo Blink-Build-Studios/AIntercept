@@ -14,6 +14,8 @@ export type ButtonProps = {
   /** Why it's disabled. Required by §6A.2 ("never disable silently"). */
   disabledReason?: string;
   pressed?: boolean;
+  /** The page it links to is this one (the AppBar's Attribution on /attribution): aria-current, a raised fill. */
+  current?: boolean;
   href?: string;
   onClick?: () => void;
   "aria-label"?: string;
@@ -33,6 +35,7 @@ export function Button({
   disabled = false,
   disabledReason,
   pressed,
+  current,
   href,
   onClick,
   children,
@@ -54,6 +57,7 @@ export function Button({
     "aria-busy": loading || undefined,
     "aria-disabled": inactive || undefined,
     "aria-pressed": pressed,
+    "aria-current": current ? ("page" as const) : undefined,
     "aria-label": rest["aria-label"],
     "data-force": rest["data-force"],
     onClick: (e: React.MouseEvent) => {

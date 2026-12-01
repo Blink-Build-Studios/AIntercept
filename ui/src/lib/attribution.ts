@@ -1,28 +1,19 @@
 // Attribution (handoff §11U): who is behind each model call. The UI owns this copy; the API
-// sends codes (a reason, a credential type, a provider) and the numbers.
-//
-// The types below mirror §11U's draft of GET /attribution (endpoint #19). Its contract is being
-// built separately: once it lands, they are tied to the generated API types (api/types.ts) and
-// these local copies go.
+// sends codes (a reason, a credential type, a provider) and the numbers: GET /attribution
+// (endpoint #19), whose generated types these are.
+import type { Schemas } from "../api/types";
 import { formatCount, formatDuration, formatPoints, formatShare } from "./format";
 import { formatDay, formatDayTime, formatTime } from "./time";
 
-/** A provider that issues credentials. Mirrors §11U `Provider`; to be the generated type. */
-export type AttributionProvider = "anthropic" | "openai" | "google";
+/** A provider that issues credentials (the API's `Provider`). */
+export type AttributionProvider = Schemas["UnresolvedCredential"]["provider"];
 /** Providers in their fixed order (§11U Breakdown). */
 export const PROVIDER_ORDER: readonly AttributionProvider[] = ["anthropic", "openai", "google"];
 export const PROVIDER_NAME: Record<AttributionProvider, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" };
 
-/** A kind of credential. Mirrors §11U `CredentialType`; to be the generated type. */
-export type CredentialType =
-  | "claude_code_sign_in"
-  | "inference_only_token"
-  | "api_key"
-  | "claude_ai_session"
-  | "cloud_session_worker"
-  | "chatgpt_sign_in"
-  | "openai_api_key";
-/** Credential types in the brief's order (§11U Breakdown, CompAttribution). */
+/** A kind of credential (the API's `CredentialType`). `other`: one no lookup knows, or one whose lookup isn't recorded yet. */
+export type CredentialType = Schemas["UnresolvedCredential"]["credentialType"];
+/** Credential types in the brief's order (§11U Breakdown, CompAttribution), `other` last. */
 export const CREDENTIAL_TYPE_ORDER: readonly CredentialType[] = [
   "claude_code_sign_in",
   "inference_only_token",
@@ -31,6 +22,7 @@ export const CREDENTIAL_TYPE_ORDER: readonly CredentialType[] = [
   "cloud_session_worker",
   "chatgpt_sign_in",
   "openai_api_key",
+  "other",
 ];
 /** A type's name as a row label: `Claude Code sign-in`. */
 export const CREDENTIAL_TYPE_NAME: Record<CredentialType, string> = {
@@ -41,6 +33,7 @@ export const CREDENTIAL_TYPE_NAME: Record<CredentialType, string> = {
   cloud_session_worker: "Cloud-session worker",
   chatgpt_sign_in: "ChatGPT sign-in",
   openai_api_key: "OpenAI API key",
+  other: "Other credential",
 };
 /** A type mid-sentence, with its article (§11U: lower case, proper nouns kept): `an inference-only token`. */
 const CREDENTIAL_TYPE_PHRASE: Record<CredentialType, string> = {
@@ -51,12 +44,13 @@ const CREDENTIAL_TYPE_PHRASE: Record<CredentialType, string> = {
   cloud_session_worker: "a cloud-session worker token",
   chatgpt_sign_in: "a ChatGPT sign-in",
   openai_api_key: "an OpenAI API key",
+  other: "this credential",
 };
 const API_KEY_TYPES: ReadonlySet<CredentialType> = new Set(["api_key", "openai_api_key"]);
 const PROVIDER_ARTICLE: Record<AttributionProvider, string> = { anthropic: "an", openai: "an", google: "a" };
 
-/** Why a credential has no person. Mirrors §11U `Reason`; to be the generated type. */
-export type Reason = "no_lookup" | "refused" | "invalid" | "unreachable" | "unexpected" | "pending";
+/** Why a credential has no person (the API's `Reason`). */
+export type Reason = Schemas["UnresolvedCredential"]["reason"];
 export const REASONS: readonly Reason[] = ["no_lookup", "refused", "invalid", "unreachable", "unexpected", "pending"];
 /** The ReasonChip's words (shown in caps). */
 export const REASON_LABEL: Record<Reason, string> = {
@@ -70,38 +64,33 @@ export const REASON_LABEL: Record<Reason, string> = {
 /** The reason filters' order (CompAttribution UnresolvedFilters). */
 export const REASON_FILTER_ORDER: readonly Reason[] = ["refused", "no_lookup", "unexpected", "unreachable", "invalid", "pending"];
 
-/** Model calls in a range, by how far they are attributed. Mirrors §11U `Counts` (person = attributedToPerson, …). */
+/**
+ * Model calls in a range, by how far they are attributed: the components' props (§11U Components:
+ * `counts{modelCalls, person, orgOnly, unattributed}`), from the API's `AttributionCounts` (countsOf).
+ */
 export type AttributionCounts = { modelCalls: number; person: number; orgOnly: number; unattributed: number };
 /** One trend bin (§11U `trend[]`). */
 export type AttributionBin = { t: string } & AttributionCounts;
-export type TrendBin = "hour" | "day";
+export type TrendBin = Schemas["Attribution"]["bin"];
 
-/** The lookup log's detail for a reason (§11U `reasonDetail`). */
-export type ReasonDetail = { httpStatus?: number; attempts?: number; lastAttemptAt?: string; nextAttemptAt?: string; timeoutS?: number };
+/** The API's counts as the components' (`attributedToPerson` is `person`, …). */
+export const countsOf = (c: Schemas["AttributionCounts"]): AttributionCounts => ({
+  modelCalls: c.modelCalls,
+  person: c.attributedToPerson,
+  orgOnly: c.attributedToOrgOnly,
+  unattributed: c.unattributed,
+});
+/** The API's trend bins as the headline's. */
+export const binsOf = (bins: Schemas["AttributionBin"][]): AttributionBin[] => bins.map((b) => ({ t: b.t, ...countsOf(b) }));
 
-/** A credential without a person (§11U `unresolved.rows[]`). Only `keyHint` of the credential is ever shown. */
-export type UnresolvedCredential = {
-  /** Opaque and stable: the row's link and filter key, never the credential. */
-  credentialId: string;
-  /** Exactly as the API sends it (`sk-ant…a3f9`); nothing more of the credential, anywhere. */
-  keyHint: string;
-  provider: AttributionProvider;
-  host: string;
-  credentialType: CredentialType;
-  client: { name: string; version: string | null };
-  firstSeen: string;
-  lastSeen: string;
-  calls: number;
-  modelCalls: number;
-  sessions: number;
-  org: { name: string } | null;
-  attribution: "org_only" | "none";
-  reason: Reason;
-  reasonDetail: ReasonDetail;
-};
+/** The lookup log's detail for a reason (the API's `ReasonDetail`). */
+export type ReasonDetail = Schemas["ReasonDetail"];
 
-/** Whether a provider's admin directory is set up (§11U `directories[]`). */
-export type Directory = { provider: AttributionProvider; configured: boolean; lastSyncAt: string | null };
+/** A credential without a person (the API's `unresolved.rows[]`). Only `keyHint` of the credential is ever shown. */
+export type UnresolvedCredential = Schemas["UnresolvedCredential"];
+
+/** Whether a provider's admin directory is set up (the API's `directories[]`). */
+export type Directory = Schemas["Directory"];
 
 export type UnresolvedSort = "modelCalls" | "firstSeen" | "lastSeen";
 export const SORT_LABEL: Record<UnresolvedSort, string> = { modelCalls: "model calls", firstSeen: "first seen", lastSeen: "last seen" };

@@ -120,3 +120,5 @@ export const EmptyRange: Story = {
     requests: readyRegion(requestsEmpty),
   },
 };
+/** Unattributed traffic filtered to one credential (`?credential=`, from the Attribution page). */
+export const CredentialFilter: Story = { args: { credential: { onClear: fn() } } };

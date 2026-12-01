@@ -20,6 +20,12 @@ describe("UnresolvedRow (handoff §11U Unresolved rows, Secrets)", () => {
     expect(screen.getByRole("row").getAttribute("href")).toBe("/people/unattributed?credential=cred_01_refused&tab=sessions");
   });
 
+  it("a credential with no session to show (null href) is a row, not a link, and has no ›", () => {
+    const c = draw(<UnresolvedRow row={ROW_PENDING} directoryConfigured now={NOW} href={null} />);
+    expect(c.querySelector("a")).toBeNull();
+    expect(screen.getByRole("row").textContent).not.toContain("›");
+  });
+
   it("shows the key hint exactly as sent and nothing else of the credential, in text, attributes or the link", () => {
     for (const row of ROWS) {
       const c = draw(<UnresolvedRow row={row} directoryConfigured now={NOW} />);

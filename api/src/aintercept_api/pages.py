@@ -103,7 +103,9 @@ class Pages(Protocol):
     def person_summary(
         self, pid: str, sids: list[str], now: int, lo: int, hi: int
     ) -> tuple[PersonSummary, int | None]: ...
-    def person_work(self, pid: str, now: int, lo: int | None, hi: int | None) -> tuple[list[RepoGroup], int | None]: ...
+    def person_work(
+        self, pid: str, now: int, lo: int | None, hi: int | None, credential: str | None = None
+    ) -> tuple[list[RepoGroup], int | None]: ...
     def person_requests(
         self, pid: str, lo: int | None, hi: int | None, kind: Sequence[str] | None, q: str | None,
         captured: bool | None, page: int, size: int, order: str, agent: Sequence[str] | None, hidden: bool,

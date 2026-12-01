@@ -3366,6 +3366,8 @@ export interface operations {
                 from?: string | null;
                 /** @description Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now. */
                 to?: string | null;
+                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made calls in, and its calls, with a session or none. */
+                credential?: string | null;
             };
             header?: never;
             path: {

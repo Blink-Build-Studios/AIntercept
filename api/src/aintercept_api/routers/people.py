@@ -74,13 +74,14 @@ def get_person_work(
     personId: str,  # noqa: N803
     from_: AwareDatetime | None = FROM,
     to: AwareDatetime | None = TO,
+    credential: str | None = CREDENTIAL,
 ) -> PersonWorkResponse:
     """The Work tab (handoff §11R): the person's sessions that overlap the range, grouped by repo or
     workspace, each with its turns, active time and work."""
     now_dt, now = _now(request)
     lo, hi = ranges.given(from_, to)
     with pages.read(request, "person/work") as reader:
-        groups, last = reader.person_work(personId, now, lo, hi)
+        groups, last = reader.person_work(personId, now, lo, hi, credential)
     meta = Meta(
         asOf=now_dt,
         lastDataAt=ns_to_dt(last),

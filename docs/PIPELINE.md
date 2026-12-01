@@ -531,7 +531,7 @@ per session within retention.
 | `/people/{id}/work` | the person's `sessions` rows in range, grouped by repo (work, turns, active time are on the rows); labels as §6.1 | One row per session |
 | `/people/{id}/requests` | a page of `calls` by `(key_hash, start_ns)` over the scope's credentials (a merge of a few index scans), with the scope's `missed_reports`; counts from `cred_minutes`/`cred_hours` (`agent_call` rows) | One page + cells |
 
-`?credential=<credentialId>` on a person's sessions and requests (the Attribution page's link to
+`?credential=<credentialId>` on a person's sessions, work and requests (the Attribution page's link to
 `/people/unattributed`, handoff §11U) narrows the scope to one credential: its sessions by
 `session_credentials (key_hash, last_ns)`, and its calls, with a session or none.
 

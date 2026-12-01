@@ -561,6 +561,8 @@ def test_unattributed_by_credential(dataset, pg_client_for):
     assert (total("sessions", credential="kh-sdk"), total("requests", credential="kh-sdk")) == (2, 4)
     assert (total("sessions", credential="kh-other"), total("requests", credential="kh-other")) == (1, 3)
     assert (total("sessions", credential="kh-unknown"), total("requests", credential="kh-unknown")) == (0, 0)
+    # The Work tab (the row's link opens it): the credential's sessions, grouped by repo.
+    assert (total("work"), total("work", credential="kh-sdk"), total("work", credential="kh-unknown")) == (3, 2, 0)
 
 
 # --- scale ---------------------------------------------------------------------------------------------------

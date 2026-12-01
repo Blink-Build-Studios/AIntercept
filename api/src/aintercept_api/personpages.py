@@ -730,8 +730,10 @@ class PersonReads:
 
     # --- /people/{id}/work ----------------------------------------------------------------------
 
-    def work(self, pid: str, now: int, lo: int | None, hi: int | None) -> tuple[list[RepoGroup], int | None]:
-        rs = self.scope(pid).sessions
+    def work(
+        self, pid: str, now: int, lo: int | None, hi: int | None, credential: str | None = None
+    ) -> tuple[list[RepoGroup], int | None]:
+        rs = self.scope(pid, credential).sessions
         last = max((r["last_ns"] for r in rs), default=None)
         kept = [r for r in rs if _shown(r, lo, hi, now)]
         return tp.repo_groups(self.rows_of(kept, now), now), last

@@ -48,3 +48,5 @@ export const Hover: Story = { args: { row: ROW_REFUSED, "data-force": "hover" } 
 export const Focus: Story = { args: { row: ROW_REFUSED, "data-force": "focus" } };
 /** An Anthropic API key while the admin directory isn't configured. */
 export const NoDirectory: Story = { args: { row: ROW_NO_DIRECTORY, directoryConfigured: false } };
+/** A credential with no session to show: a row, not a link (handoff §11U; its target is a Design question). */
+export const NoLink: Story = { args: { row: ROW_PENDING, href: null } };

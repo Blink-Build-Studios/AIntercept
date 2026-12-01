@@ -23,6 +23,8 @@ export type AppBarProps = {
   loading?: boolean;
   /** Opens "About this data" (handoff §11E.1); the button sits last. */
   onAbout?: () => void;
+  /** The Attribution page (handoff §11U), before About this data; `current` on that page. */
+  attribution?: { href: string; current?: boolean };
 };
 
 /**
@@ -31,7 +33,7 @@ export type AppBarProps = {
  * still loading show a skeleton word (§6A.3). While loading the window control
  * is disabled with a reason.
  */
-export function AppBar({ breadcrumb, window, windowLabel, updated, live, onPause, paused, actions, loading, onAbout }: AppBarProps) {
+export function AppBar({ breadcrumb, window, windowLabel, updated, live, onPause, paused, actions, loading, onAbout, attribution }: AppBarProps) {
   return (
     <header className={`app-bar flex flex-wrap items-center gap-x-4 ${windowLabel ? "gap-y-3" : "gap-y-4"} border-b border-line bg-surface`}>
       <Wordmark />
@@ -63,6 +65,11 @@ export function AppBar({ breadcrumb, window, windowLabel, updated, live, onPause
         </button>
       )}
       {actions}
+      {attribution && (
+        <Button href={attribution.href} current={attribution.current}>
+          Attribution
+        </Button>
+      )}
       {onAbout && <Button onClick={onAbout}>About this data</Button>}
     </header>
   );

@@ -220,8 +220,10 @@ class PgPages:
     def person_summary(self, pid: str, sids: list[str], now: int, lo: int, hi: int) -> tuple[PersonSummary, int | None]:
         return self._people.summary(pid, now, lo, hi)
 
-    def person_work(self, pid: str, now: int, lo: int | None, hi: int | None) -> tuple[list[RepoGroup], int | None]:
-        return self._people.work(pid, now, lo, hi)
+    def person_work(
+        self, pid: str, now: int, lo: int | None, hi: int | None, credential: str | None = None
+    ) -> tuple[list[RepoGroup], int | None]:
+        return self._people.work(pid, now, lo, hi, credential)
 
     def person_requests(
         self, pid: str, lo: int | None, hi: int | None, kind: Sequence[str] | None, q: str | None,

@@ -33,6 +33,7 @@ export function PeoplePage() {
       onQ={(q) => set({ q }, { replace: true })}
       onPage={(page) => set({ page })}
       personHref={(id) => `/people/${encodeURIComponent(id)}`}
+      attributionHref={`/attribution${win === "14d" ? "" : `?win=${win}`}`}
       banner={banner}
       now={now}
       about={aboutState(url.about, set, d.live.status?.data, aboutProducts(d.overview.data))}

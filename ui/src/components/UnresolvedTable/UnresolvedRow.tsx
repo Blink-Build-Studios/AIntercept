@@ -12,8 +12,8 @@ export type UnresolvedRowProps = {
   row: UnresolvedCredential;
   /** Whether the row's provider has its admin directory configured: picks the `no_lookup` line. */
   directoryConfigured: boolean;
-  /** Default: the credential's traffic, by its id (`credentialHref`). */
-  href?: string;
+  /** Default: the credential's traffic, by its id (`credentialHref`); null: no link (a credential with no session to show). */
+  href?: string | null;
   /** ISO; times and NEW are against it (default: now). */
   now?: string;
   "data-force"?: "hover" | "focus";
@@ -24,14 +24,16 @@ export type UnresolvedRowProps = {
  * (600, `NEW` if first seen in the last 24 h), client and version, organization or `—`, model
  * calls, first and last seen, the ReasonChip and `org only` / `no name`, `›`. Line 2: `provider ·
  * type` under the hint, then why there is no name (--ink) and `→ what to do` (--ink-muted). The
- * whole row links to the credential's traffic. Only `keyHint` of the credential is ever shown.
+ * whole row links to the credential's traffic (with none to show, it's no link). Only `keyHint` of the credential is ever shown.
  */
 export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-force": force }: UnresolvedRowProps) {
   const at = now ? new Date(now) : new Date();
   const line = reasonLine(r, directoryConfigured, at);
   const scope = providerTypeLabel(r.provider, r.credentialType);
+  const link = href === undefined ? credentialHref(r.credentialId) : href;
+  const Row = link === null ? "div" : "a";
   return (
-    <a href={href ?? credentialHref(r.credentialId)} role="row" tabIndex={-1} data-roving data-force={force} className="dt-row unresolved-row text-ink">
+    <Row {...(link === null ? {} : { href: link })} role="row" tabIndex={-1} data-roving data-force={force} className="dt-row unresolved-row text-ink">
       <span role="none" className="unresolved-line1 type-data">
         <span role="cell" className="unresolved-hint type-data-strong">
           {r.keyHint}
@@ -73,9 +75,11 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
           <ReasonChip reason={r.reason} />
           <span className="text-ink-muted">{r.attribution === "org_only" ? "org only" : "no name"}</span>
           <span className="flex-1" />
-          <span aria-hidden className="text-ink-faint">
-            ›
-          </span>
+          {link !== null && (
+            <span aria-hidden className="text-ink-faint">
+              ›
+            </span>
+          )}
         </span>
       </span>
       <span role="none" className="unresolved-line2">
@@ -102,6 +106,6 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
           )}
         </span>
       </span>
-    </a>
+    </Row>
   );
 }
