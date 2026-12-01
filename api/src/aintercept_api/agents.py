@@ -58,8 +58,26 @@ CAPABILITIES: dict[Agent, list[CapabilityField]] = {
 }
 
 CHANNELS: dict[Agent, list[RequestKind]] = {
-    "claude-code": ["model", "analytics", "flags", "count", "account"],
-    "codex": ["model", "analytics", "metrics", "usage", "catalog"],
+    "claude-code": [
+        "model",
+        "analytics",
+        "flags",
+        "count",
+        "account",
+        "session_events",
+        "session",
+        "metrics",
+        "config",
+        "catalog",
+        "usage",
+        "content",
+        "browser",
+        "admin",
+        "auth",
+        "infra",
+        "unknown",
+    ],
+    "codex": ["model", "analytics", "metrics", "usage", "catalog", "search", "unknown"],
     "chatgpt": [],
     "claude-ai": [],
 }

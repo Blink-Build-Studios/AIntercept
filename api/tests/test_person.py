@@ -230,13 +230,18 @@ def test_requests_many_newest_first_filtered_and_paged(dataset, pg_client_for, w
 def test_requests_account_calls(dataset, pg_client_for, write_sample):
     cc = ClaudeCode(dataset, S1)
     cc.call("2026-11-04T09:01:00")
-    account_call(cc, "2026-11-04T09:00:30", "/api/oauth/organizations/x/skills/list-skills")
-    account_call(cc, "2026-11-04T09:00:31", "/mcp-registry/v0/servers")
+    account_call(cc, "2026-11-04T09:00:30", "/api/oauth/claude_cli/roles")
+    account_call(cc, "2026-11-04T09:00:31", "/api/oauth/account")
+    # The skills list and MCP registry are the catalog channel, not account.
+    account_call(cc, "2026-11-04T09:00:32", "/api/oauth/organizations/x/skills/list-skills")
+    account_call(cc, "2026-11-04T09:00:33", "/mcp-registry/v0/servers")
     client = pg_client_for(dataset)
     r = client.get(f"{BASE}/requests", params={"kind": "account"})
     write_sample(client, r, "account_calls")
     rows = r.json()["data"]
-    assert [x["detail"] for x in rows] == ["servers", "list-skills"] and all(x["sessionId"] is None for x in rows)
+    assert [x["detail"] for x in rows] == ["account", "roles"] and all(x["sessionId"] is None for x in rows)
+    catalog = client.get(f"{BASE}/requests", params={"kind": "catalog"}).json()["data"]
+    assert [x["detail"] for x in catalog] == ["mcp-registry/v0/servers", "api/oauth/organizations/x/skills/list-skills"]
 
 
 def test_requests_error(dataset, pg_client_for, write_sample, monkeypatch):

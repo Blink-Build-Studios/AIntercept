@@ -346,7 +346,17 @@
         "skills",
         "metrics",
         "usage",
-        "catalog"
+        "catalog",
+        "search",
+        "session_events",
+        "session",
+        "content",
+        "browser",
+        "config",
+        "admin",
+        "auth",
+        "infra",
+        "unknown"
       ]
     },
     {

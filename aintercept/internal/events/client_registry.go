@@ -153,6 +153,7 @@ func clientEventSample(row Event) Event {
 		ObserverInstance: row.ObserverInstance,
 		SchemaFingerprint: &SchemaFingerprint{
 			Reason:    reason,
+			Status:    SampleClientEvent,
 			NewFields: ce.NewFields,
 			Request: &BodyShape{
 				Kind:      "json",

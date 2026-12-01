@@ -216,3 +216,61 @@ func TestNormalizePath(t *testing.T) {
 		}
 	}
 }
+
+// Samples are placed on the report's lists by the current endpoint catalog,
+// whatever the observer that took them knew: unrecognized first, then backlog,
+// then client events; an ignored endpoint at a reviewed shape is counted but
+// not listed. Known endpoints carry their catalog entry and the shapes seen.
+func TestAggregator_Lists(t *testing.T) {
+	lines := [][]byte{
+		sampleLine(1, "api.anthropic.com", "POST", "/v1/code/sessions/00000000-0000-4000-8000-0000000000a1/worker/heartbeat", 200, "no_model,no_usage", `{"a":"int"}`),
+		sampleLine(2, "api.anthropic.com", "POST", "/v1/code/sessions/00000000-0000-4000-8000-0000000000a2/worker/heartbeat", 200, "no_model,no_usage", `{"a":"int","b":"int"}`),
+		sampleLine(3, "api.x.example", "POST", "/v1/infer", 200, "no_model,no_usage", `{}`),
+		sampleLine(4, "api.anthropic.com", "POST", "/api/event_logging/v2/batch#tengu_x", 200, "new_client_event", `{}`),
+		// The health check's request has no body: its reviewed shape is the
+		// response's alone, so this request body makes it a changed shape.
+		sampleLine(5, "claude.ai", "GET", "/edge-api/client-health/check", 200, "no_model,no_usage", `{"unexpected":"str(<=8)"}`),
+	}
+	agg := NewAggregator(false, 0)
+	for _, l := range lines {
+		agg.Add(l)
+	}
+	r := agg.Finish()
+	want := map[string]int{"backlog": 2, "unrecognized": 1, "client_event": 1, "ignored_shape_changed": 1}
+	for k, v := range want {
+		if r.ByStatus[k] != v {
+			t.Errorf("ByStatus[%s] = %d, want %d (%v)", k, r.ByStatus[k], v, r.ByStatus)
+		}
+	}
+	order := []string{}
+	for _, ep := range r.Endpoints {
+		order = append(order, ep.Status)
+	}
+	if strings.Join(order, ",") != "unrecognized,ignored_shape_changed,backlog,client_event" {
+		t.Fatalf("lists out of order: %v", order)
+	}
+	bl := r.Endpoints[2]
+	if bl.CatalogID != "anthropic.session_worker" || bl.Channel != "session" || bl.Note == "" || bl.Count != 2 || len(bl.Shapes) != 2 {
+		t.Fatalf("backlog endpoint: %+v", bl)
+	}
+	if r.Endpoints[0].CatalogID != "" || len(r.Endpoints[0].Shapes) != 1 {
+		t.Fatalf("unrecognized endpoint: %+v", r.Endpoints[0])
+	}
+}
+
+// An ignored endpoint's sample at a reviewed shape is counted as "ignored"
+// and left off the lists.
+func TestAggregator_IgnoredAtReviewedShape(t *testing.T) {
+	agg := NewAggregator(false, 0)
+	// The CDN trace's reviewed shape: no request body, a text response.
+	m := map[string]interface{}{
+		"timestamp_ns": 1, "host": "claude.ai", "method": "GET", "path": "/cdn-cgi/trace", "status": 200,
+		"schema_fingerprint": map[string]interface{}{"reason": "no_model,no_usage", "response": map[string]interface{}{"byte_len": 10, "kind": "text"}},
+	}
+	b, _ := json.Marshal(m)
+	agg.Add(b)
+	r := agg.Finish()
+	if r.ByStatus["ignored"] != 1 || len(r.Endpoints) != 0 {
+		t.Fatalf("want the CDN trace counted as ignored and not listed, got %v, %d endpoints", r.ByStatus, len(r.Endpoints))
+	}
+}

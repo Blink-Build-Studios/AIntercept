@@ -20,6 +20,16 @@ const LABEL: Record<Channel, string> = {
   metrics: "metrics · OTel",
   usage: "usage & account",
   catalog: "catalog",
+  search: "search",
+  session_events: "session events",
+  session: "sessions",
+  content: "content",
+  browser: "browser",
+  config: "config",
+  admin: "admin",
+  auth: "auth",
+  infra: "infra",
+  unknown: "unknown · not in the catalog",
   other: "other",
 };
 
@@ -36,3 +46,15 @@ export const Bare: Story = { args: { channel: "model" }, render: (args) => <Chan
 export const Metrics: Story = { args: { channel: "metrics" } };
 export const Usage: Story = { args: { channel: "usage" } };
 export const Catalog: Story = { args: { channel: "catalog" } };
+
+/** The endpoint catalog's channels (aintercept/internal/events/endpoints.json), and unknown. */
+export const Search: Story = { args: { channel: "search" } };
+export const SessionEvents: Story = { args: { channel: "session_events" } };
+export const Session: Story = { args: { channel: "session" } };
+export const Content: Story = { args: { channel: "content" } };
+export const Browser: Story = { args: { channel: "browser" } };
+export const Config: Story = { args: { channel: "config" } };
+export const Admin: Story = { args: { channel: "admin" } };
+export const Auth: Story = { args: { channel: "auth" } };
+export const Infra: Story = { args: { channel: "infra" } };
+export const Unknown: Story = { args: { channel: "unknown" } };

@@ -88,7 +88,7 @@ WHERE session_id = %(sid)s AND prompt_id = ANY(%(pids)s) AND prompt_index IS NOT
 # reads. A call that names no session (an analytics post) is its scope session's, when it has one.
 _CALL = f"""SELECT c.call_id, c.correlation_id, c.session_id, c.prompt_id, c.request_class, c.message_id,
     c.parent_message_id, c.raw_key, c.raw_offset, c.raw_len, {VISIBLE} AS visible,
-    {_AT} AS ts, c.method, c.path, c.ip, c.key_hash, c.status, c.response_start_ns, {_END} AS end_ts,
+    {_AT} AS ts, c.host, c.kind, c.method, c.path, c.ip, c.key_hash, c.status, c.response_start_ns, {_END} AS end_ts,
     c.client::text AS client_json, c.provider::text AS provider_json, c.model, c.stop_reason, c.input_tokens,
     c.output_tokens, c.cache_read_tokens, c.cache_write_tokens, c.request_bytes, c.response_bytes, c.error,
     c.device_id, c.ext::text AS ext_json, CASE WHEN c.session_id IS NULL THEN c.scope_session_id END AS batch_session
@@ -151,6 +151,8 @@ class PgReads:
             w = rd.wire_from_rows(cid, rows_of(self.member(row), row["correlation_id"]))
         if w is None:  # no member yet (it hasn't ended), or it couldn't be read
             w = rd.wire_from_row(cid, row)
+        # The channel the pipeline stored is the row's, as the request tables show it.
+        w.host, w.stored_kind = row["host"], row["kind"]
         if w.kind == "analytics":
             w.batch_session = row["batch_session"]
         return w

@@ -14,6 +14,8 @@ export const CODEX_CHANNELS: { channel: Channel; label: string }[] = [
   { channel: "metrics", label: "metrics" },
   { channel: "usage", label: "usage & account" },
   { channel: "catalog", label: "catalog" },
+  { channel: "search", label: "search" },
+  { channel: "unknown", label: "unknown" },
 ];
 
 export type RequestFiltersProps = {

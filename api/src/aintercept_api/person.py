@@ -1,32 +1,41 @@
 """A transaction's channel and a model's family, as the request rows and the drawer name them
 (handoff §5.2.7, §11L.6)."""
 
+import json
 import re
+from importlib import resources
+from typing import Any
 
 
-def kind_of(path: str) -> str:
-    p = path.split("?", 1)[0]
-    # Codex's channels (handoff §11L.6): model calls, analytics events, OTel metrics,
-    # usage & account (wham/*, accounts), catalog (plugins, models).
-    if p == "/backend-api/codex/responses":
-        return "model"
-    if p.startswith("/backend-api/codex/analytics-events"):
-        return "analytics"
-    if p.startswith("/otlp/"):
-        return "metrics"
-    if p.startswith(("/backend-api/wham/", "/backend-api/accounts/")):
-        return "usage"
-    if p.startswith(("/backend-api/ps/", "/backend-api/plugins/", "/backend-api/codex/models")):
-        return "catalog"
-    if p.startswith("/v1/messages/count_tokens"):
-        return "count"
-    if p.startswith("/v1/messages"):
-        return "model"
-    if p.startswith("/api/event_logging"):
-        return "analytics"
-    if p.startswith("/api/eval/"):
-        return "flags"
-    return "account"
+def _load_catalog() -> list[dict[str, Any]]:
+    """The endpoint catalog (aintercept/internal/events/endpoints.json, copied here by `make regen`)."""
+    data = json.loads(resources.files("aintercept_api").joinpath("endpoints.json").read_text())
+    return [dict(e, segs=e["path"].strip("/").split("/")) for e in data["endpoints"]]
+
+
+_CATALOG = _load_catalog()
+
+
+def _match(pattern: list[str], path: list[str]) -> bool:
+    """A path's segments against a pattern's: "*" is one segment, a final "**" the rest."""
+    for i, p in enumerate(pattern):
+        if p == "**" and i == len(pattern) - 1:
+            return True
+        if i >= len(path) or (p != "*" and p != path[i]) or (p == "*" and path[i] == ""):
+            return False
+    return len(path) == len(pattern)
+
+
+def kind_of(host: str | None, method: str | None, path: str) -> str:
+    """A request's channel, as the observer's catalog names it (events.RequestChannel): the first entry
+    matching host, method and path, else "unknown"."""
+    h, m = (host or "").lower(), (method or "").upper()
+    segs = re.split(r"[?#]", path, maxsplit=1)[0].strip("/").split("/")
+    for e in _CATALOG:
+        hosts, methods = e["hosts"], e.get("methods") or []
+        if (h in hosts or "*" in hosts) and (not methods or m in methods) and _match(e["segs"], segs):
+            return str(e["channel"])
+    return "unknown"
 
 
 def model_family(model: str | None) -> str:

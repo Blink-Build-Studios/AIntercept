@@ -35,6 +35,9 @@ type Processor struct {
 	// clientShapesSeen dedups new client-event shapes already sampled. Only
 	// touched by the drain goroutine.
 	clientShapesSeen map[string]struct{}
+	// catalogShapesSeen dedups backlog and changed-ignored shapes already
+	// sampled (catalog.go). Only the drain goroutine touches it.
+	catalogShapesSeen map[string]struct{}
 
 	accepted atomic.Uint64
 	// closeMu guards closed: an Offer after Close is a counted no-op
@@ -47,8 +50,11 @@ type Processor struct {
 	emitErrs        atomic.Uint64
 	schemaSampled   atomic.Uint64
 	schemaCapHit    atomic.Uint64
-	schemaEmitErrs  atomic.Uint64
-	panics          atomic.Uint64
+	// schemaShapeRepeat counts known endpoints' samples not sent because their
+	// shape was already sampled on this replica (firstOfShape).
+	schemaShapeRepeat atomic.Uint64
+	schemaEmitErrs    atomic.Uint64
+	panics            atomic.Uint64
 
 	// alarmEvery controls how often a sustained-drop summary is logged.
 	alarmEvery uint64
@@ -102,12 +108,13 @@ func NewProcessor(sink Sink, cfg ProcessorConfig) *Processor {
 		sink:       sink,
 		schemaSink: cfg.SchemaSink,
 
-		clientShapesSeen: map[string]struct{}{},
-		alarmEvery:       cfg.AlarmEveryDrops,
-		budget:           cfg.Budget,
-		onComplete:       cfg.OnComplete,
-		full:             cfg.Full,
-		done:             make(chan struct{}),
+		clientShapesSeen:  map[string]struct{}{},
+		catalogShapesSeen: map[string]struct{}{},
+		alarmEvery:        cfg.AlarmEveryDrops,
+		budget:            cfg.Budget,
+		onComplete:        cfg.OnComplete,
+		full:              cfg.Full,
+		done:              make(chan struct{}),
 	}
 	if cfg.SchemaSink != nil {
 		perMin := cfg.SchemaSamplesPerMinute
@@ -204,7 +211,7 @@ func (p *Processor) processOne(e Event) {
 	// Synthetic (health-probe) traffic is skipped: its shape is known, and it
 	// would otherwise spend the sampling budget meant for real unknown traffic.
 	if p.schemaSink != nil && !e.Synthetic {
-		if sample, ok := e.SampleIfUnrecognized(); ok {
+		if sample, ok := e.SampleIfUnrecognized(); ok && p.firstOfShape(sample.SchemaFingerprint) {
 			if p.schemaSampler.allow() {
 				if err := p.schemaSink.Emit(sample); err != nil {
 					n := p.schemaEmitErrs.Add(1)
@@ -276,13 +283,14 @@ func (p *Processor) Close() {
 
 // Stats is a snapshot of processor counters.
 type Stats struct {
-	Accepted        uint64
-	LastResortDrops uint64
-	Panics          uint64
-	Emitted         uint64
-	EmitErrs        uint64
-	SchemaSampled   uint64 // unrecognized-shape fingerprints emitted
-	SchemaCapHit    uint64 // samples suppressed by the per-minute cap
+	Accepted          uint64
+	LastResortDrops   uint64
+	Panics            uint64
+	Emitted           uint64
+	EmitErrs          uint64
+	SchemaSampled     uint64 // unrecognized-shape fingerprints emitted
+	SchemaCapHit      uint64 // samples suppressed by the per-minute cap
+	SchemaShapeRepeat uint64 // known endpoints' samples of a shape already sent
 	// DroppedAfterClose: events offered after Close (stragglers at shutdown).
 	DroppedAfterClose uint64
 	Depth             int
@@ -300,6 +308,7 @@ func (p *Processor) Stats() Stats {
 		EmitErrs:          p.emitErrs.Load(),
 		SchemaSampled:     p.schemaSampled.Load(),
 		SchemaCapHit:      p.schemaCapHit.Load(),
+		SchemaShapeRepeat: p.schemaShapeRepeat.Load(),
 		Depth:             len(p.buf),
 		Capacity:          cap(p.buf),
 	}
@@ -328,6 +337,7 @@ func (p *Processor) StartStatsLogger(every time.Duration) func() {
 					"emit_errs", s.EmitErrs,
 					"schema_sampled", s.SchemaSampled,
 					"schema_cap_hit", s.SchemaCapHit,
+					"schema_shape_repeat", s.SchemaShapeRepeat,
 					"depth", s.Depth,
 					"capacity", s.Capacity)
 			}
@@ -340,6 +350,27 @@ func (p *Processor) StartStatsLogger(every time.Duration) func() {
 // cleared when full, so a long-running replica re-reports occasionally rather
 // than growing without bound.
 const maxClientShapesSeen = 4096
+
+// firstOfShape reports whether a schema sample should be sent: always for an
+// unrecognized transaction (rate-capped, so its count shows how busy it is),
+// and once per shape per replica for a known endpoint (backlog, or ignored at
+// a shape nobody reviewed), so a busy endpoint can't spend the budget on
+// repeats while a new shape of it still surfaces.
+func (p *Processor) firstOfShape(fp *SchemaFingerprint) bool {
+	if fp == nil || (fp.Status != SampleBacklog && fp.Status != SampleIgnoredShapeChanged) {
+		return true
+	}
+	key := fp.CatalogID + "|" + fp.Shape
+	if _, seen := p.catalogShapesSeen[key]; seen {
+		p.schemaShapeRepeat.Add(1)
+		return false
+	}
+	if len(p.catalogShapesSeen) >= maxClientShapesSeen {
+		p.catalogShapesSeen = map[string]struct{}{}
+	}
+	p.catalogShapesSeen[key] = struct{}{}
+	return true
+}
 
 // sampleNewClientEvent sends a structure-only sample for a client event the
 // registry doesn't know, once per distinct new shape per replica.

@@ -502,7 +502,7 @@ func observeRecords(out map[string]any, recs []records.Record) {
 				m[name] = v
 			}
 		}
-		m["kind"] = process.RequestKind(r.Path)
+		m["kind"] = process.RequestKind(r.Host, r.Method, r.Path)
 		if canon.IsModelCall(&r) {
 			m["model_call"] = true
 		}

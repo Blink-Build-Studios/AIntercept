@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { Channel } from "../ChannelSwatch/ChannelSwatch";
+import { CHANNEL_FILL, type Channel } from "../ChannelSwatch/ChannelSwatch";
 import type { TooltipContent } from "../Tooltip/Tooltip";
 import { Mark, type MarkForce } from "./TimelineGuide";
 import { Track } from "./Lane";
@@ -16,18 +16,7 @@ export type ForceAt = { t: string; state: MarkForce };
 export const clipBefore = (left: number, next: number | undefined, pad = 8) =>
   next === undefined ? {} : { maxWidth: `max(calc(${next - left}% - ${pad}px), 0px)`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const };
 
-export const FILL: Record<Channel, string> = {
-  model: "bg-ch-model",
-  analytics: "bg-ch-analytics",
-  flags: "bg-ch-flags",
-  count: "bg-ch-count",
-  account: "bg-ch-account",
-  skills: "bg-ch-skills",
-  metrics: "bg-ch-count",
-  usage: "bg-ch-account",
-  catalog: "bg-ch-flags",
-  other: "bg-line-strong",
-};
+export const FILL: Record<Channel, string> = CHANNEL_FILL;
 
 /** Bins across the window at `binSeconds`, aligned to the bin grid the API uses. */
 export function binSlots(scale: TimeScale, bins: Bin[], binSeconds: number): BinSlot[] {

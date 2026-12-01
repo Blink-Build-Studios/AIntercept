@@ -378,7 +378,8 @@ func Run() {
 		"panics", s.Panics,
 		"emit_errs", s.EmitErrs,
 		"schema_sampled", s.SchemaSampled,
-		"schema_cap_hit", s.SchemaCapHit)
+		"schema_cap_hit", s.SchemaCapHit,
+		"schema_shape_repeat", s.SchemaShapeRepeat)
 }
 
 // fatal logs a structured error and exits non-zero. Used in place of

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 )
 
 // Metadata values as the API's Python and SQL read them, and the JSON helpers
@@ -34,37 +36,10 @@ type eventCols struct {
 	EventKey      string
 }
 
-// RequestKind is a request's channel by its path, as the Requests tab's filter
-// has it (kindOf). The v9 flush stores it at insert (docs/PIPELINE.md §3.1).
-func RequestKind(path string) string { return kindOf(path) }
-
-// kindOf is a request's channel, by its path (Codex's: model, analytics, metrics,
-// usage, catalog; Claude Code's: model, count, analytics, flags, account).
-func kindOf(path string) string {
-	p, _, _ := strings.Cut(path, "?")
-	switch {
-	case p == "/backend-api/codex/responses":
-		return "model"
-	case strings.HasPrefix(p, "/backend-api/codex/analytics-events"):
-		return "analytics"
-	case strings.HasPrefix(p, "/otlp/"):
-		return "metrics"
-	case strings.HasPrefix(p, "/backend-api/wham/"), strings.HasPrefix(p, "/backend-api/accounts/"):
-		return "usage"
-	case strings.HasPrefix(p, "/backend-api/ps/"), strings.HasPrefix(p, "/backend-api/plugins/"),
-		strings.HasPrefix(p, "/backend-api/codex/models"):
-		return "catalog"
-	case strings.HasPrefix(p, "/v1/messages/count_tokens"):
-		return "count"
-	case strings.HasPrefix(p, "/v1/messages"):
-		return "model"
-	case strings.HasPrefix(p, "/api/event_logging"):
-		return "analytics"
-	case strings.HasPrefix(p, "/api/eval/"):
-		return "flags"
-	}
-	return "account"
-}
+// RequestKind is a request's channel, as the Requests tab's filter has it: its
+// endpoint catalog entry's (events/endpoints.json), else "unknown". The v9
+// flush stores it at insert (docs/PIPELINE.md §3.1).
+func RequestKind(host, method, path string) string { return events.RequestChannel(host, method, path) }
 
 // --- JSON values as DuckDB reads them -------------------------------------------------
 

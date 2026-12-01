@@ -2,7 +2,7 @@
 // screen and its tests call these.
 import type { Schemas } from "../../api/types";
 import { AGENT_NAME } from "../../components/AgentChip/AgentChip";
-import type { Channel } from "../../components/ChannelSwatch/ChannelSwatch";
+import { CHANNEL_LABEL, type Channel } from "../../components/ChannelSwatch/ChannelSwatch";
 import { CODEX_CHANNELS, type RequestChannel } from "../../components/RequestFilters/RequestFilters";
 import { modelCallDetail, type Request, type RequestDetail } from "../../components/RequestRow/RequestRow";
 import type { SessionTab as TabSpec } from "../../components/SessionTabs/SessionTabs";
@@ -52,7 +52,23 @@ export function sessionTabs(c: Counts | undefined): TabSpec[] {
 }
 
 /** Channels no prompt starts, in the Requests hint's words. */
-const UNPROMPTED: Partial<Record<Channel, string>> = { usage: "limits", catalog: "catalog", metrics: "metrics", account: "account", flags: "flags", count: "token counts" };
+const UNPROMPTED: Partial<Record<Channel, string>> = {
+  usage: "limits",
+  catalog: "catalog",
+  metrics: "metrics",
+  account: "account",
+  flags: "flags",
+  count: "token counts",
+  session_events: "session events",
+  session: "sessions",
+  content: "content",
+  browser: "browser checks",
+  config: "config",
+  admin: "admin API",
+  auth: "auth",
+  infra: "infra",
+  unknown: "unknown endpoints",
+};
 
 /** The active tab's TabHint (§11L.7). Codex adds that it calls a prompt a turn. */
 export function tabHint(tab: string, s: Header | undefined, c: Counts | undefined, kindCounts: Record<string, number> | undefined, person: string | null): string {
@@ -66,15 +82,9 @@ export function tabHint(tab: string, s: Header | undefined, c: Counts | undefine
 
 /** Each channel's chip label; Codex's from CODEX_CHANNELS. */
 const LABEL: Record<Channel, string> = {
-  model: "model",
-  analytics: "analytics",
-  flags: "flags",
-  count: "count",
-  account: "account",
-  skills: "skills",
-  other: "other",
+  ...CHANNEL_LABEL,
   ...Object.fromEntries(CODEX_CHANNELS.map((c) => [c.channel, c.label])),
-} as Record<Channel, string>;
+};
 
 /** The Requests chips (§11L.6): the agent's declared channels with their counts (RequestFilters drops the zeros). */
 export function requestChannels(s: Header | undefined, kindCounts: Record<string, number> | undefined): RequestChannel[] {
@@ -129,7 +139,11 @@ export const SHARED_CHANNELS: { channel: Channel; label: string; members: Channe
   { channel: "model", label: "model", members: ["model"] },
   { channel: "analytics", label: "analytics", members: ["analytics"] },
   { channel: "account", label: "account & usage", members: ["account", "usage"] },
-  { channel: "other", label: "other", members: ["flags", "count", "skills", "metrics", "catalog"] },
+  {
+    channel: "other",
+    label: "other",
+    members: ["flags", "count", "skills", "metrics", "catalog", "search", "session_events", "session", "content", "browser", "config", "admin", "auth", "infra", "unknown"],
+  },
 ];
 
 /** A row's shared channel in All agents (§11M 3.3). */

@@ -5,7 +5,7 @@
   "call.ip": "192.0.2.3",
   "call.key_hash": "532733f9c6a9498e19d283d2c20e7de2",
   "call.key_hint": "sk-ant…OAAA",
-  "call.kind": "account",
+  "call.kind": "catalog",
   "call.method": "GET",
   "call.org_id": "00000000-0000-4000-8000-000000000001",
   "call.path": "/api/oauth/organizations/00000000-0000-4000-8000-000000000001/plugins/list-plugins?enabled_only=true…(132 bytes)",

@@ -26,6 +26,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/schemareport"
 )
 
@@ -165,19 +166,39 @@ func writeReport(r schemareport.Report, format, outPath string) error {
 	return os.WriteFile(outPath, data, 0o644)
 }
 
+// sectionTitle says what each of the report's lists is.
+var sectionTitle = map[string]string{
+	events.SampleUnrecognized:        "not in the endpoint catalog, or a parsed endpoint with a gap. Triage these",
+	events.SampleIgnoredShapeChanged: "an ignored endpoint at a shape nobody reviewed. Review, then add the shape or move it to backlog",
+	events.SampleBacklog:             "known endpoints not parsed yet, busiest first. Parse these",
+	events.SampleClientEvent:         "client events the registry lacks. Run the registry merge",
+}
+
 // renderText is a compact human summary for a quick eyeball; JSON is the
 // authoritative deliverable.
 func renderText(r schemareport.Report) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Unrecognized-shape report  (generated %s)\n", r.GeneratedAt.Format(time.RFC3339))
+	fmt.Fprintf(&b, "Schema sample report  (generated %s)\n", r.GeneratedAt.Format(time.RFC3339))
 	fmt.Fprintf(&b, "  objects=%d  samples=%d  endpoints=%d  keys_redacted=%v\n",
 		r.ObjectsScanned, r.SamplesScanned, len(r.Endpoints), r.KeysRedacted)
 	if r.SinceNS > 0 {
 		fmt.Fprintf(&b, "  since=%d\n", r.SinceNS)
 	}
+	fmt.Fprintf(&b, "  by list: %v\n", r.ByStatus)
 	fmt.Fprintf(&b, "  next run: --since %d\n\n", r.WatermarkNS)
+	section := ""
 	for i, ep := range r.Endpoints {
+		if ep.Status != section {
+			section = ep.Status
+			fmt.Fprintf(&b, "== %s: %s\n\n", section, sectionTitle[section])
+		}
 		fmt.Fprintf(&b, "[%d] %s %s%s  (×%d, reason=%s)\n", i+1, ep.Method, ep.Host, ep.Path, ep.Count, ep.Reason)
+		if ep.CatalogID != "" {
+			fmt.Fprintf(&b, "     catalog: %s (%s)  %s\n", ep.CatalogID, ep.Channel, ep.Note)
+		}
+		if len(ep.Shapes) > 0 {
+			fmt.Fprintf(&b, "     shapes: %s\n", strings.Join(ep.Shapes, " "))
+		}
 		if len(ep.Models) > 0 {
 			fmt.Fprintf(&b, "     models: %s\n", strings.Join(ep.Models, ", "))
 		}

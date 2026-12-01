@@ -54,6 +54,15 @@ type SchemaFingerprint struct {
 	// e.g. "no_model", "no_usage", "no_model,no_usage".
 	Reason string `json:"reason"`
 
+	// Status is the report list the sample belongs to (catalog.go):
+	// unrecognized, backlog, ignored_shape_changed or client_event. CatalogID
+	// and Channel name its endpoint catalog entry, when it has one. Shape is
+	// ShapeOf this fingerprint: its body kinds and key paths, hashed.
+	Status    string `json:"status,omitempty"`
+	CatalogID string `json:"catalog_id,omitempty"`
+	Channel   string `json:"channel,omitempty"`
+	Shape     string `json:"shape,omitempty"`
+
 	// Request / Response are the structural views. Either may be nil (e.g. no body
 	// was captured for that half).
 	Request *BodyShape `json:"request,omitempty"`
@@ -132,6 +141,14 @@ func (e Event) recognitionGap() string {
 	if len(e.clientEvents) > 0 || e.MCP != nil || e.WebSearch != nil || e.WebChat != nil {
 		return ""
 	}
+	// A parsed account endpoint carries no model call: its parse is whether
+	// it named the person.
+	if ep := LookupEndpoint(e.Host, e.Method, e.Path); ep != nil && ep.Status == StatusParsed && ep.Channel == "account" {
+		if e.Auth != nil && (e.Auth.Email != "" || e.Auth.AccountID != "") {
+			return ""
+		}
+		return "no_account"
+	}
 	var misses []string
 	if e.Model == "" {
 		misses = append(misses, "no_model")
@@ -144,11 +161,19 @@ func (e Event) recognitionGap() string {
 	// visibility is silently lost (e.g. a new request format).
 	if e.Model != "" && lacksConversation(e.rawReq) {
 		misses = append(misses, "no_conversation")
-	} else if e.Model != "" && len(e.ToolsAvailable) == 0 && hasTopLevel(e.rawReq, "messages") && !hasTopLevel(e.rawReq, "tools") {
-		// A conversation with no tool catalog where we read it: either a
-		// genuinely tool-less call, or tools declared somewhere new (e.g.
-		// inline in the turn). Sampled so the latter gets noticed.
+	} else if e.Model != "" && len(e.ToolsAvailable) == 0 && hasTopLevel(e.rawReq, "messages") && !hasTopLevel(e.rawReq, "tools") && usesTools(e.rawReq) {
+		// The conversation uses tools (tool_use/tool_result blocks) but has no
+		// tool catalog where we read it: tools are declared somewhere new.
+		// A genuinely tool-less call (no such blocks) is not a gap.
 		misses = append(misses, "no_tools")
+	}
+	// A model call the provider refused in its own error shape ({"error":…}):
+	// a refusal has no usage or tools, and the error shapes have their own
+	// corpus (TestErrorShapesMatchCorpus). Only a request we recognized as a
+	// model call qualifies; an error from any other endpoint, or an error body
+	// that is empty or not the provider's shape, is still sampled.
+	if len(misses) > 0 && e.Model != "" && e.Status >= 400 && isProviderError(e.rawResp, e.respEncoding) {
+		return ""
 	}
 	return strings.Join(misses, ",")
 }
@@ -448,4 +473,49 @@ func hasBytePrefix(b []byte, prefix string) bool {
 		return false
 	}
 	return string(b[:len(prefix)]) == prefix
+}
+
+// isProviderError reports whether a response body is a JSON object with a
+// top-level "error" key, the error shape Anthropic, OpenAI and Gemini share.
+func isProviderError(raw []byte, encoding string) bool {
+	if len(raw) == 0 || !decodable(encoding) {
+		return false
+	}
+	plain, err := decodeBody(raw, encoding)
+	if err != nil {
+		return false
+	}
+	var top map[string]json.RawMessage
+	if json.Unmarshal(plain, &top) != nil {
+		return false
+	}
+	_, ok := top["error"]
+	return ok
+}
+
+// usesTools reports whether a request's conversation carries tool blocks
+// (tool_use, tool_result, server_tool_use), i.e. tools are in play somewhere.
+func usesTools(raw []byte) bool {
+	var req struct {
+		Messages []struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &req) != nil {
+		return false
+	}
+	for _, m := range req.Messages {
+		var blocks []struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(m.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if b.Type == "tool_use" || b.Type == "tool_result" || b.Type == "server_tool_use" {
+				return true
+			}
+		}
+	}
+	return false
 }

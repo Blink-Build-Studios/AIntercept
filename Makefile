@@ -129,13 +129,14 @@ test-interceptor: ## End-to-end test of the Interceptor (observe and enforce) th
 	scripts/test-interceptor.sh
 
 .PHONY: regen
-regen: ## Regenerate the UI contract: OpenAPI -> ui/src/api/spec.ts, then API test samples -> ui/src/api/samples
+regen: ## Regenerate the UI contract: OpenAPI -> ui/src/api/spec.ts, then API test samples -> ui/src/api/samples (and the API's copy of the endpoint catalog)
+	cp aintercept/internal/events/endpoints.json api/src/aintercept_api/endpoints.json
 	cd api && uv run python -m aintercept_api.openapi > ../ui/openapi.json
 	cd ui && pnpm gen:spec
 	rm -rf ui/src/api/samples
 	$(TEST_PG) cd api && uv run pytest -q --write-samples -n auto --dist loadfile
 
-GENERATED := ui/openapi.json ui/src/api/spec.ts ui/src/api/samples
+GENERATED := ui/openapi.json ui/src/api/spec.ts ui/src/api/samples api/src/aintercept_api/endpoints.json
 
 .PHONY: check-generated
 check-generated: regen ## Fail if generated contract files differ from HEAD or don't typecheck (run `make regen` and commit)
@@ -175,6 +176,7 @@ check-ui: ## UI: ESLint (story per component, formatting, a11y, ...), lint-ui (t
 check-repo: ## Repo: exact pins and release-age rule, no real identifiers, no secrets in history
 	python3 scripts/check-pins.py
 	python3 scripts/check-real-data.py
+	python3 -I -m unittest discover -s scripts -p '*_test.py'
 	@command -v gitleaks >/dev/null || { echo "gitleaks not installed (brew install gitleaks)"; exit 1; }
 	gitleaks git . --no-banner --redact
 

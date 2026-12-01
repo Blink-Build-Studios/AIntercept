@@ -21,7 +21,11 @@
       "index": 1,
       "model": "claude-opus-5-5",
       "name": "tengu_agent_summary_skipped",
-      "new_event": true,
+      "new_fields": [
+        "env.linux_distro_id",
+        "env.linux_distro_version",
+        "env.linux_kernel"
+      ],
       "organization_uuid": "00000000-0000-4000-8000-00000000000b",
       "session_id": "00000000-0000-4000-8000-000000000005",
       "source": "claude_code",

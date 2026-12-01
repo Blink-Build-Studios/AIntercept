@@ -31,7 +31,7 @@ import { WorkSessionRow } from "../../components/RepoRow/WorkSessionRow";
 import { AgentChip } from "../../components/AgentChip/AgentChip";
 import { AgentScope, type AgentScopeValue } from "../../components/AgentScope/AgentScope";
 import type { Agent } from "../../components/AgentChip/AgentChip";
-import type { Channel } from "../../components/ChannelSwatch/ChannelSwatch";
+import { CHANNEL_LABEL, type Channel } from "../../components/ChannelSwatch/ChannelSwatch";
 import { requestDetail, sharedChannel, sharedRequestChannels } from "../SessionScreen/sessionView";
 import { PERSON_TIMELINE_LANES, Skeleton } from "../../components/Skeleton/Skeleton";
 import { Tabs } from "../../components/Tabs/Tabs";
@@ -64,20 +64,34 @@ import "./PersonScreen.css";
 export type PersonTab = "work" | "requests";
 export const WINDOWS = ["24h", "7d", "14d", "all"] as const;
 export type PersonWindow = (typeof WINDOWS)[number];
-export const REQUEST_KINDS = ["model", "analytics", "flags", "count", "account"] as const;
+/** Claude Code's request channels, in chip order (the API's agents.CHANNELS). */
+export const CLAUDE_CODE_CHANNELS = [
+  "model",
+  "analytics",
+  "flags",
+  "count",
+  "account",
+  "session_events",
+  "session",
+  "metrics",
+  "config",
+  "catalog",
+  "usage",
+  "content",
+  "browser",
+  "admin",
+  "auth",
+  "infra",
+  "unknown",
+] as const satisfies readonly Channel[];
+export const REQUEST_KINDS = CLAUDE_CODE_CHANNELS;
 
 /** The person's agents, in order (the scope control's options; two or more show it). */
 const personAgents = (p: Pick<PersonScreenProps, "person">): Agent[] => p.person.data?.agentInfo.map((a) => a.agent) ?? [];
 
 /** Each agent's own request channels (§11L.6), for All requests scoped to one agent (§11M 3.3). */
 const AGENT_CHANNELS: Partial<Record<Agent, { channel: Channel; label: string }[]>> = {
-  "claude-code": [
-    { channel: "model", label: "model" },
-    { channel: "analytics", label: "analytics" },
-    { channel: "flags", label: "flags" },
-    { channel: "count", label: "count" },
-    { channel: "account", label: "account" },
-  ],
+  "claude-code": CLAUDE_CODE_CHANNELS.map((channel) => ({ channel, label: CHANNEL_LABEL[channel] })),
   codex: CODEX_CHANNELS,
 };
 

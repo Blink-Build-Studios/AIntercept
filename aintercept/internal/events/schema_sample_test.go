@@ -360,15 +360,202 @@ func TestSample_NoConversationIsSampled(t *testing.T) {
 	}
 }
 
-// Messages but no top-level tool catalog: sampled as no_tools, so tools
-// declared somewhere new get noticed.
+// Tool blocks in the conversation but no top-level tool catalog: sampled as
+// no_tools, so tools declared somewhere new get noticed.
 func TestSample_NoToolsIsSampled(t *testing.T) {
 	e := Event{Phase: PhaseComplete, Path: "/v1/messages"}
-	e.AttachBodies([]byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}`),
+	e.AttachBodies([]byte(`{"model":"claude-opus-5-5","messages":[{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1"}]}]}`),
 		[]byte(`{"usage":{"input_tokens":5,"output_tokens":2}}`), "", nil)
 	e.ExtractDeferred()
 	sample, ok := e.SampleIfUnrecognized()
 	if !ok || sample.SchemaFingerprint.Reason != "no_tools" {
 		t.Fatalf("want a no_tools sample, got ok=%v %+v", ok, sample.SchemaFingerprint)
+	}
+}
+
+// A genuinely tool-less call (no catalog, no tool blocks) is not a gap.
+func TestSample_ToolLessCallNotSampled(t *testing.T) {
+	for _, body := range []string{
+		`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}`,
+		`{"model":"claude-opus-5-5","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`,
+	} {
+		e := Event{Phase: PhaseComplete, Path: "/v1/messages"}
+		e.AttachBodies([]byte(body), []byte(`{"usage":{"input_tokens":5,"output_tokens":2}}`), "", nil)
+		e.ExtractDeferred()
+		if s, ok := e.SampleIfUnrecognized(); ok {
+			t.Fatalf("tool-less call sampled: %+v", s.SchemaFingerprint)
+		}
+	}
+}
+
+// A model call the provider refused in its JSON error shape is not sampled.
+// Everything else about an error still is: an empty or non-JSON body, a JSON
+// body that isn't the error shape, and an error from a request we didn't
+// recognize as a model call (a new endpoint's errors are still news).
+func TestSample_ErrorResponses(t *testing.T) {
+	model := []byte(`{"model":"claude-opus-5-5","messages":[]}`)
+	providerErr := []byte(`{"type":"error","error":{"type":"authentication_error","message":"x"}}`)
+	cases := []struct {
+		name    string
+		req     []byte
+		status  int
+		resp    []byte
+		enc     string
+		sampled bool
+	}{
+		{"model call, provider error", model, 401, providerErr, "", false},
+		{"model call, gzip provider error", model, 429, gz(t, string(providerErr)), "gzip", false},
+		{"model call, empty body", model, 403, nil, "", true},
+		{"model call, text body", model, 503, []byte("upstream connect error"), "", true},
+		{"model call, JSON without error", model, 400, []byte(`{"detail":"x"}`), "", true},
+		{"not a model call, provider error", []byte(`{"q":1}`), 401, providerErr, "", true},
+	}
+	for _, c := range cases {
+		e := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "POST", Path: "/v1/messages", Status: c.status}
+		e.AttachBodies(c.req, c.resp, c.enc, nil)
+		e.ExtractDeferred()
+		if _, ok := e.SampleIfUnrecognized(); ok != c.sampled {
+			t.Errorf("%s: sampled = %v, want %v", c.name, ok, c.sampled)
+		}
+	}
+}
+
+func TestIsProviderError(t *testing.T) {
+	cases := []struct {
+		name string
+		body []byte
+		enc  string
+		want bool
+	}{
+		{"anthropic", []byte(`{"type":"error","error":{"type":"x"}}`), "", true},
+		{"openai", []byte(`{"error":{"message":"x","code":null}}`), "", true},
+		{"gzip", gz(t, `{"error":{}}`), "gzip", true},
+		{"brotli", brotliBytes(t, `{"error":{}}`), "br", true},
+		{"no error key", []byte(`{"detail":"x"}`), "", false},
+		{"array", []byte(`[{"error":{}}]`), "", false},
+		{"text", []byte("error"), "", false},
+		{"empty", nil, "", false},
+		{"corrupt gzip", []byte("x"), "gzip", false},
+		{"unknown encoding", []byte(`{"error":{}}`), "zstd", false},
+	}
+	for _, c := range cases {
+		if got := isProviderError(c.body, c.enc); got != c.want {
+			t.Errorf("%s: isProviderError = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestUsesTools(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       bool
+	}{
+		{"tool_use", `{"messages":[{"content":[{"type":"tool_use"}]}]}`, true},
+		{"tool_result", `{"messages":[{"content":[{"type":"text"},{"type":"tool_result"}]}]}`, true},
+		{"server_tool_use", `{"messages":[{"content":[{"type":"server_tool_use"}]}]}`, true},
+		{"text blocks only", `{"messages":[{"content":[{"type":"text"}]}]}`, false},
+		{"string content", `{"messages":[{"content":"hi"}]}`, false},
+		{"no messages", `{"input":[]}`, false},
+		{"empty", ``, false},
+		{"not json", `x`, false},
+	}
+	for _, c := range cases {
+		if got := usesTools([]byte(c.body)); got != c.want {
+			t.Errorf("%s: usesTools = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Non-model endpoints are still sampled: nothing about them is presumed known.
+func TestSample_NonModelEndpointsStillSampled(t *testing.T) {
+	e := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "POST", Path: "/v1/code/sessions/s1/worker/events", Status: 200}
+	e.AttachBodies([]byte(`{"events":[{"payload":{"type":"x"}}]}`), []byte(`{"results":[]}`), "", nil)
+	e.ExtractDeferred()
+	if _, ok := e.SampleIfUnrecognized(); !ok {
+		t.Fatal("an endpoint we don't parse must be sampled")
+	}
+}
+
+// Each sample is labelled with its report list and catalog entry.
+func TestSample_CatalogStatus(t *testing.T) {
+	reviewed := shapeOf(t, `{"q":1}`, `{"version":"x"}`)
+	withCatalog(t, `{"channels":{"x":"","i":""},"endpoints":[
+		{"id":"b","hosts":["h"],"path":"/backlog/**","channel":"x","status":"backlog","note":"n"},
+		{"id":"i","hosts":["h"],"path":"/ignored","channel":"i","status":"ignored","reason":"r","shapes":["`+reviewed+`"]}]}`)
+	sample := func(path, req, resp string) (Event, bool) {
+		e := Event{Phase: PhaseComplete, Host: "h", Method: "POST", Path: path, Status: 200}
+		e.AttachBodies([]byte(req), []byte(resp), "", nil)
+		e.ExtractDeferred()
+		return e.SampleIfUnrecognized()
+	}
+
+	s, ok := sample("/new", `{"q":1}`, `{"r":1}`)
+	if !ok || s.SchemaFingerprint.Status != SampleUnrecognized || s.SchemaFingerprint.CatalogID != "" || s.SchemaFingerprint.Shape == "" {
+		t.Fatalf("not catalogued: want an unrecognized sample with a shape, got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+	s, ok = sample("/backlog/x", `{"q":1}`, `{"r":1}`)
+	if fp := s.SchemaFingerprint; !ok || fp.Status != SampleBacklog || fp.CatalogID != "b" || fp.Channel != "x" || fp.Shape != shapeOf(t, `{"q":1}`, `{"r":1}`) {
+		t.Fatalf("backlog: got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+	if _, ok = sample("/ignored", `{"q":2}`, `{"version":"y"}`); ok {
+		t.Fatal("an ignored endpoint at a reviewed shape must not be sampled")
+	}
+	s, ok = sample("/ignored", `{"q":2}`, `{"version":"y","added":true}`)
+	if !ok || s.SchemaFingerprint.Status != SampleIgnoredShapeChanged || s.SchemaFingerprint.CatalogID != "i" {
+		t.Fatalf("ignored at a new shape: got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+}
+
+// A parsed account endpoint is judged by whether it named the person, not by
+// model and usage it never carries.
+func TestSample_ParsedAccountEndpoint(t *testing.T) {
+	named := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "GET", Path: "/api/oauth/profile", Status: 200}
+	named.AttachBodies(nil, []byte(`{"account":{"uuid":"00000000-0000-4000-8000-0000000000a1","email":"someone@example.com"},"organization":{"uuid":"00000000-0000-4000-8000-0000000000b1"}}`), "", nil)
+	named.ExtractDeferred()
+	if named.Auth == nil {
+		t.Fatal("fixture must parse as an account")
+	}
+	if s, ok := named.SampleIfUnrecognized(); ok {
+		t.Fatalf("a parsed account must not be sampled: %+v", s.SchemaFingerprint)
+	}
+	unnamed := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "GET", Path: "/api/oauth/profile", Status: 200}
+	unnamed.AttachBodies(nil, []byte(`{"someone":{"new":"shape"}}`), "", nil)
+	unnamed.ExtractDeferred()
+	s, ok := unnamed.SampleIfUnrecognized()
+	if !ok || s.SchemaFingerprint.Reason != "no_account" || s.SchemaFingerprint.CatalogID != "anthropic.account" {
+		t.Fatalf("an account response we can't read must be sampled as no_account, got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+}
+
+// Through the processor: a backlog endpoint is sampled once per shape per
+// replica; an unrecognized one every time (rate-capped).
+func TestProcessor_BacklogOncePerShape(t *testing.T) {
+	withCatalog(t, `{"channels":{"x":""},"endpoints":[{"id":"b","hosts":["h"],"path":"/backlog","channel":"x","status":"backlog","note":"n"}]}`)
+	main := &recordingSink{}
+	schema := &recordingSink{}
+	p := NewProcessor(main, ProcessorConfig{BufferSize: 64, SchemaSink: schema})
+	offer := func(path, resp string) {
+		e := Event{Phase: PhaseComplete, Host: "h", Method: "GET", Path: path, Status: 200}
+		e.AttachBodies(nil, []byte(resp), "", nil)
+		p.Offer(e)
+	}
+	offer("/backlog", `{"a":1}`)
+	offer("/backlog", `{"a":2}`) // same shape
+	offer("/backlog", `{"a":1,"b":1}`)
+	offer("/new", `{"a":1}`)
+	offer("/new", `{"a":1}`)
+	p.Close()
+	if n := len(main.events()); n != 5 {
+		t.Fatalf("every call is still recorded, got %d", n)
+	}
+	got := map[string]int{}
+	for _, s := range schema.events() {
+		got[s.SchemaFingerprint.Status]++
+	}
+	if got[SampleBacklog] != 2 || got[SampleUnrecognized] != 2 {
+		t.Fatalf("want 2 backlog shapes and 2 unrecognized samples, got %v", got)
+	}
+	if r := p.Stats().SchemaShapeRepeat; r != 1 {
+		t.Fatalf("SchemaShapeRepeat = %d, want 1", r)
 	}
 }

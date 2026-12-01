@@ -144,6 +144,9 @@ class Wire:
     up_last: int | None = None
     down_first: int | None = None
     down_last: int | None = None
+    # The host, and the channel the pipeline stored (calls.kind) when built from a row.
+    host: str | None = None
+    stored_kind: str | None = None
     req_chunks: list[tuple[int, bytes]] = field(default_factory=list)
     resp_chunks: list[tuple[int, bytes]] = field(default_factory=list)
     batch_session: str | None = None
@@ -153,7 +156,8 @@ class Wire:
 
     @property
     def kind(self) -> str:
-        return pp.kind_of(self.path)
+        host = self.host or self.req_headers.get(":authority") or self.req_headers.get("host")
+        return self.stored_kind or pp.kind_of(host, self.method, self.path)
 
     @property
     def session_id(self) -> str | None:

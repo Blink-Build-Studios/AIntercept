@@ -50,7 +50,27 @@ a product reports: the UI renders a provider-specific field only when it's liste
 never as a placeholder. Fields every provider has (sessions, prompts, tokens, model, …) aren't
 listed."""
 
-RequestKind = Literal["model", "analytics", "flags", "count", "account", "metrics", "usage", "catalog"]
+# A request's channel: the endpoint catalog's (aintercept/internal/events/endpoints.json), or "unknown".
+RequestKind = Literal[
+    "model",
+    "analytics",
+    "flags",
+    "count",
+    "account",
+    "metrics",
+    "usage",
+    "catalog",
+    "search",
+    "session_events",
+    "session",
+    "content",
+    "browser",
+    "config",
+    "admin",
+    "auth",
+    "infra",
+    "unknown",
+]
 """A request's channel. Each product declares its own (`channels[product]`): Claude Code's
 model, analytics, flags, count, account; Codex's model, analytics, metrics, usage (wham/*,
 accounts), catalog (ps/*, codex/models)."""

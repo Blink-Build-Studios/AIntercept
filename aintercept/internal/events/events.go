@@ -440,6 +440,16 @@ func (e *Event) SampleIfUnrecognized() (Event, bool) {
 	if fp == nil {
 		return Event{}, false
 	}
+	// The endpoint catalog places it: an ignored endpoint at a reviewed shape
+	// isn't sampled; everything else is, labelled with its list.
+	status, ep, keep := ClassifySample(e.Host, e.Method, e.Path, fp)
+	if !keep {
+		return Event{}, false
+	}
+	fp.Status, fp.Shape = status, ShapeOf(fp)
+	if ep != nil {
+		fp.CatalogID, fp.Channel = ep.ID, ep.Channel
+	}
 	return Event{
 		CorrelationID:     e.CorrelationID,
 		Seq:               e.Seq,
