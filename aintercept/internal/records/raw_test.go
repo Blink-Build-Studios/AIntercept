@@ -203,3 +203,19 @@ func TestCanonDirRawMatchesCanonDirRecords(t *testing.T) {
 		t.Fatalf("records differ:\nCanonDirRecords\n%s\nCanonDirRaw\n%s", strings.Join(a, "\n"), strings.Join(b, "\n"))
 	}
 }
+
+// A credential record in a raw file written before outcomes (handoff §11U)
+// still reads: its account and source, every newer field empty (the flush
+// takes it as a person's: flush.TestCredentialFromBeforeOutcomesIsAPerson).
+func TestRawCredentialRecordFromBeforeOutcomesReads(t *testing.T) {
+	old := `{"record":{"Version":1,"RecordID":"i-00000000000000000001","Kind":"credential","Instance":"pod-1","RoutingKey":"a:acct-9",` +
+		`"Bucket":3,"Credential":{"KeyHash":"kh-9","KeyHint":"sk-ant…0009","AccountID":"acct-9","Source":"lookup","NS":1794477600000000000}}}`
+	rs, _, err := ReadRawFile(rawMember([][]byte{[]byte(old)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Credential{KeyHash: "kh-9", KeyHint: "sk-ant…0009", AccountID: "acct-9", Source: "lookup", NS: 1794477600000000000}
+	if len(rs) != 1 || rs[0].Credential == nil || *rs[0].Credential != want {
+		t.Errorf("records %+v, want one with %+v", rs, want)
+	}
+}

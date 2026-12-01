@@ -50,6 +50,11 @@ const sample: components["schemas"]["OverviewResponse"] = {
         "turns": 0
       }
     ],
+    "attribution": {
+      "previousShare": null,
+      "share": 0.0,
+      "unresolvedCredentials": 7
+    },
     "capabilities": {
       "chatgpt": [],
       "claude-ai": [],

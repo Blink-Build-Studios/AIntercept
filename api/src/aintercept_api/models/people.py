@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from aintercept_api.models.attribution import OverviewAttribution
 from aintercept_api.models.common import (
     Agent,
     AgentLimits,
@@ -630,6 +631,8 @@ class Overview(Model):
     """Captured transactions with coding agents (Claude Code, Codex), synthetic probes excluded."""
     notCaptured: int
     unattributed: Unattributed
+    attribution: OverviewAttribution
+    """The share of model calls attributed to a person (handoff §11U): the People page's AttributionNotice."""
 
 
 class OverviewResponse(Envelope[Overview]):

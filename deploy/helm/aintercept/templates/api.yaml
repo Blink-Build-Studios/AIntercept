@@ -60,6 +60,10 @@ spec:
             {{- if .Values.objectStore.endpoint }}
             - { name: AINTERCEPT_S3_ENDPOINT, value: {{ .Values.objectStore.endpoint | quote }} }
             {{- end }}
+            # The providers whose admin directory the observers have (observer.identityDirectory),
+            # for /attribution: never the admin key.
+            {{- $anthropicDir := (.Values.observer.identityDirectory | default dict).anthropic | default dict }}
+            - { name: AINTERCEPT_DIRECTORIES, value: {{ ternary "anthropic" "" (not (empty $anthropicDir.adminKeySecret)) | quote }} }
             {{- if eq .Values.cloud "digitalocean" }}
             - name: AWS_ACCESS_KEY_ID
               valueFrom:

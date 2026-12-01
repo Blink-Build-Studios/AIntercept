@@ -37,6 +37,7 @@ class Dataset:
         synthetic=False,
         headers: dict | None = None,
         key_hash: str | None = None,
+        key_hint: str | None = None,
     ) -> str:
         """The request_headers / response_headers / complete rows of one transaction."""
         cid = f"{INSTANCE}-{next(self._ids)}"
@@ -52,6 +53,7 @@ class Dataset:
                 "synthetic": synthetic,
                 "headers": headers or {},
                 **({"key_hash": key_hash} if key_hash else {}),
+                **({"key_hint": key_hint} if key_hint else {}),
             }
         )
         self.add(
@@ -77,6 +79,87 @@ class Dataset:
             }
         )
         return cid
+
+    def credential(
+        self,
+        when: str,
+        key_hash: str,
+        key_hint: str,
+        outcome: str,
+        *,
+        credential_type: str,
+        provider: str = "anthropic",
+        host: str = "api.anthropic.com",
+        client: str = "claude-cli/2.1.308",
+        account: str | None = None,
+        email: str | None = None,
+        name: str | None = None,
+        org_id: str | None = None,
+        org: str | None = None,
+        http_status: int | None = None,
+        attempts: int | None = None,
+        retry_s: int = 3600,
+        source: str = "lookup",
+    ) -> None:
+        """What the observer learned about a credential (a credential row, handoff §11U): a lookup's outcome
+        (person, org_only, refused, challenged, invalid, unreachable, no_lookup) with its type and status, and
+        on success its owner (a person's also an account row, as a lookup's Auth names it)."""
+        t = ns(when)
+        cred = {
+            "account_id": account or "",
+            "source": "" if outcome == "no_lookup" else source,
+            "outcome": outcome,
+            "credential_type": credential_type,
+            "provider": provider,
+            "host": host,
+            "client": client,
+            "next_attempt_ns": t + retry_s * 1_000_000_000,
+            **({"http_status": http_status} if http_status else {}),
+            **({"attempts": attempts} if attempts else {}),
+            **({"org_id": org_id} if org_id else {}),
+            **({"org": org} if org else {}),
+        }
+        row = {
+            "correlation_id": f"credential-{next(self._ids)}",
+            "phase": "credential",
+            "timestamp_ns": t,
+            "observer_instance": INSTANCE,
+            "key_hash": key_hash,
+            "key_hint": key_hint,
+            "credential": cred,
+        }
+        if account and source == "lookup":
+            row["auth"] = {
+                "account_id": account,
+                "email": email or "",
+                "name": name or "",
+                "org_id": org_id or "",
+                "org": org or "",
+            }
+        self.add(row)
+
+    def model_call(
+        self,
+        when: str,
+        key_hash: str | None,
+        key_hint: str | None,
+        *,
+        host: str = "api.anthropic.com",
+        path: str = "/v1/messages",
+        user_agent: str = "claude-cli/2.1.308 (external, sdk-py)",
+        status: int = 200,
+    ) -> str:
+        """A model call with no session (an SDK, curl, a chat app's turn): one transaction with the
+        credential's hash and hint."""
+        return self.transaction(
+            when,
+            host=host,
+            path=path,
+            status=status,
+            headers={"user-agent": user_agent},
+            key_hash=key_hash,
+            key_hint=key_hint,
+        )
 
     def write(self) -> pathlib.Path:
         """Write rows into one file per hour partition."""

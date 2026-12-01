@@ -216,6 +216,19 @@
         "error"
       ],
       "demo": false
+    },
+    {
+      "path": "/api/v1/attribution",
+      "operationId": "get_attribution",
+      "scenarios": [
+        "partial",
+        "long",
+        "noDirectory",
+        "complete",
+        "empty",
+        "error"
+      ],
+      "demo": false
     }
   ],
   "components": [

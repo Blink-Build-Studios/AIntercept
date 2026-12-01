@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+    "/api/v1/attribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attribution
+         * @description Who is behind each model call (handoff §11U): the share attributed to a person, by provider and credential
+         *     type and over time, and the credentials without a person. The filters, sort and page apply to the
+         *     credentials' list; the counts are the range's.
+         */
+        get: operations["get_attribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/overview": {
         parameters: {
             query?: never;
@@ -416,6 +438,86 @@ export interface components {
             /** Top */
             top: components["schemas"]["EventCount"][];
         };
+        /** Attribution */
+        Attribution: {
+            /**
+             * Bin
+             * @enum {string}
+             */
+            bin: "hour" | "day";
+            /** Byprovider */
+            byProvider: components["schemas"]["ProviderCounts"][];
+            /** Directories */
+            directories: components["schemas"]["Directory"][];
+            headline: components["schemas"]["AttributionCounts"];
+            previous: components["schemas"]["AttributionPrevious"] | null;
+            /** Trend */
+            trend: components["schemas"]["AttributionBin"][];
+            unresolved: components["schemas"]["Unresolved"];
+        };
+        /** AttributionBin */
+        AttributionBin: {
+            /** Attributedtoorgonly */
+            attributedToOrgOnly: number;
+            /** Attributedtoperson */
+            attributedToPerson: number;
+            /** Modelcalls */
+            modelCalls: number;
+            /**
+             * T
+             * Format: date-time
+             */
+            t: string;
+            /** Unattributed */
+            unattributed: number;
+        };
+        /**
+         * AttributionCounts
+         * @description Model calls (calls that ask a provider's model for a reply, whatever the client) by how far they're
+         *     attributed: to a person, to an organization only, or to no one.
+         */
+        AttributionCounts: {
+            /** Attributedtoorgonly */
+            attributedToOrgOnly: number;
+            /** Attributedtoperson */
+            attributedToPerson: number;
+            /** Modelcalls */
+            modelCalls: number;
+            /** Unattributed */
+            unattributed: number;
+        };
+        /**
+         * AttributionPrevious
+         * @description The same over the range of equal length before `from`.
+         */
+        AttributionPrevious: {
+            /** Attributedtoorgonly */
+            attributedToOrgOnly: number;
+            /** Attributedtoperson */
+            attributedToPerson: number;
+            /**
+             * From
+             * Format: date-time
+             */
+            from: string;
+            /** Modelcalls */
+            modelCalls: number;
+            /**
+             * To
+             * Format: date-time
+             */
+            to: string;
+            /** Unattributed */
+            unattributed: number;
+        };
+        /**
+         * AttributionResponse
+         * @description The Attribution page (handoff §11U, endpoint #19).
+         */
+        AttributionResponse: {
+            data: components["schemas"]["Attribution"];
+            meta: components["schemas"]["Meta"];
+        };
         /** BetweenData */
         BetweenData: {
             /** Detail */
@@ -494,6 +596,13 @@ export interface components {
             poolChangesInRange: number | null;
             /** Skills */
             skills: number | null;
+        };
+        /** ClientInfo */
+        ClientInfo: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string | null;
         };
         /** CodeShipped */
         CodeShipped: {
@@ -637,6 +746,24 @@ export interface components {
              */
             to: string;
         };
+        /** CredentialTypeCounts */
+        CredentialTypeCounts: {
+            /** Attributedtoorgonly */
+            attributedToOrgOnly: number;
+            /** Attributedtoperson */
+            attributedToPerson: number;
+            /**
+             * Credentialtype
+             * @enum {string}
+             */
+            credentialType: "claude_code_sign_in" | "inference_only_token" | "api_key" | "claude_ai_session" | "cloud_session_worker" | "chatgpt_sign_in" | "openai_api_key" | "other";
+            /** Modelcalls */
+            modelCalls: number;
+            /** Unattributed */
+            unattributed: number;
+            /** Unresolvedcredentials */
+            unresolvedCredentials: number;
+        };
         /** CrossCheck */
         CrossCheck: {
             /** Costagrees */
@@ -694,6 +821,21 @@ export interface components {
             shell: string | null;
             /** Terminal */
             terminal: string | null;
+        };
+        /**
+         * Directory
+         * @description Whether a provider's admin directory (which names the person behind each API key) is configured.
+         */
+        Directory: {
+            /** Configured */
+            configured: boolean;
+            /** Lastsyncat */
+            lastSyncAt: string | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "google";
         };
         /** ErrorBody */
         ErrorBody: {
@@ -1027,6 +1169,11 @@ export interface components {
              */
             tone: "danger" | "neutral";
         };
+        /** OrgName */
+        OrgName: {
+            /** Name */
+            name: string;
+        };
         /**
          * OrgStat
          * @description Whether the account's org is the customer's (handoff §11L.4).
@@ -1070,6 +1217,7 @@ export interface components {
             activeNow: number;
             /** Agents */
             agents: components["schemas"]["AgentOverview"][];
+            attribution: components["schemas"]["OverviewAttribution"];
             /** Capabilities */
             capabilities: {
                 [key: string]: ("bypass" | "missed" | "org" | "role" | "usingSince" | "limit7d" | "flags" | "plan" | "limits" | "credits" | "repoBranch" | "recap" | "permission" | "cost" | "workspace" | "cwd" | "shell" | "tz" | "approval" | "sandbox" | "origin" | "client" | "reasoning" | "device" | "analytics" | "frustrated" | "steered" | "hiddenCalls")[];
@@ -1093,6 +1241,18 @@ export interface components {
             /** Turns */
             turns: number;
             unattributed: components["schemas"]["Unattributed"];
+        };
+        /**
+         * OverviewAttribution
+         * @description The People page's AttributionNotice (handoff §11U): the share of model calls named to a person.
+         */
+        OverviewAttribution: {
+            /** Previousshare */
+            previousShare: number | null;
+            /** Share */
+            share: number | null;
+            /** Unresolvedcredentials */
+            unresolvedCredentials: number;
         };
         /**
          * OverviewResponse
@@ -1403,6 +1563,24 @@ export interface components {
             /** Text */
             text: string | null;
         };
+        /** ProviderCounts */
+        ProviderCounts: {
+            /** Attributedtoorgonly */
+            attributedToOrgOnly: number;
+            /** Attributedtoperson */
+            attributedToPerson: number;
+            /** Credentialtypes */
+            credentialTypes: components["schemas"]["CredentialTypeCounts"][];
+            /** Modelcalls */
+            modelCalls: number;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "google";
+            /** Unattributed */
+            unattributed: number;
+        };
         /**
          * RangeCounts
          * @description The RangeReadout numbers; each matches its tab's total for the same range.
@@ -1422,6 +1600,40 @@ export interface components {
             steps: number;
             /** Turns */
             turns: number;
+        };
+        /**
+         * ReasonCounts
+         * @description Credentials without a person by reason, under every filter but the reason's own (the reason chips).
+         */
+        ReasonCounts: {
+            /** Invalid */
+            invalid: number;
+            /** No Lookup */
+            no_lookup: number;
+            /** Pending */
+            pending: number;
+            /** Refused */
+            refused: number;
+            /** Unexpected */
+            unexpected: number;
+            /** Unreachable */
+            unreachable: number;
+        };
+        /**
+         * ReasonDetail
+         * @description What the newest lookup said, for the reason's sentence. Each is None when unknown: its clause is dropped.
+         */
+        ReasonDetail: {
+            /** Attempts */
+            attempts?: number | null;
+            /** Httpstatus */
+            httpStatus?: number | null;
+            /** Lastattemptat */
+            lastAttemptAt?: string | null;
+            /** Nextattemptat */
+            nextAttemptAt?: string | null;
+            /** Timeouts */
+            timeoutS?: number | null;
         };
         /** Recap */
         Recap: {
@@ -2597,6 +2809,62 @@ export interface components {
             /** Sessions */
             sessions: number;
         };
+        /** Unresolved */
+        Unresolved: {
+            byReason: components["schemas"]["ReasonCounts"];
+            /** Rows */
+            rows: components["schemas"]["UnresolvedCredential"][];
+            /** Total */
+            total: number;
+        };
+        /** UnresolvedCredential */
+        UnresolvedCredential: {
+            /**
+             * Attribution
+             * @enum {string}
+             */
+            attribution: "org_only" | "none";
+            /** Calls */
+            calls: number;
+            client: components["schemas"]["ClientInfo"];
+            /** Credentialid */
+            credentialId: string;
+            /**
+             * Credentialtype
+             * @enum {string}
+             */
+            credentialType: "claude_code_sign_in" | "inference_only_token" | "api_key" | "claude_ai_session" | "cloud_session_worker" | "chatgpt_sign_in" | "openai_api_key" | "other";
+            /**
+             * Firstseen
+             * Format: date-time
+             */
+            firstSeen: string;
+            /** Host */
+            host: string;
+            /** Keyhint */
+            keyHint: string;
+            /**
+             * Lastseen
+             * Format: date-time
+             */
+            lastSeen: string;
+            /** Modelcalls */
+            modelCalls: number;
+            org: components["schemas"]["OrgName"] | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "google";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_lookup" | "refused" | "invalid" | "unreachable" | "unexpected" | "pending";
+            reasonDetail: components["schemas"]["ReasonDetail"];
+            /** Sessions */
+            sessions: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2700,6 +2968,61 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_attribution: {
+        parameters: {
+            query?: {
+                /** @description Range start (RFC 3339), snapped to its minute's start. Default: unbounded / the person's first activity. */
+                from?: string | null;
+                /** @description Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now. */
+                to?: string | null;
+                /** @description Only the credentials without a person for this reason. */
+                reason?: ("no_lookup" | "refused" | "invalid" | "unreachable" | "unexpected" | "pending") | null;
+                /** @description Only this provider's credentials. */
+                provider?: ("anthropic" | "openai" | "google") | null;
+                /** @description Only credentials of this type. */
+                type?: ("claude_code_sign_in" | "inference_only_token" | "api_key" | "claude_ai_session" | "cloud_session_worker" | "chatgpt_sign_in" | "openai_api_key" | "other") | null;
+                /** @description Substring of the key hint or the client (case-insensitive). */
+                q?: string | null;
+                sort?: string;
+                order?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttributionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Query failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_overview: {
         parameters: {
             query?: {
@@ -2853,6 +3176,8 @@ export interface operations {
                 agent?: ("claude-code" | "codex" | "chatgpt" | "claude-ai")[] | null;
                 /** @description Include the calls the user never sees (Codex prewarm, title). */
                 hidden?: boolean;
+                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made calls in, and its calls, with a session or none. */
+                credential?: string | null;
             };
             header?: never;
             path: {
@@ -2902,6 +3227,8 @@ export interface operations {
                 pageSize?: number;
                 /** @description Repeatable; only these agents' (handoff §11M 3.3). Default all. */
                 agent?: ("claude-code" | "codex" | "chatgpt" | "claude-ai")[] | null;
+                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made calls in, and its calls, with a session or none. */
+                credential?: string | null;
             };
             header?: never;
             path: {
