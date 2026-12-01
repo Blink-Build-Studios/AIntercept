@@ -1,4 +1,4 @@
-import { formatAge, formatBytes, formatCount, formatDuration, formatTokens } from "./format";
+import { formatAge, formatBytes, formatCount, formatDuration, formatPoints, formatShare, formatTokens } from "./format";
 
 describe("formatCount", () => {
   it.each([
@@ -68,4 +68,43 @@ describe("formatTokens", () => {
     [389_080, "call", "389.1k"],
     [1_240_000, "call", "1.2M"],
   ] as const)("%i (%s) -> %s", (n, scope, out) => expect(formatTokens(n, scope)).toBe(out));
+});
+
+// Attribution shares and deltas (handoff §11U Rules: Percent, Delta).
+describe("formatShare (handoff §11U: one decimal over model calls)", () => {
+  it.each([
+    [96.0838, "96.1%"],
+    [1.4333, "1.4%"],
+    [2.4829, "2.5%"],
+    [97.9944, "98.0%"],
+    [50, "50.0%"],
+    [100, "100%"],
+    [0, "0%"],
+  ])("%d -> %s", (pct, out) => expect(formatShare(pct)).toBe(out));
+
+  it("100% only when every call is named: 99.96% shows 99.9%", () => {
+    expect(formatShare(99.96)).toBe("99.9%");
+    expect(formatShare(99.9999)).toBe("99.9%");
+    expect(formatShare(99.923)).toBe("99.9%");
+  });
+
+  it("a non-zero share under 0.1 shows <0.1%", () => {
+    expect(formatShare(0.0769)).toBe("<0.1%");
+    expect(formatShare(0.0001)).toBe("<0.1%");
+    expect(formatShare(0.1)).toBe("0.1%");
+  });
+
+  it("no traffic shows —", () => {
+    expect(formatShare(null)).toBe("—");
+    expect(formatShare(Number.NaN)).toBe("—");
+  });
+});
+
+describe("formatPoints (handoff §11U: a delta in points, one decimal)", () => {
+  it.each([
+    [-3, "3.0 pts"],
+    [-0.1, "0.1 pts"],
+    [0.1, "0.1 pts"],
+    [12.25, "12.3 pts"],
+  ])("%d -> %s", (pts, out) => expect(formatPoints(pts)).toBe(out));
 });
