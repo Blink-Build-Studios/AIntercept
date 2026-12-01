@@ -39,7 +39,7 @@ a{color:#7db3ff}a:hover{color:#a9cbff}
 <button class="btn" style="border: 0; border-radius: 0; border-left: 1px solid #2a3034">All</button>
 </div>
 <span data-spec="UpdatedAgo" class="m" style="display: inline-flex; align-items: center; gap: 6px; width: 19ch; white-space: nowrap; color: #a3a9ad"><span style="width: 10px; display: inline-flex; justify-content: center"><sc-if value="{{polling}}" hint-placeholder-val="{{ false }}"><span style="width: 6px; height: 6px; border-radius: 999px; background: #a3a9ad; display: inline-block"></span></sc-if></span><span>{{updated}}</span></span>
-<button data-spec="Button/aboutThisData" class="btn">About this data</button>
+<a data-spec="Button/attribution" href="Attribution.dc.html" class="btn" style="text-decoration: none">Attribution</a><button data-spec="Button/aboutThisData" class="btn">About this data</button>
 </div>
 
 <!-- loading -->
@@ -112,13 +112,8 @@ a{color:#7db3ff}a:hover{color:#a9cbff}
 </sc-for>
 </div>
 
-<!-- unattributed -->
-<div data-spec="UnattributedNotice" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; border: 1px solid #2a3034; background: #131618">
-<span class="m" style="font-weight: 600">1 session not tied to a person</span>
-<span style="color: #a3a9ad">Nov 2 · 38 model calls · Claude Code · no account or auth call seen for this credential yet</span>
-<span style="flex: 1"></span>
-<a href="#" class="m">view traffic</a>
-</div>
+<!-- attribution (§11U) -->
+<div data-spec="AttributionNotice" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; border: 1px solid #2a3034; background: #131618; border-color: #60686d"><span class="m" style="font-weight: 600">96.1% of model calls attributed to a person</span><span class="m" style="color: #ff7a6b; font-weight: 600">▼ 3.0 pts</span><span style="color: #a3a9ad">vs previous 14d · 8 credentials without a person</span><span style="flex: 1"></span><a href="Attribution.dc.html" class="m">attribution ›</a></div>
 
 <!-- table -->
 <div>
@@ -208,7 +203,7 @@ class Component extends DCLogic {
         { k: 'Tool calls', v: '9,812', s: 'Claude Code and Codex' }
       ],
       agents: [
-        agentCard('cc', A.cc, '3 people', '18 sessions · 108 turns', 'most used: Bash ×2,410 · Read ×1,980'),
+        agentCard('cc', A.cc, '3 people', '18 sessions · 108 turns', 'most used: — · not available yet'),
         agentCard('cx', A.cx, '1 person', '7 sessions · 21 turns', 'limits: highest week 83%'),
         agentCard('gpt', A.gpt, '2 people', '6 conversations · no token counts', 'conversations → messages'),
         agentCard('cai', A.cai, '1 person', '4 conversations · 3 uploads', 'conversations → messages')

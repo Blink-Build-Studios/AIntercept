@@ -393,6 +393,7 @@ Errors return `{ error: { code, message, queryId } }` with HTTP 4xx/5xx. The UI 
 | 16 | `GET /requests/{requestId}/details` | Drawer All details tab |
 | 17 | `GET /coverage?personId|sessionId&from&to` | "view N calls" list of not-captured calls |
 | 18 | `GET /status` | Proxy and ingest health; the waiting checklist |
+| 19 | `GET /attribution?from&to&reason&provider&type&q&sort&page` | Attribution page (§11U) |
 
 ### 5.2 Endpoint details, with field sources
 
@@ -1347,6 +1348,7 @@ Routes:
 | `/` → `/people` | PeoplePage | 14d |
 | `/people/:personId` | PersonPage | 14d (window selector) |
 | `/sessions/:sessionId` | SessionPage | live session: following live, last 15 min; ended: whole session |
+| `/attribution` | AttributionPage (§11U) | 14d (window selector) |
 
 Shared URL state (React Router search params; `useUrlState` hook):
 - `from`, `to`: the brush range.
@@ -2576,7 +2578,7 @@ Both recording modes are first-class. `Session.dc.html` and `Main.dc.html` take 
 
 ### Work-line vocabulary (CompTurns)
 
-- **Content-free:** tool names with `×N`, most used first, then `N subagents`, then `mcp:<server> ×N`, joined with ` · `. Example: `Bash ×12 · Edit ×8 · Read ×31 · 2 subagents · mcp:linear ×3`. Codex: `exec_command ×141 · apply_patch ×18`. Work groups are by tool name (`Read ×5`, `Bash ×4`, `mcp:linear ×3`, `No tool`, `Reply`). Subagents read `subagent N`.
+- **Content-free:** tool names with `×N`, most used first, then `N subagents`, then `mcp:<server> ×N`, joined with ` · `. Example: `Read ×31 · Bash ×12 · Edit ×8 · 2 subagents · mcp:linear ×3`. Codex: `exec_command ×141 · apply_patch ×18`. Work groups are by tool name (`Read ×5`, `Bash ×4`, `mcp:linear ×3`, `No tool`, `Reply`). Subagents read `subagent N`.
 - **With content:** the §11R plain-words line. Edits are counted from the edit inputs; command outcomes come from the tool results; commits and PRs from git/gh commands and their output; subagent names from the spawn input.
 - Nothing is inferred without content: no exit codes, file types or line counts.
 
@@ -2623,6 +2625,218 @@ Both recording modes are first-class. `Session.dc.html` and `Main.dc.html` take 
 3. **Client and version:** kept in the ProviderMark only, not as a header stat.
 4. **Subagent names** content-free: `subagent N`. If a header carries the agent type, use it.
 5. **Tool result `is_error`:** treated as content (not shown content-free). If the observer keeps it as metadata, the content-free work group can add `N errors`.
+
+## 11T. Sheet conflicts after §11R and §11S (canvas: CompTurns, Session, Main, People, CompTimeline, CompDensity, CompProviders; illustrative marks)
+
+The canonical sheet or rule wins in every case. No exceptions were added.
+
+1. **Formats (CompTurns, Session):** the standard formats apply to turn rows too. There is no compact form:
+   - `1,400 chars`;
+   - `22 s`;
+   - live `● 1m 4s`;
+   - `48m 0s`;
+   - `18 KB`.
+2. **Work bars** (`Lane/workSpec`, `WorkTrack/stacked`): redrawn on the bar-lane rule (§11G.A5). Each bar is one bin wide less 1px (no gap below 3px per bin), with bins from the measured track width (60 bins over 1212px here).
+3. **Friction** (`Lane/frictionTwoRows`): the label reads `! failed calls 4`, matching its marks (`!2 · ! · !`). Marks are `white-space: nowrap`, as in CompDensity.
+4. **Older sheets marked illustrative.** People.dc.html, Main.dc.html, Session.dc.html and AboutThisData.dc.html are canonical for these:
+   - **CompProviders:**
+     - `PeopleTable/*`, `PersonRow/*Common|*View*`;
+     - `PersonHeader/*`, `PersonHeaderRow/*`, `AgentRow/*`;
+     - `SessionTable/mixed`, `SessionRow/mixed*`;
+     - `AboutSection/products`, `AboutProduct/*`, `RetentionList/metadataOnly`.
+   - **CompRows:** `PersonRow/default|hover|focus|multiAgentEstimated|noTokenCounts|loading`, `SessionRow/ended|hover|fieldsMissing`.
+   - **CompTableHover:** `SessionRow/hoverLinked`, `HeaderStat/hover`.
+   - **CompSummary:** `HeaderStat/withQualifier`.
+5. **Smaller items:**
+   - **ToolsOfferedUsed:** Calls lists the top **5** tools with counts, then `…` if there are more (CompTurns now matches Session).
+   - **Content-free vocabulary example:** `Read ×31 · Bash ×12 · Edit ×8 · 2 subagents · mcp:linear ×3`, most used first. Specimens were reordered to match: `Read ×5 · Bash ×4 · Edit ×2`, `Read ×4 · Bash ×3 · Edit ×2 · 1 subagent`, `Bash ×2 · Write ×1`. Main's `mcp ×31` now reads `mcp:linear ×31`.
+   - **With-content vocabulary:** one table, two forms. The CompTurns table is canonical and supersedes the §11R list.
+
+     | In a turn | Totals (session row, repo row, outcome facts) |
+     |---|---|
+     | `read N files` | `read N files` |
+     | `edited N files +a −b` (Write, MultiEdit and Codex apply_patch included; a new file counts as edited) | `edited N files` |
+     | `ran npm test ×4: 3 failed, then passed` | `npm test ×41 (9 failed)` |
+     | `ran N commands (rg ×4, git ×2)` | `N commands` |
+     | `spawned subagent <name>` | `N subagents` |
+     | `searched N · fetched N pages` | same |
+     | `used <server> ×N` | `used N MCP servers` |
+     | `committed <hash> · pushed · opened PR #N` | `N commits · PR #N open` |
+
+     No `patched`, `wrote`, `N MCP calls` or bare `read N` anywhere.
+   - **RepoRow:** the sessions cell is split into 92 + 10 so it lines up under Started and the dot column. Fixed on CompTurns and Main.
+   - **Session tabs:** canonical form is `Label · N` (`Turns · 4`, `Requests · 170`). `SessionTabs/withHints` (CompProviders) is redrawn as `Turns · 1 · Requests · 615 · Raw`, without Events, and its hint uses "turn".
+   - **RangeReadout:** `N turns · N steps · N requests · N compactions`, as on Session. CompTimeline `range` / `live` and CompDensity `withClear` are updated.
+6. **Open questions:**
+   1. **Repo without content:** the default stands (no repo content-free) until the owner decides on keeping the environment block's cwd and branch as metadata.
+   2. **Agent card "most used":** shows `most used: — · not available yet` until per-agent daily tool counts exist (People).
+   3. **Footprint Images:** shows `—` (`image blocks in prompts · not available yet`) until extracted (Main).
+
+## 11U. Attribution: who is behind each model call (canvas: CompAttribution, Attribution + 6 state artboards, People)
+
+### Term and placement
+
+- **Term: Attribution.** Use it for the page title, the AppBar button, the People notice and the headline (`attributed to a person`). The three parts are **to a person**, **org only** and **unattributed**. Never use "coverage" or "identity coverage".
+- **Where it lives:** its own page, **`/attribution`** (`AttributionPage`), with the same window selector, polling and UpdatedAgo as People. It is reached from:
+  - the People page: **`AttributionNotice`** replaces `UnattributedNotice` in the same slot;
+  - an **`Attribution`** button in the AppBar, before About this data;
+  - the Unattributed traffic page header: `why these have no name › attribution`.
+- `/people/unattributed` keeps its person-page layout and gains a `credential` filter (`?credential=<credentialId>`, shown as a removable chip `credential sk-ant…a3f9 ×`).
+
+### Screen layout
+
+```
+AppBar(breadcrumb [people / attribution], window 24h|7d|14d|All, UpdatedAgo, Attribution (current), About)
+PageHeader("Attribution", "who is behind each model call · <range>")
+DirectoryNotice (only if a provider with API-key traffic has directories[].configured = false)   ← /attribution.directories
+AttributionHeadline [big % · delta] [ShareBar + legend] [AttributionTrend]                     ← headline, previous, trend
+Section "By provider and credential type" → AttributionBreakdown                                ← byProvider
+Section "Credentials without a person · N" → UnresolvedFilters → UnresolvedTable → Pagination  ← unresolved
+footnote: "Counts are model calls. Each credential is looked up once, against its provider's own account endpoint. Only key hints are shown, never the credential."
+```
+
+**States** (`Attribution.dc.html` prop `state`; one artboard each; one Storybook screen story each):
+
+| State | What shows |
+|---|---|
+| `partial` | The default board. |
+| `long` | 1,204 rows; `1–20 of 1,204`, Previous / Next. |
+| `noDirectory` | DirectoryNotice; API keys are org only. |
+| `complete` | 100%; every credential type `✓ all named`; `EmptyState/allAttributed`. |
+| `empty` | Headline `—`; `EmptyState/noTrafficAttribution` with `Show all time`. |
+| `loading` | Skeleton headline, breakdown and rows. |
+| `error` | `ErrorState/attribution` with `message`, `queryId` and Retry. A failed poll after the data loaded uses the existing `Banner/refreshFailed`, and the data stays. |
+
+### Components (CompAttribution; every state is a story)
+
+| Component | Props | States |
+|---|---|---|
+| `AttributionHeadline` | `counts{modelCalls, person, orgOnly, unattributed}, previous?, trend[], loading?` | regression, steady, complete, empty, loading |
+| `ShareBar` | `person, orgOnly, unattributed, width, height` (12 in the headline, 8 in rows) | default; complete (all ink); inside each breakdown row |
+| `AttributionTrend` | `bins[{t, …counts}]` | default, complete (1px baselines), empty |
+| `DeltaPts` | `current, previous` | drop (≥ 1.0 pt, `--danger`), smallDrop, rise (muted), same, no previous |
+| `AttributionBreakdown` · `BreakdownProviderRow` · `BreakdownRow` | `providers[{provider, counts, types[{type, counts, unresolvedCredentials}]}]` | default, complete, loading; rows: gap, gapSmall, orgOnly, orgOnlyAll, complete |
+| `UnresolvedTable` · `UnresolvedRow` | `rows[UnresolvedCredential], total, page, sort` | default, hover, focus, noDirectory row, loading, long (pagination) |
+| `ReasonChip` | `reason` | noLookup, refused, invalid, unreachable, unexpected, pending |
+| `UnresolvedFilters` | `byReason, active, q, provider?, type?` | default (counts), active |
+| `AttributionNotice` (People) | `share, previousShare, unresolvedCredentials, href` | regression, steady, complete, loading |
+| `DirectoryNotice` | `providers[]` | one provider, two providers |
+| `EmptyState` | as §6.7 | `allAttributed`, `unresolvedNoMatch`, `noTrafficAttribution` |
+| `ErrorState` | as §6.7 | `attribution` |
+
+### Rules
+
+- **Percent:**
+  - one decimal, over model calls (not requests);
+  - `100%` only when every call is named, so `99.96%` shows `99.9%`;
+  - a non-zero share under 0.1 shows `<0.1%`;
+  - with no traffic, show `—`.
+- **Delta:**
+  - compared against the previous range of equal length;
+  - a drop of ≥ 1.0 pt shows `▼ 3.0 pts` in `--danger` (600), then `vs previous 14d (99.1%)` muted. This is the only use of `--danger` on the page;
+  - a smaller drop or any rise shows on one muted line;
+  - no change shows `= same as previous 14d`;
+  - with no earlier data, show `no earlier traffic to compare`.
+- **ShareBar fills:**
+  - to a person: `--ink`;
+  - org only: `--ink-muted`;
+  - unattributed: an `--ink-faint` hatch with a 1px faint outline, readable without colour.
+  - Any non-zero part is at least 2px. `role="img"`, with the three shares as its label.
+- **Trend:** "By day · share without a person" plots what is *not* named, so taller is worse.
+  - Unattributed hatch at the bottom, org only on top. Fixed 0–10% scale with gridlines at 5% and 10%. A bin over 10% is clipped with a 2px `--danger` cap.
+  - Hour bins for 24h, day bins otherwise.
+  - Tooltip: `Nov 26 · 94.0% to a person · 1.6% org only · 4.4% unattributed · 3,410 model calls`.
+- **Breakdown:**
+  - Providers with traffic come in a fixed order, then their credential types (indented 16px) in the brief's order. Types with no traffic are left out. A provider with none gets one muted line.
+  - Cells read `share count` (`96.1% 46,322`, count faint); zero is a faint `0`.
+  - "Without a person" is a link (`2 credentials ›`) that filters the list to that provider and type and scrolls to it. A fully named type shows `✓ all named`.
+- **Unresolved rows** have two lines:
+  - **Line 1 (mono):** key hint (600), plus `NEW` if first seen in the last 24 h · client and version · organization or `—` · model calls · first seen · last seen · ReasonChip · `org only` / `no name` · `›`.
+  - **Line 2 (11.5px):** `provider · type` (faint, ellipsis, under the hint), then the reason sentence in `--ink` and `→ action` in `--ink-muted`.
+  - The whole row links to `/people/unattributed?credential=<credentialId>&tab=sessions`.
+  - Sort: model calls, descending by default. Also sortable by first seen and last seen.
+  - Filters: reason chips with counts, provider and type (from the breakdown links), and search on key hint and client. All filters live in the URL (`reason`, `provider`, `type`, `q`, `sort`).
+  - Paging: 20 per page. Polling never reorders the visible page.
+- **Secrets:** show `keyHint` exactly as sent and nothing more of a credential: not in URLs (use `credentialId`), tooltips, the clipboard, logs or test fixtures.
+- **Synthetic data only** in fixtures and stories: `Northwind Labs`, hints like `sk-ant…a3f9`, no real names or emails.
+
+### Reason lines (UI-owned copy; the API sends codes)
+
+| `reason` · case | Why there is no name | What the admin can do |
+|---|---|---|
+| `pending` | Lookup in progress, started {time}. | — |
+| `unreachable` | {Provider} didn't answer the lookup ({timeout after N s \| HTTP 5xx}). Retrying; {attempts} tries so far, next at {nextAttemptAt}. | Nothing to do unless it stays unreachable for a day. |
+| `refused` | {Provider} refused the lookup (403): this token can't read its own profile, as with `claude setup-token` and the Agent SDK. | Give this job an API key instead, so the admin directory can name its owner. |
+| `invalid` | {Provider} rejected the credential (401): it was revoked or has expired. Calls made with it failed too. | Find who still uses it from its traffic, then have them sign in again. |
+| `unexpected` | {Provider} answered the lookup in a shape AIntercept doesn't recognize. | Nothing to do here; this needs an AIntercept update. Report it with the key hint. |
+| `no_lookup` · API key · directory not configured | API keys name only their organization until an {Provider} admin key is added. | Add an {Provider} admin key to name the person behind each API key. |
+| `no_lookup` · API key · directory configured | The admin directory lists no person for this key: it belongs to a service account or a removed user. | Check the key's owner in the {Provider} console. |
+| `no_lookup` · OpenAI service-account key | The OpenAI admin directory lists no person for this key: it is a service-account key. | Nothing to do if a service owns it; to name a person, use a project key that belongs to a user. |
+| `no_lookup` · cloud-session worker | No Anthropic endpoint names the owner of a cloud-session worker token yet. Its organization is known. | Nothing to do yet. Named automatically once a lookup exists. |
+| `no_lookup` · any other type | No {Provider} endpoint names the owner of a {credential type} yet. | Nothing to do yet. Named automatically once a lookup exists. |
+
+A missing variable drops its clause; never print an empty slot. **Notice copy** (People):
+- regression: `96.1% of model calls attributed to a person ▼ 3.0 pts vs previous 14d · 8 credentials without a person · attribution ›`;
+- complete: `✓ 100% of model calls attributed to a person · attribution ›`.
+
+**DirectoryNotice:** `Admin directory not configured · Anthropic` — "Anthropic API keys are named by organization only. An admin key lets AIntercept look up the person behind each key." Link: `how to add an admin key ›`.
+
+### Endpoint (designed against): `GET /attribution?from&to&reason&provider&type&q&sort&order&page&pageSize`
+
+```ts
+type Counts = { modelCalls: number; attributedToPerson: number; attributedToOrgOnly: number; unattributed: number };
+type Reason = 'no_lookup' | 'refused' | 'invalid' | 'unreachable' | 'unexpected' | 'pending';
+Envelope<{
+  headline: Counts;
+  previous: (Counts & { from: ISO; to: ISO }) | null;                 // NEW: equal-length range before `from`
+  trend: ({ t: ISO } & Counts)[]; bin: 'hour' | 'day';                // NEW: hour if range ≤ 48 h
+  directories: { provider: Provider; configured: boolean; lastSyncAt: ISO | null }[];   // NEW
+  byProvider: ({ provider: Provider; credentialTypes: ({ credentialType: CredentialType; unresolvedCredentials: number } & Counts)[] } & Counts)[];  // provider totals + unresolvedCredentials NEW
+  unresolved: {
+    total: number; byReason: Record<Reason, number>;                  // NEW
+    rows: {
+      credentialId: string;                                           // NEW: opaque, stable; link and filter key
+      keyHint: string; provider: Provider; host: string; credentialType: CredentialType;
+      client: { name: string; version: string | null };
+      firstSeen: ISO; lastSeen: ISO; calls: number; modelCalls: number;
+      sessions: number;                                               // NEW
+      org: { name: string } | null;
+      attribution: 'org_only' | 'none';                               // NEW: explicit, not inferred from org
+      reason: Reason;
+      reasonDetail: { httpStatus?: number; attempts?: number; lastAttemptAt?: ISO; nextAttemptAt?: ISO; timeoutS?: number };  // NEW
+    }[];
+  };
+}>
+```
+
+**Sources:**
+- `headline`, `byProvider`, `trend` and `previous` are derived from per-call attribution, with precomputed rollups.
+- `directories` is configuration (now).
+- `keyHint`, `host`, `client` (from the user agent) and the `seen` times are now.
+- `reason` and `reasonDetail` come from the lookup log (extract).
+- `/overview` adds `attribution: { share, previousShare, unresolvedCredentials }` (NEW), so the People notice needs no second call.
+- `/people/unattributed/sessions` and `/requests` take `credential=<credentialId>` (NEW).
+
+**Changes to the draft API:**
+1. `previous` and `trend`, for regressions.
+2. `directories`, to choose the `no_lookup` line and the DirectoryNotice.
+3. Provider totals and `unresolvedCredentials` per type.
+4. `credentialId`, because `keyHint` isn't unique and must never be a URL key.
+5. `attribution`, `sessions` and `reasonDetail` per row.
+6. `total` and `byReason`.
+7. The filter, sort and query params.
+8. `/overview.attribution`.
+9. The `credential` filter on the unattributed views.
+
+### Superseded
+
+`UnattributedNotice/default` (CompSummary) is marked illustrative. `AttributionNotice` replaces it on People.
+
+### Open questions (defaults taken)
+
+1. **Admin-key setup link:** points to docs, because the canvas has no Settings page. Replace it with the settings route if one exists.
+2. **Regression threshold:** 1.0 pt. Make it configurable later if admins ask.
+3. **Org-only and person traffic:** org-only credentials are listed with the unresolved ones (they have no person) and their traffic opens on `/people/unattributed`. If org-only traffic should instead roll up under an org entry on People, that is a new screen.
 
 ## 12. Acceptance checklist (whole project)
 
