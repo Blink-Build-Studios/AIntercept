@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import { TooltipProvider } from "./components/Tooltip/Tooltip";
+import { AttributionPage } from "./pages/AttributionPage/AttributionPage";
 import { PeoplePage } from "./pages/PeoplePage/PeoplePage";
 import { PersonPage } from "./pages/PersonPage/PersonPage";
 import { SessionPage } from "./pages/SessionPage/SessionPage";
@@ -13,6 +14,7 @@ import { SessionPage } from "./pages/SessionPage/SessionPage";
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/people" replace /> },
   { path: "/people", element: <PeoplePage /> },
+  { path: "/attribution", element: <AttributionPage /> },
   { path: "/people/:personId", element: <PersonPage /> },
   { path: "/sessions/:sessionId", element: <SessionPage /> },
 ]);

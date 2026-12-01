@@ -21,6 +21,11 @@ from aintercept_api.timeutil import ns_to_dt
 
 router = APIRouter()
 AGENT = Query(None, description="Repeatable; only these agents' (handoff §11M 3.3). Default all.")
+CREDENTIAL = Query(
+    None,
+    description="Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made"
+    " calls in, and its calls, with a session or none.",
+)
 
 FROM = Query(
     None,
@@ -45,11 +50,12 @@ def get_person_sessions(
     page: int = Query(1, ge=1),
     pageSize: int = Query(20, ge=1, le=200),  # noqa: N803
     agent: list[Agent] | None = AGENT,
+    credential: str | None = CREDENTIAL,
 ) -> PersonSessionsResponse:
     now_dt, now = _now(request)
     lo, hi = ranges.given(from_, to)
     with pages.read(request, "person/sessions") as reader:
-        total, last, rows = reader.person_sessions(personId, now, lo, hi, page, pageSize, agent)
+        total, last, rows = reader.person_sessions(personId, now, lo, hi, page, pageSize, agent, credential)
     meta = Meta(
         asOf=now_dt,
         lastDataAt=ns_to_dt(last),
@@ -68,13 +74,14 @@ def get_person_work(
     personId: str,  # noqa: N803
     from_: AwareDatetime | None = FROM,
     to: AwareDatetime | None = TO,
+    credential: str | None = CREDENTIAL,
 ) -> PersonWorkResponse:
     """The Work tab (handoff §11R): the person's sessions that overlap the range, grouped by repo or
     workspace, each with its turns, active time and work."""
     now_dt, now = _now(request)
     lo, hi = ranges.given(from_, to)
     with pages.read(request, "person/work") as reader:
-        groups, last = reader.person_work(personId, now, lo, hi)
+        groups, last = reader.person_work(personId, now, lo, hi, credential)
     meta = Meta(
         asOf=now_dt,
         lastDataAt=ns_to_dt(last),
@@ -198,11 +205,14 @@ def get_person_requests(
     order: str = Query("desc", pattern="^(asc|desc)$"),
     agent: list[Agent] | None = AGENT,
     hidden: bool = Query(False, description="Include the calls the user never sees (Codex prewarm, title)."),
+    credential: str | None = CREDENTIAL,
 ) -> PersonRequestsResponse:
     now_dt = request.app.state.clock()
     lo, hi = ranges.given(from_, to)
     with pages.read(request, "person/requests") as reader:
-        got = reader.person_requests(personId, lo, hi, kind, q, captured, page, pageSize, order, agent, hidden)
+        got = reader.person_requests(
+            personId, lo, hi, kind, q, captured, page, pageSize, order, agent, hidden, credential
+        )
     meta = Meta(
         asOf=now_dt,
         lastDataAt=ns_to_dt(got.last_ns),

@@ -8,7 +8,8 @@
   Codex session's). The 14-day activity strip is the last 14 days' rows; live is the newest day row's last
   activity. Bypass % and coverage were Claude Code's analytics: null.
 - /overview: totals over the same rows; requests from `cred_hours` (whole hours inside the window, minutes at
-  its edges); unattributed from `sessions`. An agent card's sessions are today's: those with a model call in
+  its edges; coding agents' calls); unattributed from `sessions`; attribution's share from `cred_days`
+  (attributionpages.py). An agent card's sessions are today's: those with a model call in
   the window (`account_days.call_session_ids`, and the unattributed sessions active in it).
 - /status: the first captured call by index (its start, else its end: a WebSocket turn has only an end; a
   probe's while waiting);
@@ -28,6 +29,7 @@ from aintercept_api import agents
 from aintercept_api import claude_code as cc
 from aintercept_api import directory as dr
 from aintercept_api import sessionpages as sp
+from aintercept_api.models.attribution import OverviewAttribution
 from aintercept_api.models.common import AgentLimits
 from aintercept_api.models.people import (
     AgentInfo,
@@ -129,10 +131,12 @@ FROM unnest(%(accts)s::text[]) a(account_id), LATERAL (
   SELECT s.session_id, s.repo, s.last_ns FROM session_accounts sa JOIN sessions s USING (session_id)
   WHERE sa.account_id = a.account_id AND s.last_ns >= %(since)s ORDER BY s.last_ns DESC LIMIT 1) s"""
 
-# The overview's requests: coding agents' calls in the window, whole hours inside it, minutes at its edges.
-_REQUESTS = """SELECT coalesce((SELECT sum(n) FROM cred_hours WHERE hour_ns >= %(hlo)s AND hour_ns < %(hhi)s), 0)
+# The overview's requests: coding agents' calls in the window (agent_call), whole hours inside it, minutes at its
+# edges.
+_REQUESTS = """SELECT coalesce((SELECT sum(n) FROM cred_hours
+              WHERE hour_ns >= %(hlo)s AND hour_ns < %(hhi)s AND agent_call), 0)
   + coalesce((SELECT sum(n) FROM cred_minutes WHERE minute_ns >= %(lo)s AND minute_ns <= %(hi)s
-              AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s)), 0) AS n"""
+              AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND agent_call), 0) AS n"""
 _UNATTRIBUTED = """SELECT count(*) AS n, coalesce(sum(model_calls), 0) AS calls, min(start_ns) AS first
 FROM sessions WHERE unattributed"""
 
@@ -315,7 +319,9 @@ class DirectoryReads:
             newest = every[0]["newest"] if every else None
         return self._shape(rows, now_dt, now, lo, hi), total, dt(newest) if newest is not None else None
 
-    def overview(self, now_dt: datetime, lo: int | None, hi: int | None) -> tuple[Overview, datetime | None]:
+    def overview(
+        self, now_dt: datetime, lo: int | None, hi: int | None, attribution: OverviewAttribution
+    ) -> tuple[Overview, datetime | None]:
         now = cc.to_ns(now_dt)
         rows = self._shape(self._rows(now, lo, hi, "lastSeen", None, None, None, None), now_dt, now, lo, hi)
         span = sp._span("", lo, hi)
@@ -364,6 +370,7 @@ class DirectoryReads:
                     firstSeen=dt(u["first"]) if u["first"] is not None else None,
                     reason=dr.UNATTRIBUTED_REASON,
                 ),
+                attribution=attribution,
             ),
             last,
         )

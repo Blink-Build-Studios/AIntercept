@@ -425,7 +425,8 @@ observer:
       # its organization): a Secret whose `adminKey` key holds an Anthropic
       # Admin API key. Each pod lists the organization's keys and users with
       # it every interval, and a call's key is attributed to the user who
-      # created it. Empty: off. The admin key is never logged.
+      # created it. Empty: off. The admin key is never logged. The API is told
+      # whether it's set (the Attribution page's DirectoryNotice), never the key.
       adminKeySecret: ""
       interval: 15m
   # The memory limit is the only bound on what the observer holds in flight:

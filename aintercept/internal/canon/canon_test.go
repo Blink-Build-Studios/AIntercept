@@ -37,6 +37,61 @@ func TestIsModelCall(t *testing.T) {
 	}
 }
 
+// IsInference counts every model call to a provider, whatever the client and
+// with or without a session (handoff §11U): the endpoint catalog's model
+// channel (events/endpoints.json), one case per entry, and the exclusions the
+// catalog can't express (a probe, count_tokens, a Codex prewarm, a read).
+func TestIsInference(t *testing.T) {
+	call := func(method, host, path string) *Request { return &Request{Method: method, Host: host, Path: path} }
+	codexTurn := &Request{Method: "GET", Host: "chatgpt.com", Path: "/backend-api/codex/responses", WSTurn: 2, Transport: "websocket"}
+	cases := []struct {
+		name string
+		r    *Request
+		want bool
+	}{
+		// anthropic/claude-code/model-stream, anthropic/curl/error-401.
+		{"Claude Code messages", call("POST", "api.anthropic.com", "/v1/messages?beta=true"), true},
+		{"curl messages, no session", call("POST", "api.anthropic.com", "/v1/messages"), true},
+		{"messages on the default port", call("POST", "api.anthropic.com:443", "/v1/messages"), true},
+		// anthropic/claude-code/count-tokens.
+		{"count_tokens isn't one", call("POST", "api.anthropic.com", "/v1/messages/count_tokens?beta=true"), false},
+		{"count_tokens, any method, isn't one", call("GET", "api.anthropic.com", "/v1/messages/count_tokens"), false},
+		{"a batch's results (GET) aren't one", call("GET", "api.anthropic.com", "/v1/messages/batches/b1/results"), false},
+		{"the profile isn't one", call("GET", "api.anthropic.com", "/api/oauth/profile"), false},
+		{"analytics isn't one", call("POST", "api.anthropic.com", "/api/event_logging/v2/batch"), false},
+		// claude.ai's chat turn (events/webchat.go applyWebChat; the desktop app wraps it).
+		{"claude.ai completion", call("POST", "claude.ai", "/api/organizations/org-1/chat_conversations/conv-1/completion"), true},
+		{"claude.ai retry", call("POST", "claude.ai", "/api/organizations/org-1/chat_conversations/conv-1/retry_completion"), true},
+		{"claude.ai account isn't one", call("GET", "claude.ai", "/api/account"), false},
+		{"claude.ai upload isn't one", call("POST", "claude.ai", "/api/organizations/org-1/conversations/conv-1/wiggle/upload-file"), false},
+		// openai/codex/model-ws, model-http; openai/curl/codex-error-401.
+		{"Codex WebSocket turn", codexTurn, true},
+		{"Codex HTTP turn", call("POST", "chatgpt.com", "/backend-api/codex/responses"), true},
+		{"Codex WebSocket upgrade isn't one", call("GET", "chatgpt.com", "/backend-api/codex/responses"), false},
+		{"Codex prewarm isn't one (nothing generated)", &Request{Method: "GET", Host: "chatgpt.com", Path: "/backend-api/codex/responses", WSTurn: 1, HiddenKind: "prewarm"}, false},
+		{"Codex web search isn't one", call("POST", "chatgpt.com", "/backend-api/codex/alpha/search"), false},
+		// ChatGPT web's turn (events/webchat.go applyWebChat).
+		{"ChatGPT web turn", call("POST", "chatgpt.com", "/backend-api/f/conversation"), true},
+		{"ChatGPT web turn, older path", call("POST", "chatgpt.com", "/backend-api/conversation"), true},
+		{"ChatGPT files isn't one", call("POST", "chatgpt.com", "/backend-api/files"), false},
+		// openai/curl/responses-error-401, chat-error-401.
+		{"OpenAI responses", call("POST", "api.openai.com", "/v1/responses"), true},
+		{"OpenAI chat completions", call("POST", "api.openai.com", "/v1/chat/completions"), true},
+		{"OpenAI me isn't one", call("GET", "api.openai.com", "/v1/me"), false},
+		{"a stored OpenAI response (GET) isn't one", call("GET", "api.openai.com", "/v1/responses/resp_1"), false},
+		// The endpoint catalog's gemini.generate.
+		{"Gemini generateContent", call("POST", "generativelanguage.googleapis.com", "/v1beta/models/gemini-2.5-pro:generateContent"), true},
+		{"Gemini models list isn't one", call("GET", "generativelanguage.googleapis.com", "/v1beta/models"), false},
+		{"the same path on another host isn't one", call("POST", "example.com", "/v1/messages"), false},
+		{"synthetic", &Request{Synthetic: true, Method: "POST", Host: "api.anthropic.com", Path: "/v1/messages"}, false},
+	}
+	for _, c := range cases {
+		if got := IsInference(c.r); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestApplyCodex(t *testing.T) {
 	cases := []struct {
 		name string

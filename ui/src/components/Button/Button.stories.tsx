@@ -30,3 +30,5 @@ export const Icon: Story = { args: { variant: "icon", children: "›", "aria-lab
 export const IconDisabled: Story = {
   args: { variant: "icon", children: "›", "aria-label": "Next request", disabled: true, disabledReason: "Last request in range" },
 };
+/** The link to the page being shown (the AppBar's Attribution on /attribution, handoff §11U): aria-current, raised. */
+export const Current: Story = { args: { href: "/attribution", current: true, children: "Attribution" } };

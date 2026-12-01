@@ -23,6 +23,7 @@ const base: PeopleScreenProps = {
   onQ: fn(),
   onPage: fn(),
   personHref: (id) => `/people/${id}`,
+  attributionHref: "/attribution",
   now,
 };
 
@@ -32,7 +33,7 @@ type Story = StoryObj<typeof meta>;
 
 /** The demo person, live, with traffic the proxy missed. */
 export const Default: Story = {};
-/** With an unattributed session above the table. */
+/** With unattributed sessions: the AttributionNotice above the table counts their credentials. */
 export const Unattributed: Story = { args: { overview: readyRegion(overviewUnattributed.data) } };
 export const Loading: Story = { args: { overview: { status: "loading", data: undefined }, people: { status: "loading", data: undefined } } };
 /** No request through the proxy yet: the setup checklist. */

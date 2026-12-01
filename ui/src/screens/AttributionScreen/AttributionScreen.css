@@ -1,0 +1,32 @@
+/* AttributionScreen (Attribution.dc.html; handoff §11U). */
+@layer components {
+  .attribution-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 1440px;
+    margin: 0 auto;
+    /* PageHeader above draws its own 24px / 32px band. */
+    padding: 0 32px 24px;
+  }
+  .attribution-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .attribution-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .attribution-section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  @media (max-width: 639px) {
+    .attribution-screen {
+      padding: 0 16px 16px;
+    }
+  }
+}

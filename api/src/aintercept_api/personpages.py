@@ -95,6 +95,8 @@ _UNATTRIBUTED = "SELECT s.* FROM sessions s WHERE s.unattributed"
 _CREDENTIALS = (
     """SELECT DISTINCT key_hash FROM session_credentials WHERE session_id = ANY(%(sids)s) AND key_hash <> ''"""
 )
+# One credential's sessions (?credential=, handoff §11U), by session_credentials' (key_hash, last_ns) index.
+_SESSIONS_OF_CREDENTIAL = "SELECT session_id FROM session_credentials WHERE key_hash = %(credential)s"
 
 # --- the session rows a page draws: their children and labels (§6.1, §5.4) ------------------------------
 
@@ -188,19 +190,20 @@ ORDER BY i.t_ns / 1000, i.session_id COLLATE "C", i.seq"""
 
 # --- the summary -------------------------------------------------------------------------------------------
 
-# The credentials' coding-agent calls: whole hours inside the range, minutes at its edges.
+# The credentials' coding-agent calls (agent_call): whole hours inside the range, minutes at its edges.
 _CRED_CELLS = """SELECT hour_ns AS t, 3600000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n FROM cred_hours
 WHERE key_hash = ANY(%(creds)s) AND (%(hlo)s::bigint IS NULL OR hour_ns >= %(hlo)s)
-  AND (%(hhi)s::bigint IS NULL OR hour_ns < %(hhi)s) AND n_tx > 0
+  AND (%(hhi)s::bigint IS NULL OR hour_ns < %(hhi)s) AND n_tx > 0 AND agent_call
 GROUP BY 1, 2, 3, 4, 5
 UNION ALL
 SELECT minute_ns, 60000000000, kind, hidden, agent, sum(n_tx)::bigint FROM cred_minutes
 WHERE key_hash = ANY(%(creds)s) AND minute_ns >= %(lo)s AND minute_ns <= %(hi)s
-  AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND n_tx > 0
+  AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND n_tx > 0 AND agent_call
 GROUP BY 1, 2, 3, 4, 5
 ORDER BY 1"""
 _CRED_MINUTES = """SELECT minute_ns AS t, 60000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n
 FROM cred_minutes WHERE key_hash = ANY(%(creds)s) AND minute_ns >= %(lo)s AND minute_ns <= %(hi)s AND n_tx > 0
+  AND agent_call
 GROUP BY 1, 2, 3, 4, 5 ORDER BY 1"""
 
 # --- the request log ---------------------------------------------------------------------------------------
@@ -272,8 +275,12 @@ class PersonReads:
 
     # --- the scope ------------------------------------------------------------------------------
 
-    def scope(self, pid: str) -> Scope:
-        if pid not in self._scopes:
+    def scope(self, pid: str, credential: str | None = None) -> Scope:
+        """The person's scope; with a credential (?credential=, the Attribution page's link: handoff §11U), its
+        sessions are those the credential made calls in, and its credentials that one alone, so its calls with
+        no session show too."""
+        key = pid if credential is None else f"{pid}\0{credential}"
+        if key not in self._scopes:
             if pid == UNATTRIBUTED:
                 accounts: list[Row] = []
                 rows = self.snap.dicts("sessions_of", _UNATTRIBUTED, {})
@@ -281,8 +288,17 @@ class PersonReads:
                 accounts = self.snap.dicts("group", _GROUP, {"pid": pid})
                 accts = sorted({a["account_id"] for a in accounts} | {pid})
                 rows = self.snap.dicts("sessions_of", _SESSIONS_OF, {"accts": accts})
-            self._scopes[pid] = Scope(pid, accounts, rows)
-        return self._scopes[pid]
+            scope = Scope(pid, accounts, rows)
+            if credential is not None:
+                mine = {
+                    s
+                    for (s,) in self.snap.rows(
+                        "credential_sessions", _SESSIONS_OF_CREDENTIAL, {"credential": credential}
+                    )
+                }
+                scope = Scope(pid, accounts, [r for r in rows if r["session_id"] in mine], creds=[credential])
+            self._scopes[key] = scope
+        return self._scopes[key]
 
     def credentials(self, scope: Scope) -> list[str]:
         if scope.creds is None:
@@ -460,9 +476,10 @@ class PersonReads:
     # --- /people/{id}/sessions ------------------------------------------------------------------
 
     def sessions_page(
-        self, pid: str, now: int, lo: int | None, hi: int | None, page: int, size: int, agent: Sequence[str] | None
-    ) -> tuple[int, int | None, list[SessionRow]]:
-        scope = self.scope(pid)
+        self, pid: str, now: int, lo: int | None, hi: int | None, page: int, size: int, agent: Sequence[str] | None,
+        credential: str | None = None,
+    ) -> tuple[int, int | None, list[SessionRow]]:  # fmt: skip
+        scope = self.scope(pid, credential)
         rs = scope.sessions
         last = max((r["last_ns"] for r in rs), default=None)
         kept = [r for r in rs if _shown(r, lo, hi, now) and (not agent or agents.agent_of(r["product"]) in agent)]
@@ -713,8 +730,10 @@ class PersonReads:
 
     # --- /people/{id}/work ----------------------------------------------------------------------
 
-    def work(self, pid: str, now: int, lo: int | None, hi: int | None) -> tuple[list[RepoGroup], int | None]:
-        rs = self.scope(pid).sessions
+    def work(
+        self, pid: str, now: int, lo: int | None, hi: int | None, credential: str | None = None
+    ) -> tuple[list[RepoGroup], int | None]:
+        rs = self.scope(pid, credential).sessions
         last = max((r["last_ns"] for r in rs), default=None)
         kept = [r for r in rs if _shown(r, lo, hi, now)]
         return tp.repo_groups(self.rows_of(kept, now), now), last
@@ -727,14 +746,15 @@ class PersonReads:
     def requests(
         self, pid: str, lo: int | None, hi: int | None, kind: Sequence[str] | None, q: str | None,
         captured: bool | None, page: int, size: int, order: str, agent: Sequence[str] | None, hidden: bool,
+        credential: str | None = None,
     ) -> tuple[int, int, dict[str, int], list[RequestRow], int | None]:  # fmt: skip
         """(hidden count, total, counts by kind, the page's rows, the person's newest time). Every row is a
         captured call: `captured=false` (the calls that bypassed the proxy, which Claude Code's analytics
         reported) has none."""
-        scope = self.scope(pid)
+        scope = self.scope(pid, credential)
         sids = scope.sids
         last = max((r["last_ns"] for r in scope.sessions), default=None)
-        if not sids:
+        if not sids and not scope.creds:
             return 0, 0, {}, [], last
         creds = self.credentials(scope)
         kinds = list(kind or [])

@@ -72,17 +72,19 @@ export function usePersonPage(personId: string): PersonScreenProps {
     ...poll,
   });
   // The Work tab: the range's sessions grouped by repo (§11R).
+  // One credential's traffic (`?credential=`, handoff §11U): both tabs.
+  const credential = url.credential;
   const workQ = useQuery({
-    queryKey: ["person", personId, "work", win, range],
-    queryFn: ({ signal }) => getJson<Schemas["PersonWorkResponse"]>(`${base}/work${qs(scoped())}`, signal),
+    queryKey: ["person", personId, "work", win, range, credential],
+    queryFn: ({ signal }) => getJson<Schemas["PersonWorkResponse"]>(`${base}/work${qs({ ...scoped(), credential })}`, signal),
     placeholderData: keepPreviousData,
     ...poll,
   });
   const requestsQ = useQuery({
-    queryKey: ["person", personId, "requests", win, range, scope, url.kind, typedQ, url.hidden, tab === "requests" ? url.page : 1],
+    queryKey: ["person", personId, "requests", win, range, scope, url.kind, typedQ, url.hidden, tab === "requests" ? url.page : 1, credential],
     queryFn: ({ signal }) =>
       getJson<Schemas["PersonRequestsResponse"]>(
-        `${base}/requests${qs({ ...scoped(), agent: agentParam, kind: kindParam, q: typedQ, hidden: url.hidden ? "true" : undefined, page: tab === "requests" ? url.page : 1, pageSize: PAGE_SIZE })}`,
+        `${base}/requests${qs({ ...scoped(), agent: agentParam, kind: kindParam, q: typedQ, hidden: url.hidden ? "true" : undefined, page: tab === "requests" ? url.page : 1, pageSize: PAGE_SIZE, credential })}`,
         signal,
       ),
     placeholderData: keepPreviousData,
@@ -144,6 +146,7 @@ export function usePersonPage(personId: string): PersonScreenProps {
     about: aboutState(url.about, setUrl, status?.data, aboutProducts),
     onRetry: (r) => void { person: personQ, summary: summaryQ, timeline: timelineQ, work: workQ, requests: requestsQ }[r].refetch(),
     peopleHref: "/people",
+    credential: credential ? { onClear: () => setUrl({ credential: undefined }) } : null,
     sessionHref: (id) => `/sessions/${encodeURIComponent(id)}`,
     onOpenRequest: (row) => {
       setSeed(row);

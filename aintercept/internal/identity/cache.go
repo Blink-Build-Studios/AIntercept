@@ -44,21 +44,74 @@ type Config struct {
 	Client *http.Client
 	// Resolvers are the providers' (default: Resolvers(nil)).
 	Resolvers []Resolver
-	// Learned receives each credential's owner as it's learned, to record.
-	// It must not block.
+	// Learned receives each lookup's outcome (and each owner observed), to
+	// record. It must not block.
 	Learned func(Learned)
 	Now     func() time.Time
 }
 
-// Learned is a credential's owner, just learned.
+// Learned is what a pod just learned about a credential (handoff §11U): a
+// lookup's outcome, an owner observed, or that no lookup is made for it. The
+// owner is set only for a person or org_only outcome; never the token.
 type Learned struct {
 	KeyHash, KeyHint string
 	Owner
-	// How: "lookup" (asked the provider) or "observed" (its account
-	// response to a call with the credential).
+	// How: "lookup" (asked the provider), "observed" (its account response
+	// to a call with the credential), or "" (no lookup).
 	How string
 	NS  int64
+	// Outcome is one of the Outcome constants; HTTPStatus the lookup's
+	// status when the provider answered with an error (0: none).
+	Outcome    string
+	HTTPStatus int
+	// Attempts is the credential's failed lookups in a row, this one
+	// included (0 for a success or no lookup); NextNS when it's looked up
+	// again on its next call (its cache entry's expiry).
+	Attempts int
+	NextNS   int64
+	// Type is the credential's type: the resolver's Name (with
+	// anthropic-oauth-inference for an OAuth token without the profile
+	// scope); for one no resolver takes, anthropic-worker (a cloud-session
+	// worker's sk-ant-si token) or other. Provider is the company that
+	// serves the host (events.ProviderOf), Host the host without its port,
+	// Client the User-Agent's first token (its product and version).
+	Type, Provider, Host, Client string
 }
+
+// A lookup's outcome (Learned.Outcome), as the credentials table keeps it.
+const (
+	OutcomePerson      = "person"      // the provider named the account
+	OutcomeOrgOnly     = "org_only"    // it named only the organization
+	OutcomeRefused     = "refused"     // 401 or 403
+	OutcomeChallenged  = "challenged"  // a bot challenge in front of the provider
+	OutcomeInvalid     = "invalid"     // an answer of a shape it doesn't know, or one naming no one
+	OutcomeUnreachable = "unreachable" // a timeout, a transport failure or another status
+	OutcomeNoLookup    = "no_lookup"   // no lookup: no resolver takes it, lookups are off, or its provider isn't looked up
+)
+
+// outcomeOf is a lookup result's (result) outcome.
+func outcomeOf(res string, o *Owner) string {
+	switch res {
+	case "ok":
+		if o.Person() {
+			return OutcomePerson
+		}
+		return OutcomeOrgOnly
+	case "unauthorized", "forbidden":
+		return OutcomeRefused
+	case "challenged":
+		return OutcomeChallenged
+	case "parse", "unknown":
+		return OutcomeInvalid
+	}
+	return OutcomeUnreachable
+}
+
+// noLookup is the cache's entry for a credential no lookup is made for: like
+// a refusal's (nil), it's kept NegativeTTL, so it's recorded once per pod per
+// NegativeTTL; unlike one, the credential's calls still count in /stats'
+// no_resolver.
+var noLookup = &Known{How: OutcomeNoLookup}
 
 // Known is what the cache holds for a credential.
 type Known struct {
@@ -104,9 +157,10 @@ type Cache struct {
 	client *http.Client
 
 	mu       sync.Mutex
-	creds    *lru // key hash → *Known (nil: refused or failed)
+	creds    *lru // key hash → *Known (nil: refused or failed; noLookup)
 	accounts *lru // account id → *Known
 	inflight map[string]*Pending
+	fails    map[string]int // key hash → failed lookups in a row, for those failing now
 	closed   bool
 	lookups  sync.WaitGroup
 	tokens   float64
@@ -150,7 +204,7 @@ func New(cfg Config) *Cache {
 		cfg.Learned = func(Learned) {}
 	}
 	c := &Cache{cfg: cfg, client: cfg.Client, creds: newLRU(cfg.MaxEntries), accounts: newLRU(cfg.MaxEntries),
-		inflight: map[string]*Pending{}, tokens: float64(cfg.Burst), refilled: cfg.Now()}
+		inflight: map[string]*Pending{}, fails: map[string]int{}, tokens: float64(cfg.Burst), refilled: cfg.Now()}
 	if c.client == nil {
 		// Straight to the provider: never back through Envoy (no proxy).
 		c.client = &http.Client{Transport: &http.Transport{Proxy: nil, ForceAttemptHTTP2: true,
@@ -167,7 +221,7 @@ func (c *Cache) Get(keyHash string) (Known, bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if k, ok := c.creds.get(keyHash, c.cfg.Now()); ok && k != nil {
+	if k, ok := c.creds.get(keyHash, c.cfg.Now()); ok && k != nil && k != noLookup {
 		return *k, true
 	}
 	return Known{}, false
@@ -189,14 +243,20 @@ func (c *Cache) ByAccount(accountID string) (Known, bool) {
 // Begin is called at a request's headers (raw, before redaction): it starts
 // a lookup for a credential the cache has no answer for, when a resolver can
 // look it up. It returns the credential's lookup in flight (started now or
-// by an earlier call: one per credential), or nil when there is none.
+// by an earlier call: one per credential), or nil when there is none. A
+// credential on a provider's host that no lookup is made for (no resolver
+// takes it, lookups are off, or its provider isn't looked up) is recorded as
+// no_lookup, once per NegativeTTL.
 func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pending {
 	if c == nil || keyHash == "" {
 		return nil
 	}
 	now := c.cfg.Now()
 	c.mu.Lock()
-	if _, ok := c.creds.get(keyHash, now); ok {
+	if k, ok := c.creds.get(keyHash, now); ok {
+		if k == noLookup && c.cfg.Lookup {
+			c.noResolver(host, hdrs)
+		}
 		c.mu.Unlock()
 		return nil
 	}
@@ -204,17 +264,29 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 		c.mu.Unlock()
 		return p
 	}
-	if !c.cfg.Lookup || c.closed {
+	if c.closed {
 		c.mu.Unlock()
 		return nil
 	}
-	r, token := c.resolver(host, hdrs)
+	var r Resolver
+	var token string
+	if c.cfg.Lookup {
+		if r, token = c.resolver(host, hdrs); r == nil {
+			c.noResolver(host, hdrs)
+		}
+	}
 	if r == nil {
-		if tok := events.APIKey(hdrs); tok != "" {
-			req := requestOf(hdrs)
-			c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: tokenKind(tok), Client: req.Client, Route: req.Route})
+		var l *Learned
+		if provider := events.ProviderOf(host); provider != "" {
+			c.creds.put(keyHash, noLookup, now.Add(c.cfg.NegativeTTL))
+			l = &Learned{KeyHash: keyHash, KeyHint: keyHint, NS: now.UnixNano(), Outcome: OutcomeNoLookup,
+				NextNS: now.Add(c.cfg.NegativeTTL).UnixNano(), Type: c.typeOf(host, hdrs), Provider: provider,
+				Host: hostOf(host), Client: requestOf(hdrs).Client}
 		}
 		c.mu.Unlock()
+		if l != nil {
+			c.cfg.Learned(*l)
+		}
 		return nil
 	}
 	if len(c.inflight) >= c.cfg.MaxInFlight || !c.take(now) {
@@ -226,8 +298,32 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 	c.inflight[keyHash] = p
 	c.lookups.Add(1)
 	c.mu.Unlock()
-	go c.lookup(r, token, keyHash, keyHint, requestOf(hdrs), p)
+	go c.lookup(r, token, keyHash, keyHint, host, requestOf(hdrs), p)
 	return p
+}
+
+// noResolver counts a call whose credential no allowed resolver takes, in
+// /stats. Called with mu held.
+func (c *Cache) noResolver(host string, hdrs map[string]string) {
+	if tok := events.APIKey(hdrs); tok != "" {
+		req := requestOf(hdrs)
+		c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: tokenKind(tok), Client: req.Client, Route: req.Route})
+	}
+}
+
+// typeOf is the type of a credential no lookup is made for: the name of a
+// resolver that would take it (lookups off, or its provider not looked up),
+// else anthropic-worker for a cloud-session worker's token, else other.
+func (c *Cache) typeOf(host string, hdrs map[string]string) string {
+	for _, r := range c.cfg.Resolvers {
+		if tok, ok := r.Credential(host, hdrs); ok && tok != "" {
+			return r.Name()
+		}
+	}
+	if tokenKind(events.APIKey(hdrs)) == "sk-ant-si" {
+		return "anthropic-worker"
+	}
+	return "other"
 }
 
 // requestOf is what a failed lookup's /stats entry says about the request
@@ -288,9 +384,12 @@ func (c *Cache) take(now time.Time) bool {
 	return true
 }
 
-// lookup asks the provider, keeps the answer and records it. The token lives
-// only here: it's never logged, kept or put in an error.
-func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, req Failure, p *Pending) {
+// maxFailing bounds the credentials whose failed lookups in a row are counted.
+const maxFailing = 10_000
+
+// lookup asks the provider, keeps the answer and records the outcome. The
+// token lives only here: it's never logged, kept or put in an error.
+func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Failure, p *Pending) {
 	defer c.lookups.Done()
 	origin := r.Origin()
 	if c.cfg.Origin != "" {
@@ -303,7 +402,8 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, req Failure, 
 	cancel()
 	res := result(o, err)
 	now := c.cfg.Now()
-	var learned *Learned
+	learned := Learned{KeyHash: keyHash, KeyHint: keyHint, How: "lookup", NS: now.UnixNano(), Outcome: outcomeOf(res, o),
+		Type: r.Name(), Provider: events.ProviderOf(host), Host: hostOf(host), Client: req.Client}
 	c.mu.Lock()
 	c.stats.lookups[res]++
 	req.Resolver, req.Result, req.KeyHint, req.At = r.Name(), res, keyHint, now.UTC().Format(time.RFC3339)
@@ -311,33 +411,62 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint string, req Failure, 
 	if errors.As(err, &se) {
 		req.Status = se.Code
 	}
+	learned.HTTPStatus = req.Status
 	c.stats.note(r.Name(), res, res == "ok" && !o.Person(), req)
 	c.stats.lookupMS.add(took)
+	var expires time.Time
 	switch {
 	case res == "ok":
-		ttl := c.cfg.TTL
+		expires = now.Add(c.cfg.TTL)
 		if o.Incomplete {
-			ttl = c.cfg.ErrorTTL
+			expires = now.Add(c.cfg.ErrorTTL)
 		}
 		k := &Known{Owner: *o, How: "lookup", NS: now.UnixNano()}
 		k.Incomplete = false
-		c.store(keyHash, k, now.Add(ttl))
-		learned = &Learned{KeyHash: keyHash, KeyHint: keyHint, Owner: k.Owner, How: "lookup", NS: k.NS}
+		c.store(keyHash, k, expires)
+		delete(c.fails, keyHash)
+		learned.Owner = k.Owner
+		if t, ok := r.(typer); ok {
+			learned.Type = t.Type(o)
+		}
 	case res == "timeout" || res == "error":
-		c.creds.put(keyHash, nil, now.Add(c.cfg.ErrorTTL))
+		expires = now.Add(c.cfg.ErrorTTL)
+		c.creds.put(keyHash, nil, expires)
+		learned.Attempts = c.failed(keyHash)
 	default:
-		c.creds.put(keyHash, nil, now.Add(c.cfg.NegativeTTL))
+		expires = now.Add(c.cfg.NegativeTTL)
+		c.creds.put(keyHash, nil, expires)
+		learned.Attempts = c.failed(keyHash)
 	}
+	learned.NextNS = expires.UnixNano()
 	delete(c.inflight, keyHash)
 	c.mu.Unlock()
 	if res != "ok" {
 		slog.Info("identity lookup", "provider", r.Provider(), "resolver", r.Name(), "key_hint", keyHint, "result", res,
 			"status", req.Status, "client", req.Client, "route", req.Route, "ms", took.Milliseconds())
 	}
-	if learned != nil {
-		c.cfg.Learned(*learned)
-	}
+	c.cfg.Learned(learned)
 	close(p.done)
+}
+
+// failed counts a credential's failed lookup and returns its failures in a
+// row. Called with mu held; bounded by maxFailing (one past it drops another's
+// count, which starts again from 1).
+func (c *Cache) failed(keyHash string) int {
+	if _, ok := c.fails[keyHash]; !ok && len(c.fails) >= maxFailing {
+		for k := range c.fails {
+			delete(c.fails, k)
+			break
+		}
+	}
+	c.fails[keyHash]++
+	return c.fails[keyHash]
+}
+
+// typer is a resolver whose lookup can name a narrower type than its Name.
+type typer interface {
+	// Type is the credential's type given the lookup's owner.
+	Type(o *Owner) string
 }
 
 // store keeps a credential's owner, and its account's. Called with mu held.
@@ -370,9 +499,13 @@ func (c *Cache) Observe(e *events.Event) {
 		c.mu.Lock()
 		old, had := c.creds.get(e.KeyHash, now)
 		c.store(e.KeyHash, k, now.Add(c.cfg.TTL))
+		delete(c.fails, e.KeyHash)
 		c.mu.Unlock()
 		if !had || old == nil || old.AccountID != o.AccountID {
-			c.cfg.Learned(Learned{KeyHash: e.KeyHash, KeyHint: e.KeyHint, Owner: k.Owner, How: "observed", NS: k.NS})
+			client, _, _ := strings.Cut(e.Client["user-agent"], " ")
+			c.cfg.Learned(Learned{KeyHash: e.KeyHash, KeyHint: e.KeyHint, Owner: k.Owner, How: "observed", NS: k.NS,
+				Outcome: OutcomePerson, NextNS: now.Add(c.cfg.TTL).UnixNano(), Type: r.Name(),
+				Provider: events.ProviderOf(e.Host), Host: hostOf(e.Host), Client: client})
 		}
 		return
 	}

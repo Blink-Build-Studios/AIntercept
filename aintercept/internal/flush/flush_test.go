@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
@@ -179,6 +180,29 @@ func TestStartThenEndAndEndThenStart(t *testing.T) {
 	}
 }
 
+// Ingest decides whether a call is a model call to a provider (canon.IsInference)
+// and writes the answer: a start, its end, a curl call with no session, and a
+// call that isn't one.
+func TestIngestWritesInference(t *testing.T) {
+	db := fresh(t)
+	curl := end("curl", "", t0, t0+5)
+	curl.Call.Product, curl.Call.SessionID, curl.Call.PromptID = "", "", ""
+	profile := end("profile", "s", t0, t0+5)
+	profile.Call.Method, profile.Call.Path = "GET", "/api/oauth/profile"
+	write(t, db, start("open", "s", t0), end("a", "s", t0, t0+5), curl, profile)
+	rows, err := db.Query(ctx(t), "SELECT call_id || ' ' || inference FROM calls ORDER BY call_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a true", "curl true", "open true", "profile false"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("inference %v, want %v", got, want)
+	}
+}
+
 // A call's tool list (handoff §11S) is stored once, by its hash: the call names it, tool_lists holds it.
 func TestToolListIsStoredOnceByHash(t *testing.T) {
 	db := fresh(t)
@@ -248,20 +272,22 @@ func TestResultMarksTheStepThatMadeTheToolCall(t *testing.T) {
 	}
 }
 
-// The credential rollups count coding agents' calls, with or without a
-// credential; other calls mark none.
-func TestCollapseMarksCredentialsOfAgentCalls(t *testing.T) {
+// The credential rollups count every call but a probe (handoff §11U: the
+// coding agents' apart), with or without a credential; a probe marks none.
+func TestCollapseMarksCredentialsOfEveryCall(t *testing.T) {
 	bare := end("b", "s", t0, t0+5)
 	bare.Call.KeyHash = ""
-	web := end("w", "", t0, t0+5)
-	web.Call.Product, web.Call.Host = "", "example.com"
+	web := end("w", "", t0+minute, t0+minute+5)
+	web.Call.Product, web.Call.Host, web.Call.KeyHash = "", "example.com", "kh-web"
+	probe := end("p", "", t0+2*minute, t0+2*minute+5)
+	probe.Call.Synthetic, probe.Call.KeyHash = true, "kh-probe"
 	var got []string
-	for _, d := range Collapse([]records.Record{bare, web}).Dirty {
+	for _, d := range Collapse([]records.Record{bare, web, probe}).Dirty {
 		if d.Kind == "cred_minute" {
 			got = append(got, d.Key)
 		}
 	}
-	if want := []string{fmt.Sprintf("/%d", t0)}; !reflect.DeepEqual(got, want) {
+	if want := []string{fmt.Sprintf("/%d", t0), fmt.Sprintf("kh-web/%d", t0+minute)}; !reflect.DeepEqual(got, want) {
 		t.Errorf("cred_minute %v, want %v", got, want)
 	}
 }
@@ -304,6 +330,9 @@ func corpus() []records.Record {
 		// of one at the same time (the greater account wins, in any order).
 		rs = append(rs, credential("kh-"+sid, "acct1", "lookup", t0+int64(s)*minute), credential("kh-"+sid, "acct1", "observed", t0+int64(s+5)*minute),
 			credential("kh-tie", fmt.Sprintf("acct-%d", s), "lookup", t0))
+		// Outcomes (handoff §11U): a failure after the owner, and failures at one time.
+		rs = append(rs, outcome("kh-"+sid, "unreachable", t0+int64(s+6)*minute, 503), outcome("kh-fail", "refused", t0, int64(400+s)),
+			outcome("kh-fail", "no_lookup", t0, 0), outcome("kh-org", "org_only", t0+int64(s)*minute, 0))
 	}
 	cx := end("codex-1", "child", t0, t0+9)
 	cx.Call.Product, cx.Call.Host, cx.Call.Path = canon.ProductCodex, "chatgpt.com", "/backend-api/codex/responses"

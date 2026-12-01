@@ -454,10 +454,13 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 			out = append(out, r)
 		}
 	case events.PhaseCredential:
-		if c := e.Credential; c != nil && e.KeyHash != "" && c.AccountID != "" {
+		// Every outcome, with or without an owner (handoff §11U).
+		if c := e.Credential; c != nil && e.KeyHash != "" {
 			a.hit(CaseCredential)
 			out = append(out, a.record(Record{Kind: KindCredential, Credential: &Credential{
 				KeyHash: e.KeyHash, KeyHint: e.KeyHint, AccountID: c.AccountID, Source: c.Source, NS: e.TimestampNS,
+				Outcome: c.Outcome, HTTPStatus: int64(c.HTTPStatus), Attempts: int64(c.Attempts), NextNS: c.NextNS,
+				Type: c.Type, Provider: c.Provider, Host: c.Host, Client: c.Client, OrgID: c.OrgID, OrgName: c.Org,
 			}}, e.ObserverInstance))
 		}
 	default:

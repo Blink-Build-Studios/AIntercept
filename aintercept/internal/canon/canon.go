@@ -399,6 +399,30 @@ func IsModelCall(r *Request) bool {
 	return false
 }
 
+// IsInference is whether a call asks a provider's model for a reply, whatever
+// the client and with or without a session (handoff §11U: attribution counts
+// these). The endpoint catalog says which endpoints are model calls (channel
+// model, events/endpoints.json); this adds what it can't express: a probe
+// isn't one, nor count_tokens (under Anthropic's /v1/messages/**), nor a Codex
+// prewarm (it generates nothing), and a call is a POST or a WebSocket turn
+// (a GET reads a stored response, or upgrades a Codex WebSocket). Ingest
+// writes the answer (calls.inference), so nothing re-derives it in SQL.
+// IsModelCall, the calls sessions are built from, is a narrower question.
+func IsInference(r *Request) bool {
+	if r.Synthetic || r.HiddenKind == "prewarm" || !(r.Method == "POST" || r.WSTurn > 0) {
+		return false
+	}
+	host := strings.ToLower(r.Host)
+	if h, port, ok := strings.Cut(host, ":"); ok && strings.Trim(port, "0123456789") == "" {
+		host = h
+	}
+	path, _, _ := strings.Cut(r.Path, "?")
+	if strings.HasPrefix(path, "/v1/messages/count_tokens") {
+		return false
+	}
+	return events.RequestChannel(host, r.Method, path) == events.ChannelModel
+}
+
 // codexKeys are the client metadata fields a Codex request row keeps in ext_json.
 var codexKeys = []string{
 	"agent_name", "forked_from_ordinal_exclusive", "forked_from_thread_id", "history_initialization",

@@ -142,6 +142,7 @@ they build, to read.
 | `hidden_kind`, `synthetic` | From the record |
 | `request_id`, `client_request_id`, `message_id`, `parent_message_id` | For prev/next |
 | `raw_key`, `raw_offset`, `raw_len` | The raw file and the byte range of this call's gzip member (§2.1) |
+| `inference` | Whether it's a model call to a provider, whatever the client (`canon.IsInference`: the endpoint catalog's `model` channel, `events/endpoints.json`, but for a probe, count_tokens, a Codex prewarm or a read; handoff §11U). Written by ingest, never derived in SQL. Calls from before migration 0002 are false: attribution's trend starts at that deploy |
 
 **Indexes:** `(scope_session_id, start_ns)`, `(session_id, start_ns)`,
 `(prompt_id, start_ns)`, `(key_hash, start_ns)`, `(request_id)`,
@@ -217,14 +218,14 @@ unchanged until the pages are redrawn):
 |---|---|---|
 | `accounts` | one per account: email, name, org (its sightings'), codex plan, `seen_ns`. Index `(lower(email))` | Upsert; the newest sighting wins |
 | `session_accounts` | (session, account), first/last ns. Index `(account_id, start_ns)` | Upsert; `least`/`greatest` on the times |
-| `credentials` | one per credential (`key_hash`, never the credential): its account, how that was learned (`lookup` or `observed`), its hint, `first_ns` and `verified_ns`. Many to one account. Index `(account_id)`. Retention deletes a row last verified before the cutoff | Upsert; the newest sighting's account, source and hint; `least`/`greatest` on the times |
-| `session_credentials` | (session, key_hash), first/last ns: its visible calls' credentials | Same |
+| `credentials` | one per credential (`key_hash`, never the credential), from every lookup's outcome (handoff §11U): its owner (account, org and its name, how that was learned: `lookup` or `observed`; NULL until one names it) verified at `verified_ns`, and its newest attempt's status (outcome, HTTP status, failed attempts in a row, `last_attempt_ns`, `next_attempt_ns`, type, provider, host, client, hint); `first_ns`. Many to one account. Index `(account_id)`. Retention deletes a row whose newest record, `greatest(verified_ns, last_attempt_ns)`, is before the cutoff | Upsert: the owner columns change only on a `person` or `org_only` record, the newest winning, so a failure never erases a known owner; the status columns take the newest record's; `least` on `first_ns` |
+| `session_credentials` | (session, key_hash), first/last ns: its visible calls' credentials. Index `(key_hash, last_ns)`: a credential's sessions in a window | Same |
 | `account_devices` | (account, device): agent, version, first/last ns, from its visible calls | Same |
 | `session_edges` | (child session, parent session) | Insert if absent |
 | `ingest_pods` | one per observer pod: `last_ns` (its newest record) | Upsert per file |
 | `ingest_files` | one per raw file: key, listed, loaded | §2.2 |
 | `goose_db_version` | one per migration applied (goose's) | Migrations (§3.4) |
-| `schema_version` | v0.6.2's schema hash, from before migrations: v0.6.2's API reads it, so its pods stay ready through the upgrade. A later migration drops it | Nothing |
+| `schema_version` | v0.6.2's schema hash, from before migrations: v0.6.2's API read it, so its pods stayed ready through the upgrade. Migration 0002 drops it | Nothing |
 
 A person is an email group: the accounts that share an email, keyed by the
 group's lowest account id (as `process/personmap.go` does). It's resolved at
@@ -383,7 +384,8 @@ hour each mark the hour dirty, and the hour is recomputed after both commit.
 | `prompts` | (prompt_id, session) | One per prompt id on visible model calls (Claude Code's prompt-id header, Codex's `turn_id`): its time (first step), steps, tokens, tool counts, interrupted, its end (last step's), its work (its keys, each command's last exit by one `LIMIT 1` on `step_keys`), its text and typed parts (its first main-class step's new messages) | Its `prompt_keys` (its distinct tools, files and commands: tens to a few hundred rows) and four indexed `LIMIT 1` reads of its steps |
 | `prompt_items` | (session, seq) | The Prompts page's list: prompts in order (with what the session's other prompts decide: its number (its place), the open tail, hidden calls), with the session's calls with no prompt interleaved | The session's prompts (hundreds) and prompt-less calls |
 | `sessions` | session_id | Today's `session_rows` fields: sums from `session_hours`; distinct counts from `session_keys`; newest-wins values (effort, versions, limits, sandbox) by index lookup; `unattributed` (a visible call and no account). The turn ledger's header (§5.6): its turns, those interrupted and their times (its `prompts` rows) and its work (its `w:…` keys). A page computes the rest from these: the agent, durations, live, the label (§6.1), the children (§5.4) and Codex's limits (`agents.codex_limits` of the stored headers) | The session's hour rows and keys, its prompts rows, and an index lookup per newest value |
-| `cred_minutes`, `cred_hours` | (key_hash, minute/hour, kind, hidden, agent) | Coding agents' calls, and how many are the request log's transactions: counts for the person request log and the overview (key_hash '' for calls with none). Indexes on the minute and the hour (the overview's window) | One minute's calls / 60 rows |
+| `cred_minutes`, `cred_hours` | (key_hash, minute/hour, kind, hidden, agent, agent_call, provider) | Every call but a probe (handoff §11U): how many, how many are the request log's transactions, how many are model calls to a provider (`calls.inference`), the first and last. `agent_call` marks the coding agents' (Claude Code's and Codex's): the person request log and the overview read only those. `provider` is the host's (`events.ProviderOf`'s SQL twin, `refresh/sql.go providerOf`; '' for none); key_hash '' for calls with none. Indexes on the minute and the hour (the overview's window). Rows from before migration 0002 are coding agents' with no provider or model calls, until their minute next gets a call | One minute's calls / 60 rows |
+| `cred_days` | (key_hash, UTC day, provider) | A credential's model calls to a provider, its calls, the first and last, summed from its hours: what `/attribution` reads (§6.4). Index on the day | 24 hour rows |
 
 Friction marks and Claude Code's skills count, read at the page from events before, are gone with them (§3.2).
 Friction is the wire's now (handoff §11S): a turn's interrupt (its `prompts` row) and failed calls (an error
@@ -410,7 +412,7 @@ A turn (handoff §11R) is a `prompts` row and a step a `steps` row; the turn led
 | `step` (call id) | a flush with that call (with a prompt); a flush with a call that carries back the result of one of its tool calls (by tool call id); the sweep closing it |
 | `prompt` | retention (§5.5), for a prompt that held calls before the cut: recomputed from all its calls at once |
 | `session` | an `hour`, `step` or `prompt` refresh |
-| `cred_minute`, `cred_hour` | a flush with a call of that credential; a `cred_minute` refresh |
+| `cred_minute`, `cred_hour`, `cred_day` | a flush with a call of that credential (not a probe); a `cred_minute` refresh marks its hour, a `cred_hour` refresh its day; retention, the day its cut falls in |
 | `account_day` | a `session` refresh, for each account of the session and each day it has hours (so an account seen on a session late still gets its earlier days) |
 
 ### 5.4 Computed at read instead
@@ -429,9 +431,11 @@ runs it at a time.
   data (7 days for a WebSocket), in data time as `stream/state/expire.go` does
   today, is closed: `end_ns` set and `swept` true, its rows marked dirty.
 - **Retention** (hourly): delete facts older than the window in batches by
-  time, and their rollup rows; the prompts, sessions and account-days that
-  began before the cut are marked dirty and recomputed from what's left. Raw
-  files expire by an S3 lifecycle rule on `raw/`.
+  time, and their rollup rows (a credential day once the whole day is before
+  the cut; a credential once its newest record is); the prompts, sessions,
+  account-days and credential days that began before the cut are marked dirty
+  and recomputed from what's left. Raw files expire by an S3 lifecycle rule
+  on `raw/`.
 
 `/lag` is the age of the oldest unloaded file or dirty row, whichever is
 older. KEDA scales `worker` on it.
@@ -525,14 +529,19 @@ per session within retention.
 | `/people/{id}/timeline` | lanes from `session_hours`/`session_minutes` over the person's sessions in range; bands from `sessions`; typed prompts from `prompts` in range; the Work lane from the `w:…` key rows | Cells in range: up to a few thousand for a 24-hour, 5-minute view; 14 days reads hour cells |
 | `/people/{id}/summary` | sums from `session_hours`; distinct counts from `session_keys`; latest values ≤ hi by index; account calls from `cred_hours`; the header row's work from the `w:…` key rows, its turns and active time from `prompts` by `(session_id, t_ns)`, its last test from the `sessions` rows | Hour cells and keys in range; one row per turn in range |
 | `/people/{id}/work` | the person's `sessions` rows in range, grouped by repo (work, turns, active time are on the rows); labels as §6.1 | One row per session |
-| `/people/{id}/requests` | a page of `calls` by `(key_hash, start_ns)` over the scope's credentials (a merge of a few index scans), with the scope's `missed_reports`; counts from `cred_minutes`/`cred_hours` | One page + cells |
+| `/people/{id}/requests` | a page of `calls` by `(key_hash, start_ns)` over the scope's credentials (a merge of a few index scans), with the scope's `missed_reports`; counts from `cred_minutes`/`cred_hours` (`agent_call` rows) | One page + cells |
+
+`?credential=<credentialId>` on a person's sessions, work and requests (the Attribution page's link to
+`/people/unattributed`, handoff §11U) narrows the scope to one credential: its sessions by
+`session_credentials (key_hash, last_ns)`, and its calls, with a session or none.
 
 ### 6.4 Directory, overview, status
 
 | Page | Reads | Bound |
 |---|---|---|
 | `/people` | each person's row sums their accounts' `account_days` on the UTC days the window touches; the 14-day activity strip is the last 14 days' rows; live is the newest day row's last activity; sort, filter (`agent`, `q` on name, email, id, device) and page in SQL. The page's rows then read their members (`accounts`), their devices seen in the window (`account_devices`), Codex limits (the newest Codex session's, through `session_accounts`), when they missed calls their not-captured windows (`missed_reports`), and for a live person their newest session and its newest turn (Working on; otherwise the day rows' repos) | ≤ 14 rows per account: about 21,000 small rows at 1,500 people, summed in one `GROUP BY`; then one page |
-| `/overview` | totals over the same rows; requests from `cred_hours` (whole hours inside the window, `cred_minutes` at its edges); unattributed from `sessions`; an agent card's sessions are those with a model call in the window (the day rows' `call_session_ids`, and the unattributed sessions active in it) | Same |
+| `/overview` | totals over the same rows; requests from `cred_hours` (whole hours inside the window, `cred_minutes` at its edges; `agent_call` rows); unattributed from `sessions`; an agent card's sessions are those with a model call in the window (the day rows' `call_session_ids`, and the unattributed sessions active in it); `attribution` (the share named to a person, the previous range's, the credentials without one) from `/attribution`'s counts | Same, plus `/attribution`'s counts |
+| `/attribution` (handoff §11U) | `cred_days` on the UTC days the range touches (`cred_hours`' hours for a range of 48 h or less), joined to `credentials`: each credential's class is read at query time (a person when an account is named, org only when only its organization is, pending before any lookup is recorded, unresolved after a failure; the calls with no credential unattributed), so a late lookup reclassifies past days with nothing to recompute. Model calls by class, provider and type in one `GROUP BY` (grouping sets: by bin, and by provider and type); the previous range's the same. The credentials without a person filtered, counted by reason, sorted and paged in SQL; the page's rows' sessions by `session_credentials (key_hash, last_ns)`, and a credential with no lookup recorded yet its hint, host and client from its newest call by `(key_hash, start_ns)`. `directories` is configuration (`AINTERCEPT_DIRECTORIES`, from the chart's `observer.identityDirectory`) | Every credential's day rows in the range: about 600 on the DigitalOcean cluster, about 21,000 at 1,500 credentials × 14 days, the agreed exception to a few hundred (owner decision, 2026-12-01). Measured (`api/tests/test_attribution.py` `test_attribution_at_scale`, 1,500 credentials active every day, a quarter without a person, on the test Postgres): a 14-day window 52 ms, a 30-day range (45,000 day rows) 73 ms, filtered and sorted 71 ms |
 | `/status` | first captured call by index (its start, else its end), the first probe's while waiting, whether any call kept its content; `lastDataAt` from `ingest_pods` | Index endpoints + pods |
 
 **The directory sums activity inside the window** (owner decision 2), not the
@@ -597,7 +606,7 @@ Measured on `8f1c6b8`. Lines are code / tests.
 
 **Rollups (12) and the dirty list:** `session_minutes`, `session_hours`, `session_minute_keys`, `session_keys`,
 `missed_reports`, `prompts`, `steps`, `prompt_items`, `sessions`,
-`cred_minutes`, `cred_hours`,
+`cred_minutes`, `cred_hours`, `cred_days`,
 `account_days`, plus `dirty`.
 
 **Removed:** `keys`, `dirty_keys`, `workers`, `tail`, `dirty_inputs`,

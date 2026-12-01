@@ -24,11 +24,21 @@ export type UrlState = {
   hidden: boolean;
   /** The prompt a timeline click jumped to (#N): the Prompts tab opens on its page. */
   prompt?: string;
+  /** Attribution's list (handoff §11U): its reason, provider and type filters, sort and order. */
+  reason?: string;
+  provider?: string;
+  type?: string;
+  sort?: string;
+  order?: string;
+  /** One credential's traffic (`?credential=<credentialId>`, the Attribution page's link). */
+  credential?: string;
 };
 
 const LISTS = ["kind", "agent"] as const;
 const OPT_IN = ["about", "hidden"] as const; // off unless "1"
 const RANGE = ["from", "to", "win"] as const;
+// Filters and orderings: a new one starts the list on its first page.
+const FILTERS = ["q", "tab", "hidden", "reason", "provider", "type", "sort", "order", "credential"];
 
 /** Parse the search params (pure, for tests). */
 export function parseUrlState(p: URLSearchParams): UrlState {
@@ -47,6 +57,12 @@ export function parseUrlState(p: URLSearchParams): UrlState {
     about: p.get("about") === "1",
     hidden: p.get("hidden") === "1",
     prompt: str("prompt"),
+    reason: str("reason"),
+    provider: str("provider"),
+    type: str("type"),
+    sort: str("sort"),
+    order: str("order"),
+    credential: str("credential"),
   };
 }
 
@@ -63,7 +79,7 @@ export function patchUrlState(p: URLSearchParams, patch: Partial<UrlState>): URL
       if (Number(v) > 1) next.set(k, String(v));
     } else next.set(k, String(v));
   }
-  const resets = Object.keys(patch).some((k) => (RANGE as readonly string[]).includes(k) || (LISTS as readonly string[]).includes(k) || k === "q" || k === "tab" || k === "hidden");
+  const resets = Object.keys(patch).some((k) => (RANGE as readonly string[]).includes(k) || (LISTS as readonly string[]).includes(k) || FILTERS.includes(k));
   if (resets && !("page" in patch)) next.delete("page");
   // A jump holds only until the list moves: another page, range, filter or tab.
   if ((resets || "page" in patch) && !("prompt" in patch)) next.delete("prompt");

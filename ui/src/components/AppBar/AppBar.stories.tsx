@@ -24,3 +24,9 @@ export const Loading: Story = { args: { loading: true, breadcrumb: [{ label: "pe
 export const CodexSession: Story = {
   args: { breadcrumb: [{ label: "people", href: "#" }, { label: "Sam Rivera", href: "#", agents: ["codex"] }, { label: "Fix flaky timer test" }] },
 };
+/** The People page's bar (handoff §11U): Attribution before About this data. */
+export const WithAttribution: Story = { args: { attribution: { href: "/attribution" }, onAbout: fn() } };
+/** On /attribution: its own button is current. */
+export const AttributionCurrent: Story = {
+  args: { breadcrumb: [{ label: "people", href: "#" }, { label: "attribution" }], attribution: { href: "/attribution", current: true }, onAbout: fn() },
+};

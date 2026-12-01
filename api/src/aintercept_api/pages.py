@@ -8,13 +8,14 @@ page's reader (`read`): PgStore's (pgstore.PgPages), which reads Postgres throug
 
 import contextlib
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
 from fastapi import Request
 
+from aintercept_api.models.attribution import Attribution
 from aintercept_api.models.people import (
     Overview,
     PersonHeader,
@@ -90,8 +91,9 @@ class Pages(Protocol):
         captured: bool | None, page: int, size: int, order: str, hidden: bool,
     ) -> RequestsPage: ...  # fmt: skip
     def person_sessions(
-        self, pid: str, now: int, lo: int | None, hi: int | None, page: int, size: int, agent: Sequence[str] | None
-    ) -> tuple[int, int | None, list[SessionRow]]: ...
+        self, pid: str, now: int, lo: int | None, hi: int | None, page: int, size: int, agent: Sequence[str] | None,
+        credential: str | None = None,
+    ) -> tuple[int, int | None, list[SessionRow]]: ...  # fmt: skip
     def person_session_rows(self, pid: str, now: int) -> tuple[list[str], list[Row]]: ...
     def person_timeline(
         self, sids: list[str], rs: list[Row], now_dt: datetime, now: int, lo: int, hi: int, bin_s: int
@@ -101,16 +103,23 @@ class Pages(Protocol):
     def person_summary(
         self, pid: str, sids: list[str], now: int, lo: int, hi: int
     ) -> tuple[PersonSummary, int | None]: ...
-    def person_work(self, pid: str, now: int, lo: int | None, hi: int | None) -> tuple[list[RepoGroup], int | None]: ...
+    def person_work(
+        self, pid: str, now: int, lo: int | None, hi: int | None, credential: str | None = None
+    ) -> tuple[list[RepoGroup], int | None]: ...
     def person_requests(
         self, pid: str, lo: int | None, hi: int | None, kind: Sequence[str] | None, q: str | None,
         captured: bool | None, page: int, size: int, order: str, agent: Sequence[str] | None, hidden: bool,
+        credential: str | None = None,
     ) -> RequestsPage: ...  # fmt: skip
     def people(
         self, now_dt: datetime, lo: int | None, hi: int | None, sort: str, agent: Sequence[str] | None,
         q: str | None, page: int, size: int,
     ) -> PeoplePage: ...  # fmt: skip
     def overview(self, now_dt: datetime, lo: int | None, hi: int | None) -> tuple[Overview, datetime | None]: ...
+    def attribution(
+        self, now: int, lo: int | None, hi: int | None, configured: Collection[str], reason: str | None,
+        provider: str | None, ctype: str | None, q: str | None, sort: str, order: str, page: int, size: int,
+    ) -> tuple[Attribution, int | None]: ...  # fmt: skip
 
 
 class PageStore(Protocol):
@@ -137,6 +146,7 @@ _ROUTES = [
     ("session/requests", r"/sessions/[^/]+/requests"),
     ("people", r"/people"),
     ("overview", r"/overview"),
+    ("attribution", r"/attribution"),
     ("person", r"/people/[^/]+"),
     ("person/sessions", r"/people/[^/]+/sessions"),
     ("person/timeline", r"/people/[^/]+/timeline"),

@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from "msw";
+import attributionPartial from "../samples/attribution/partial";
 import overviewDemo from "../samples/overview/demo";
 import peopleDemo from "../samples/people/demo";
 import requestDemo from "../samples/request/demo";
@@ -26,6 +27,7 @@ export const handlers = [
   mock("/status", statusReceiving),
   mock("/overview", overviewDemo),
   mock("/people", peopleDemo),
+  mock("/attribution", attributionPartial),
   mock("/sessions/:sessionId", sessionDemo),
   mock("/sessions/:sessionId/timeline", sessionTimelineDemo),
   mock("/sessions/:sessionId/state", sessionStateDemo),

@@ -242,6 +242,192 @@
         "title": "AnalyticsBin",
         "type": "object"
       },
+      "Attribution": {
+        "additionalProperties": false,
+        "properties": {
+          "bin": {
+            "enum": [
+              "hour",
+              "day"
+            ],
+            "title": "Bin",
+            "type": "string"
+          },
+          "byProvider": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderCounts"
+            },
+            "title": "Byprovider",
+            "type": "array"
+          },
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/Directory"
+            },
+            "title": "Directories",
+            "type": "array"
+          },
+          "headline": {
+            "$ref": "#/components/schemas/AttributionCounts"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttributionPrevious"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/AttributionBin"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "unresolved": {
+            "$ref": "#/components/schemas/Unresolved"
+          }
+        },
+        "required": [
+          "headline",
+          "previous",
+          "trend",
+          "bin",
+          "directories",
+          "byProvider",
+          "unresolved"
+        ],
+        "title": "Attribution",
+        "type": "object"
+      },
+      "AttributionBin": {
+        "additionalProperties": false,
+        "properties": {
+          "attributedToOrgOnly": {
+            "title": "Attributedtoorgonly",
+            "type": "integer"
+          },
+          "attributedToPerson": {
+            "title": "Attributedtoperson",
+            "type": "integer"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "t": {
+            "format": "date-time",
+            "title": "T",
+            "type": "string"
+          },
+          "unattributed": {
+            "title": "Unattributed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modelCalls",
+          "attributedToPerson",
+          "attributedToOrgOnly",
+          "unattributed",
+          "t"
+        ],
+        "title": "AttributionBin",
+        "type": "object"
+      },
+      "AttributionCounts": {
+        "additionalProperties": false,
+        "description": "Model calls (calls that ask a provider's model for a reply, whatever the client) by how far they're\nattributed: to a person, to an organization only, or to no one.",
+        "properties": {
+          "attributedToOrgOnly": {
+            "title": "Attributedtoorgonly",
+            "type": "integer"
+          },
+          "attributedToPerson": {
+            "title": "Attributedtoperson",
+            "type": "integer"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "unattributed": {
+            "title": "Unattributed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modelCalls",
+          "attributedToPerson",
+          "attributedToOrgOnly",
+          "unattributed"
+        ],
+        "title": "AttributionCounts",
+        "type": "object"
+      },
+      "AttributionPrevious": {
+        "additionalProperties": false,
+        "description": "The same over the range of equal length before `from`.",
+        "properties": {
+          "attributedToOrgOnly": {
+            "title": "Attributedtoorgonly",
+            "type": "integer"
+          },
+          "attributedToPerson": {
+            "title": "Attributedtoperson",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "title": "From",
+            "type": "string"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "title": "To",
+            "type": "string"
+          },
+          "unattributed": {
+            "title": "Unattributed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modelCalls",
+          "attributedToPerson",
+          "attributedToOrgOnly",
+          "unattributed",
+          "from",
+          "to"
+        ],
+        "title": "AttributionPrevious",
+        "type": "object"
+      },
+      "AttributionResponse": {
+        "additionalProperties": false,
+        "description": "The Attribution page (handoff \u00a711U, endpoint #19).",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Attribution"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "AttributionResponse",
+        "type": "object"
+      },
       "BetweenData": {
         "additionalProperties": false,
         "properties": {
@@ -551,6 +737,32 @@
           "poolChangesInRange"
         ],
         "title": "CapabilitiesAt",
+        "type": "object"
+      },
+      "ClientInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "ClientInfo",
         "type": "object"
       },
       "CodeShipped": {
@@ -996,6 +1208,55 @@
         "title": "CoverageWindow",
         "type": "object"
       },
+      "CredentialTypeCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "attributedToOrgOnly": {
+            "title": "Attributedtoorgonly",
+            "type": "integer"
+          },
+          "attributedToPerson": {
+            "title": "Attributedtoperson",
+            "type": "integer"
+          },
+          "credentialType": {
+            "enum": [
+              "claude_code_sign_in",
+              "inference_only_token",
+              "api_key",
+              "claude_ai_session",
+              "cloud_session_worker",
+              "chatgpt_sign_in",
+              "openai_api_key",
+              "other"
+            ],
+            "title": "Credentialtype",
+            "type": "string"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "unattributed": {
+            "title": "Unattributed",
+            "type": "integer"
+          },
+          "unresolvedCredentials": {
+            "title": "Unresolvedcredentials",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modelCalls",
+          "attributedToPerson",
+          "attributedToOrgOnly",
+          "unattributed",
+          "credentialType",
+          "unresolvedCredentials"
+        ],
+        "title": "CredentialTypeCounts",
+        "type": "object"
+      },
       "CrossCheck": {
         "additionalProperties": false,
         "properties": {
@@ -1250,6 +1511,44 @@
           "shell"
         ],
         "title": "DeviceInfo",
+        "type": "object"
+      },
+      "Directory": {
+        "additionalProperties": false,
+        "description": "Whether a provider's admin directory (which names the person behind each API key) is configured.",
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "lastSyncAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastsyncat"
+          },
+          "provider": {
+            "enum": [
+              "anthropic",
+              "openai",
+              "google"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "configured",
+          "lastSyncAt"
+        ],
+        "title": "Directory",
         "type": "object"
       },
       "ErrorBody": {
@@ -2353,6 +2652,20 @@
         "title": "Notice",
         "type": "object"
       },
+      "OrgName": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "OrgName",
+        "type": "object"
+      },
       "OrgStat": {
         "additionalProperties": false,
         "description": "Whether the account's org is the customer's (handoff \u00a711L.4).",
@@ -2474,6 +2787,9 @@
             },
             "title": "Agents",
             "type": "array"
+          },
+          "attribution": {
+            "$ref": "#/components/schemas/OverviewAttribution"
           },
           "capabilities": {
             "additionalProperties": {
@@ -2612,9 +2928,49 @@
           "toolCalls",
           "requests",
           "notCaptured",
-          "unattributed"
+          "unattributed",
+          "attribution"
         ],
         "title": "Overview",
+        "type": "object"
+      },
+      "OverviewAttribution": {
+        "additionalProperties": false,
+        "description": "The People page's AttributionNotice (handoff \u00a711U): the share of model calls named to a person.",
+        "properties": {
+          "previousShare": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousshare"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "unresolvedCredentials": {
+            "title": "Unresolvedcredentials",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "share",
+          "previousShare",
+          "unresolvedCredentials"
+        ],
+        "title": "OverviewAttribution",
         "type": "object"
       },
       "OverviewResponse": {
@@ -3735,6 +4091,53 @@
         "title": "PromptText",
         "type": "object"
       },
+      "ProviderCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "attributedToOrgOnly": {
+            "title": "Attributedtoorgonly",
+            "type": "integer"
+          },
+          "attributedToPerson": {
+            "title": "Attributedtoperson",
+            "type": "integer"
+          },
+          "credentialTypes": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialTypeCounts"
+            },
+            "title": "Credentialtypes",
+            "type": "array"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "provider": {
+            "enum": [
+              "anthropic",
+              "openai",
+              "google"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "unattributed": {
+            "title": "Unattributed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modelCalls",
+          "attributedToPerson",
+          "attributedToOrgOnly",
+          "unattributed",
+          "provider",
+          "credentialTypes"
+        ],
+        "title": "ProviderCounts",
+        "type": "object"
+      },
       "RangeCounts": {
         "additionalProperties": false,
         "description": "The RangeReadout numbers; each matches its tab's total for the same range.",
@@ -3778,6 +4181,111 @@
           "steps"
         ],
         "title": "RangeCounts",
+        "type": "object"
+      },
+      "ReasonCounts": {
+        "additionalProperties": false,
+        "description": "Credentials without a person by reason, under every filter but the reason's own (the reason chips).",
+        "properties": {
+          "invalid": {
+            "title": "Invalid",
+            "type": "integer"
+          },
+          "no_lookup": {
+            "title": "No Lookup",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "unexpected": {
+            "title": "Unexpected",
+            "type": "integer"
+          },
+          "unreachable": {
+            "title": "Unreachable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "no_lookup",
+          "refused",
+          "invalid",
+          "unreachable",
+          "unexpected",
+          "pending"
+        ],
+        "title": "ReasonCounts",
+        "type": "object"
+      },
+      "ReasonDetail": {
+        "additionalProperties": false,
+        "description": "What the newest lookup said, for the reason's sentence. Each is None when unknown: its clause is dropped.",
+        "properties": {
+          "attempts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
+          },
+          "httpStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpstatus"
+          },
+          "lastAttemptAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastattemptat"
+          },
+          "nextAttemptAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextattemptat"
+          },
+          "timeoutS": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeouts"
+          }
+        },
+        "title": "ReasonDetail",
         "type": "object"
       },
       "Recap": {
@@ -8278,6 +8786,149 @@
         "title": "Unattributed",
         "type": "object"
       },
+      "Unresolved": {
+        "additionalProperties": false,
+        "properties": {
+          "byReason": {
+            "$ref": "#/components/schemas/ReasonCounts"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedCredential"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "byReason",
+          "rows"
+        ],
+        "title": "Unresolved",
+        "type": "object"
+      },
+      "UnresolvedCredential": {
+        "additionalProperties": false,
+        "properties": {
+          "attribution": {
+            "enum": [
+              "org_only",
+              "none"
+            ],
+            "title": "Attribution",
+            "type": "string"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientInfo"
+          },
+          "credentialId": {
+            "title": "Credentialid",
+            "type": "string"
+          },
+          "credentialType": {
+            "enum": [
+              "claude_code_sign_in",
+              "inference_only_token",
+              "api_key",
+              "claude_ai_session",
+              "cloud_session_worker",
+              "chatgpt_sign_in",
+              "openai_api_key",
+              "other"
+            ],
+            "title": "Credentialtype",
+            "type": "string"
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "title": "Firstseen",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "keyHint": {
+            "title": "Keyhint",
+            "type": "string"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "title": "Lastseen",
+            "type": "string"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "org": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrgName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "enum": [
+              "anthropic",
+              "openai",
+              "google"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "no_lookup",
+              "refused",
+              "invalid",
+              "unreachable",
+              "unexpected",
+              "pending"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "reasonDetail": {
+            "$ref": "#/components/schemas/ReasonDetail"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credentialId",
+          "keyHint",
+          "provider",
+          "host",
+          "credentialType",
+          "client",
+          "firstSeen",
+          "lastSeen",
+          "calls",
+          "modelCalls",
+          "sessions",
+          "org",
+          "attribution",
+          "reason",
+          "reasonDetail"
+        ],
+        "title": "UnresolvedCredential",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -8586,6 +9237,225 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/attribution": {
+      "get": {
+        "description": "Who is behind each model call (handoff \u00a711U): the share attributed to a person, by provider and credential\ntype and over time, and the credentials without a person. The filters, sort and page apply to the\ncredentials' list; the counts are the range's.",
+        "operationId": "get_attribution",
+        "parameters": [
+          {
+            "description": "Range start (RFC 3339), snapped to its minute's start. Default: unbounded / the person's first activity.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Range start (RFC 3339), snapped to its minute's start. Default: unbounded / the person's first activity.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now.",
+              "title": "To"
+            }
+          },
+          {
+            "description": "Only the credentials without a person for this reason.",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "no_lookup",
+                    "refused",
+                    "invalid",
+                    "unreachable",
+                    "unexpected",
+                    "pending"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the credentials without a person for this reason.",
+              "title": "Reason"
+            }
+          },
+          {
+            "description": "Only this provider's credentials.",
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "anthropic",
+                    "openai",
+                    "google"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this provider's credentials.",
+              "title": "Provider"
+            }
+          },
+          {
+            "description": "Only credentials of this type.",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "claude_code_sign_in",
+                    "inference_only_token",
+                    "api_key",
+                    "claude_ai_session",
+                    "cloud_session_worker",
+                    "chatgpt_sign_in",
+                    "openai_api_key",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only credentials of this type.",
+              "title": "Type"
+            }
+          },
+          {
+            "description": "Substring of the key hint or the client (case-insensitive).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Substring of the key hint or the client (case-insensitive).",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "modelCalls",
+              "pattern": "^(modelCalls|firstSeen|lastSeen)$",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "pattern": "^(asc|desc)$",
+              "title": "Order",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttributionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Query failed"
+          }
+        },
+        "summary": "Get Attribution"
+      }
+    },
     "/api/v1/overview": {
       "get": {
         "operationId": "get_overview",
@@ -9070,6 +9940,24 @@
               "title": "Hidden",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+            "in": "query",
+            "name": "credential",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+              "title": "Credential"
+            }
           }
         ],
         "responses": {
@@ -9206,6 +10094,24 @@
               ],
               "description": "Repeatable; only these agents' (handoff \u00a711M 3.3). Default all.",
               "title": "Agent"
+            }
+          },
+          {
+            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+            "in": "query",
+            "name": "credential",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+              "title": "Credential"
             }
           }
         ],
@@ -9488,6 +10394,24 @@
               ],
               "description": "Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now.",
               "title": "To"
+            }
+          },
+          {
+            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+            "in": "query",
+            "name": "credential",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+              "title": "Credential"
             }
           }
         ],

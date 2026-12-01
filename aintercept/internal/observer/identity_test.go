@@ -2,9 +2,11 @@ package observer
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,15 +14,18 @@ import (
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 )
 
-// What the pod learns becomes rows: a lookup's credential and account, an
-// observed response's credential (its own row names the account), and
-// nothing for an organization alone.
+// What the pod learns becomes rows (handoff §11U): a lookup's credential and
+// account, an organization alone (a credential row with the org, no account
+// row), a failure (its outcome and status, no owner), and an observed
+// response's credential (its own row names the account). Never the token.
 func TestIdentityRows(t *testing.T) {
 	p := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/oauth/profile":
+		switch {
+		case r.URL.Path == "/api/oauth/profile" && r.Header.Get("Authorization") == "Bearer sk-ant-oat01-FAKEgone":
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/api/oauth/profile":
 			_, _ = w.Write([]byte(`{"account":{"uuid":"acc-1","email":"a@example.com","full_name":"Ada Example"},"organization":{"uuid":"org-1","name":"Example Co"}}`))
-		case "/v1/organizations/me":
+		case r.URL.Path == "/v1/organizations/me":
 			_, _ = w.Write([]byte(`{"id":"org-1","type":"organization","name":"Example Co"}`))
 		}
 	}))
@@ -33,30 +38,55 @@ func TestIdentityRows(t *testing.T) {
 	var mu sync.Mutex
 	var rows []events.Event
 	ids, _ := setupIdentity(context.Background(), cfg, "pod-1", func(e events.Event) { mu.Lock(); rows = append(rows, e); mu.Unlock() })
-	ids.Begin("kh-oauth", "sk-ant…0001", "api.anthropic.com", map[string]string{"authorization": "Bearer sk-ant-oat01-FAKE"}).Wait(2 * time.Second)
-	ids.Begin("kh-key", "sk-ant…0002", "api.anthropic.com", map[string]string{"x-api-key": "sk-ant-api03-FAKE"}).Wait(2 * time.Second)
+	ua := map[string]string{"user-agent": "claude-cli/2.1.308 (external, cli)"}
+	with := func(k, v string) map[string]string { return map[string]string{k: v, "user-agent": ua["user-agent"]} }
+	ids.Begin("kh-oauth", "sk-ant…0001", "api.anthropic.com", with("authorization", "Bearer sk-ant-oat01-FAKE")).Wait(2 * time.Second)
+	ids.Begin("kh-key", "sk-ant…0002", "api.anthropic.com", with("x-api-key", "sk-ant-api03-FAKE")).Wait(2 * time.Second)
+	ids.Begin("kh-gone", "sk-ant…0004", "api.anthropic.com", with("authorization", "Bearer sk-ant-oat01-FAKEgone")).Wait(2 * time.Second)
 	ids.Observe(&events.Event{Host: "api.anthropic.com", Path: "/api/claude_cli/bootstrap", Status: 200, KeyHash: "kh-seen", KeyHint: "sk-ant…0003",
-		Auth: &events.AuthIdentity{AccountID: "acc-2", Email: "b@example.com"}})
+		Client: ua, Auth: &events.AuthIdentity{AccountID: "acc-2", Email: "b@example.com"}})
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		mu.Lock()
 		n := len(rows)
 		mu.Unlock()
-		if n >= 2 {
+		if n >= 4 {
 			break
 		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(rows) != 2 {
-		t.Fatalf("rows %+v, want two", rows)
+	if len(rows) != 4 {
+		t.Fatalf("rows %+v, want four", rows)
 	}
-	l, o := rows[0], rows[1]
-	if l.Phase != events.PhaseCredential || l.KeyHash != "kh-oauth" || l.KeyHint != "sk-ant…0001" || l.ObserverInstance != "pod-1" ||
-		*l.Credential != (events.Credential{AccountID: "acc-1", Source: "lookup"}) || l.Auth == nil || l.Auth.Email != "a@example.com" || l.Auth.Org != "Example Co" {
-		t.Errorf("lookup row %+v", l)
+	byKey := map[string]events.Event{}
+	for _, r := range rows {
+		if r.Phase != events.PhaseCredential || r.ObserverInstance != "pod-1" || r.Credential == nil {
+			t.Fatalf("row %+v", r)
+		}
+		byKey[r.KeyHash] = r
 	}
-	if o.KeyHash != "kh-seen" || *o.Credential != (events.Credential{AccountID: "acc-2", Source: "observed"}) || o.Auth != nil {
-		t.Errorf("observed row %+v", o)
+	at := func(r events.Event, d time.Duration) int64 { return r.TimestampNS + int64(d) }
+	l, k, g, o := byKey["kh-oauth"], byKey["kh-key"], byKey["kh-gone"], byKey["kh-seen"]
+	if want := (events.Credential{AccountID: "acc-1", Source: "lookup", Outcome: "person", Type: "anthropic-oauth", Provider: "anthropic",
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", OrgID: "org-1", Org: "Example Co", NextNS: at(l, 24*time.Hour)}); l.KeyHint != "sk-ant…0001" ||
+		*l.Credential != want || l.Auth == nil || l.Auth.Email != "a@example.com" || l.Auth.Org != "Example Co" {
+		t.Errorf("lookup row %+v %+v", l, l.Credential)
+	}
+	if want := (events.Credential{Source: "lookup", Outcome: "org_only", Type: "anthropic-key", Provider: "anthropic",
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", OrgID: "org-1", Org: "Example Co", NextNS: at(k, 24*time.Hour)}); *k.Credential != want || k.Auth != nil {
+		t.Errorf("org-only row %+v %+v", k, k.Credential)
+	}
+	if want := (events.Credential{Source: "lookup", Outcome: "refused", HTTPStatus: 401, Attempts: 1, Type: "anthropic-oauth", Provider: "anthropic",
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", NextNS: at(g, time.Hour)}); *g.Credential != want || g.Auth != nil {
+		t.Errorf("failed row %+v %+v", g, g.Credential)
+	}
+	if want := (events.Credential{AccountID: "acc-2", Source: "observed", Outcome: "person", Type: "anthropic-oauth", Provider: "anthropic",
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", NextNS: at(o, 24*time.Hour)}); *o.Credential != want || o.Auth != nil {
+		t.Errorf("observed row %+v %+v", o, o.Credential)
+	}
+	b, _ := json.Marshal(rows)
+	if strings.Contains(string(b), "FAKE") {
+		t.Errorf("a row holds the token: %s", b)
 	}
 }
 

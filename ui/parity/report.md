@@ -1,31 +1,15 @@
 # Design parity report
 
-504 specimens · 466 pass · 38 fail · 64 illustrative (not measured)
+551 specimens · 523 pass · 28 fail · 110 illustrative (not measured)
 
-Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, CoverageLine, DensityTrack, EventRow, Exploration, GapRow, InputCompositionBar, NotReportedLine, PageHeader, PartialMark, PromptRow, RequestDrawer, TabMark, TabTitle, TurnReport
+Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRowComplete, BreakdownProviderRowCompleteBar, ClickRule, CopyButton, CoverageCell, CoverageLine, DensityTrack, EventRow, Exploration, GapRow, InputCompositionBar, NotReportedLine, PageHeader, PartialMark, PromptRow, RequestDrawer, TabMark, TabTitle, TurnReport
 
-- ✕ AboutSection/products: 
-  - text "sessions → prompts → steps · exact tokens" · missing: canvas `sessions → prompts → steps · exact tokens` · ours `null`
-  - text "threads → turns (shown as prompts) → steps · exact tokens" · missing: canvas `threads → turns (shown as prompts) → steps · exact tokens` · ours `null`
-  - text "sessions → turns → steps · exact tokens" · extra: canvas `null` · ours `sessions → turns → steps · exact tokens`
-  - text "threads → turns → steps · exact tokens" · extra: canvas `null` · ours `threads → turns → steps · exact tokens`
-- ✕ AboutProduct/claudeCode: 
-  - text "sessions → prompts → steps · exact tokens" · missing: canvas `sessions → prompts → steps · exact tokens` · ours `null`
-  - text "sessions → turns → steps · exact tokens" · extra: canvas `null` · ours `sessions → turns → steps · exact tokens`
-- ✕ AboutProduct/codex: 
-  - text "threads → turns (shown as prompts) → steps · exact tokens" · missing: canvas `threads → turns (shown as prompts) → steps · exact tokens` · ours `null`
-  - text "threads → turns → steps · exact tokens" · extra: canvas `null` · ours `threads → turns → steps · exact tokens`
-- ✓ AboutProduct/chatgpt
-- ✓ AboutProduct/claudeAi
-- ✕ RetentionList/metadataOnly: 
-  - root · box.h: canvas `197` · ours `257`
-  - text "headers, token counts, timings, model and tool names with counts per call, each agent’s own analytics events as sent (Claude Code’s include each command’s program and exit code)" · missing: canvas `headers, token counts, timings, model and tool names with counts per call, each agent’s own analytics events as sent (Claude Code’s include each command’s program and exit code)` · ours `null`
-  - text "Not kept" · box.y: canvas `103` · ours `143`
-  - text "tool inputs (full commands, paths, URLs), Codex’s exit codes, prompt text, responses, file contents, Codex titles, shell and timezone" · missing: canvas `tool inputs (full commands, paths, URLs), Codex’s exit codes, prompt text, responses, file contents, Codex titles, shell and timezone` · ours `null`
-  - text "Credentials" · box.y: canvas `172` · ours `232`
-  - text "always redacted; keys appear only as a hash" · box.y: canvas `172` · ours `232`
-  - text "headers, token counts, timings, status and errors, model, stop reason, tool names with counts per call, each request’s tool list, interrupts and compactions. The agents’ own analytics posts are kept raw for later analysis; nothing on a page comes from them." · extra: canvas `null` · ours `headers, token counts, timings, status and errors, model, stop reason, tool names with counts per call, each request’s tool list, interrupts and compactions. The agents’ own analytics posts are kept raw for later analysis; nothing on a page comes from them.`
-  - text "prompt text, responses, tool inputs (commands, paths, edits, URLs) and tool results. So: no repo or branch, no edited lines, no commits or test outcomes. Turn on content recording to see them." · extra: canvas `null` · ours `prompt text, responses, tool inputs (commands, paths, edits, URLs) and tool results. So: no repo or branch, no edited lines, no commits or test outcomes. Turn on content recording to see them.`
+- ◌ AboutSection/products (illustrative, not measured)
+- ◌ AboutProduct/claudeCode (illustrative, not measured)
+- ◌ AboutProduct/codex (illustrative, not measured)
+- ◌ AboutProduct/chatgpt (illustrative, not measured)
+- ◌ AboutProduct/claudeAi (illustrative, not measured)
+- ◌ RetentionList/metadataOnly (illustrative, not measured)
 - ✓ AgentCard/claudeCodeExtras
 - ✓ AgentCard/codexSelected
 - ✓ AgentCard/chatgpt
@@ -53,6 +37,79 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ AppBar/brand
 - ✓ AppBar/personPage
 - ✓ AppBar/loading
+- ✕ AttributionBreakdown/default: 
+  - text "Google · no traffic in this range" · box.w: canvas `1342` · ours `1318`
+  - text "Google · no traffic in this range" · box.h: canvas `28` · ours `20`
+  - text "Google · no traffic in this range" · box.x: canvas `1` · ours `13`
+  - text "Google · no traffic in this range" · box.y: canvas `285` · ours `289`
+  - text "Google · no traffic in this range" · display: canvas `flex` · ours `block`
+  - text "Google · no traffic in this range" · padding-top: canvas `4px` · ours `0px`
+  - text "Google · no traffic in this range" · padding-right: canvas `12px` · ours `0px`
+  - text "Google · no traffic in this range" · padding-bottom: canvas `4px` · ours `0px`
+  - text "Google · no traffic in this range" · padding-left: canvas `12px` · ours `0px`
+  - text "Google · no traffic in this range" · column-gap: canvas `12px` · ours `normal`
+  - text "Google · no traffic in this range" · row-gap: canvas `12px` · ours `normal`
+- ✕ AttributionBreakdown/complete: 
+  - text "Google · no traffic in this range" · box.w: canvas `1342` · ours `1318`
+  - text "Google · no traffic in this range" · box.h: canvas `28` · ours `20`
+  - text "Google · no traffic in this range" · box.x: canvas `1` · ours `13`
+  - text "Google · no traffic in this range" · box.y: canvas `285` · ours `289`
+  - text "Google · no traffic in this range" · display: canvas `flex` · ours `block`
+  - text "Google · no traffic in this range" · padding-top: canvas `4px` · ours `0px`
+  - text "Google · no traffic in this range" · padding-right: canvas `12px` · ours `0px`
+  - text "Google · no traffic in this range" · padding-bottom: canvas `4px` · ours `0px`
+  - text "Google · no traffic in this range" · padding-left: canvas `12px` · ours `0px`
+  - text "Google · no traffic in this range" · column-gap: canvas `12px` · ours `normal`
+  - text "Google · no traffic in this range" · row-gap: canvas `12px` · ours `normal`
+- ✓ AttributionBreakdown/loading
+- ✓ BreakdownProviderRow
+- ✓ BreakdownProviderRow/openai
+- ✓ BreakdownProviderRow/openaiBar
+- ✓ BreakdownProviderRow/openaiComplete
+- ✓ BreakdownProviderRow/openaiCompleteBar
+- ✓ BreakdownRow/gapSmall
+- ✓ BreakdownRow/gapSmallBar
+- ✓ BreakdownRow/gap
+- ✓ BreakdownRow/gapBar
+- ✓ BreakdownRow/orgOnly
+- ✓ BreakdownRow/orgOnlyBar
+- ✓ BreakdownRow/complete
+- ✓ BreakdownRow/completeBar
+- ✓ BreakdownRow/orgOnlyAll
+- ✓ BreakdownRow/orgOnlyAllBar
+- ✓ BreakdownRow/openai0
+- ✓ BreakdownRow/openai0Bar
+- ✓ BreakdownRow/openai1
+- ✓ BreakdownRow/openai1Bar
+- ✓ BreakdownRow/gapSmallComplete
+- ✓ BreakdownRow/gapSmallCompleteBar
+- ✓ BreakdownRow/gapComplete
+- ✓ BreakdownRow/gapCompleteBar
+- ✓ BreakdownRow/orgOnlyComplete
+- ✓ BreakdownRow/orgOnlyCompleteBar
+- ✓ BreakdownRow/completeComplete
+- ✓ BreakdownRow/completeCompleteBar
+- ✓ BreakdownRow/orgOnlyAllComplete
+- ✓ BreakdownRow/orgOnlyAllCompleteBar
+- ✓ BreakdownRow/openai0Complete
+- ✓ BreakdownRow/openai0CompleteBar
+- ✓ BreakdownRow/openai1Complete
+- ✓ BreakdownRow/openai1CompleteBar
+- ✓ AttributionHeadline/regression
+- ✓ AttributionHeadline/regressionTrend
+- ✓ AttributionHeadline/steady
+- ✓ AttributionHeadline/steadyBar
+- ✓ AttributionHeadline/steadyTrend
+- ✓ AttributionHeadline/complete
+- ✓ AttributionHeadline/completeBar
+- ✓ AttributionHeadline/completeTrend
+- ✓ AttributionHeadline/empty
+- ✓ AttributionHeadline/emptyTrend
+- ✓ AttributionHeadline/loading
+- ✓ AttributionNotice/regression
+- ✓ AttributionNotice/steady
+- ✓ AttributionNotice/complete
+- ✓ AttributionNotice/loading
 - ✓ Banner/delayed
 - ✓ Banner/refreshFailed
 - ✓ BetweenRow/compaction
@@ -92,12 +149,84 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ Chip/selectedFilter
 - ✓ Chip/withSwatch
 - ✓ Chip/countNew
-- ✓ ContentBlock/pasted
+- ✕ ContentBlock/pasted: 
+  - text "18 KB · 412 lines · .csv" · missing: canvas `18 KB · 412 lines · .csv` · ours `null`
+  - text "18.4 KB · 412 lines · .csv" · extra: canvas `null` · ours `18.4 KB · 412 lines · .csv`
 - ✓ ContentBlock/toolResult
 - ✓ ContentBlock/reply
 - ✓ ContentBlock/metadataOnly
+- ✓ DeltaPts/drop
+- ✓ DeltaPts/smallDrop
+- ✓ DirectoryNotice/notConfigured
+- ✓ DirectoryNotice/twoProviders
+- ✕ EmptyState/allAttributed: 
+  - root · box.h: canvas `112` · ours `130`
+  - root · padding-top: canvas `32px` · ours `40px`
+  - root · padding-bottom: canvas `32px` · ours `40px`
+  - root · column-gap: canvas `6px` · ours `8px`
+  - root · row-gap: canvas `6px` · ours `8px`
+  - text "Every credential has a name" · box.w: canvas `202.5` · ours `167.36`
+  - text "Every credential has a name" · box.x: canvas `570.75` · ours `588.31`
+  - text "Every credential has a name" · box.y: canvas `33` · ours `41`
+  - text "Every credential has a name" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
+  - text "Every credential has a name" · font-weight: canvas `600` · ours `500`
+  - text "All 48,210 model calls in this range are attributed to a person." · box.y: canvas `59` · ours `69`
+- ✕ EmptyState/unresolvedNoMatch: 
+  - root · box.h: canvas `146` · ours `174`
+  - root · padding-top: canvas `32px` · ours `40px`
+  - root · padding-bottom: canvas `32px` · ours `40px`
+  - root · column-gap: canvas `6px` · ours `8px`
+  - root · row-gap: canvas `6px` · ours `8px`
+  - text "No credentials match" · box.w: canvas `150` · ours `126.8`
+  - text "No credentials match" · box.x: canvas `597` · ours `608.59`
+  - text "No credentials match" · box.y: canvas `33` · ours `41`
+  - text "No credentials match" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
+  - text "No credentials match" · font-weight: canvas `600` · ours `500`
+  - text "Nothing without a name matches “b812” and REFUSED." · box.y: canvas `59` · ours `69`
+  - text "Clear filters" · box.y: canvas `85` · ours `105`
+- ✕ EmptyState/noTrafficAttribution: 
+  - root · box.h: canvas `146` · ours `174`
+  - root · padding-top: canvas `32px` · ours `40px`
+  - root · padding-bottom: canvas `32px` · ours `40px`
+  - root · column-gap: canvas `6px` · ours `8px`
+  - root · row-gap: canvas `6px` · ours `8px`
+  - text "No model calls in this range" · box.w: canvas `210` · ours `163.66`
+  - text "No model calls in this range" · box.x: canvas `567` · ours `590.17`
+  - text "No model calls in this range" · box.y: canvas `33` · ours `41`
+  - text "No model calls in this range" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
+  - text "No model calls in this range" · font-weight: canvas `600` · ours `500`
+  - text "Attribution starts with the first model call through the proxy. Try a longer range." · box.y: canvas `59` · ours `69`
+  - text "Show all time" · box.y: canvas `85` · ours `105`
 - ✓ EmptyState/emptyRange
 - ✓ EmptyState/noFilterMatches
+- ✕ ErrorState/attribution: 
+  - root · box.h: canvas `156` · ours `194`
+  - root · border-top-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - root · border-right-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - root · border-bottom-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - root · border-left-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - root · padding-top: canvas `24px` · ours `32px`
+  - root · padding-right: canvas `16px` · ours `32px`
+  - root · padding-bottom: canvas `24px` · ours `32px`
+  - root · padding-left: canvas `16px` · ours `32px`
+  - root · column-gap: canvas `6px` · ours `12px`
+  - root · row-gap: canvas `6px` · ours `12px`
+  - text "✕ Couldn’t load attribution" · box.w: canvas `1310` · ours `1278`
+  - text "✕ Couldn’t load attribution" · box.h: canvas `20` · ours `24`
+  - text "✕ Couldn’t load attribution" · box.x: canvas `17` · ours `33`
+  - text "✕ Couldn’t load attribution" · box.y: canvas `25` · ours `33`
+  - text "✕ Couldn’t load attribution" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
+  - text "✕ Couldn’t load attribution" · font-size: canvas `12.5px` · ours `18px`
+  - text "✕ Couldn’t load attribution" · line-height: canvas `20px` · ours `24px`
+  - text "The attribution query timed out after 30 s." · box.w: canvas `1310` · ours `1278`
+  - text "The attribution query timed out after 30 s." · box.x: canvas `17` · ours `33`
+  - text "The attribution query timed out after 30 s." · box.y: canvas `51` · ours `69`
+  - text "query qy_…4e1a" · box.w: canvas `1310` · ours `1278`
+  - text "query qy_…4e1a" · box.x: canvas `17` · ours `33`
+  - text "query qy_…4e1a" · box.y: canvas `77` · ours `101`
+  - text "Retry" · box.x: canvas `17` · ours `33`
+  - text "Retry" · box.y: canvas `103` · ours `133`
+  - text "Retry" · display: canvas `inline-flex` · ours `flex`
 - ✓ ErrorState/loadFailed
 - ◌ FilterChip/notCaptured (illustrative, not measured)
 - ✓ FilterChip/removeHover
@@ -105,8 +234,8 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ HeaderStat/default
 - ✓ HeaderStat/live
 - ✓ HeaderStat/unknown
-- ✓ HeaderStat/withQualifier
-- ✓ HeaderStat/hover
+- ◌ HeaderStat/withQualifier (illustrative, not measured)
+- ◌ HeaderStat/hover (illustrative, not measured)
 - ✓ HeaderStat/span
 - ✓ HeaderStat/turns
 - ✓ HeaderStat/steps
@@ -119,7 +248,10 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ◌ HeaderStatGroup/withAgentExtras (illustrative, not measured)
 - ✓ HeaderStatGroup/session
 - ✓ HeaderStatGroup/default
-- ✓ HeaderStatGroup/withHover
+- ✕ HeaderStatGroup/withHover: 
+  - text "Model calls" · extra: canvas `null` · ours `Model calls`
+  - text "640" · extra: canvas `null` · ours `640`
+  - text "+94 not captured" · extra: canvas `null` · ours `+94 not captured`
 - ✓ HeaderStatGroup/contentFree
 - ✓ HeaderStatGroup/withContent
 - ✓ HiddenCallsNote
@@ -157,6 +289,50 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ OutcomeSlot/sessionWithContent
 - ✓ OutcomeSlot/personFortnight
 - ✓ OutcomeSlot/personWithContent
+- ✕ Pagination/unresolved: 
+  - root · box.w: canvas `1342` · ours `1240`
+  - root · box.h: canvas `28` · ours `20`
+  - root · padding-top: canvas `4px` · ours `0px`
+  - root · padding-right: canvas `12px` · ours `0px`
+  - root · padding-bottom: canvas `4px` · ours `0px`
+  - root · padding-left: canvas `12px` · ours `0px`
+  - root · column-gap: canvas `12px` · ours `normal`
+  - root · row-gap: canvas `12px` · ours `normal`
+  - root · white-space: canvas `nowrap` · ours `normal`
+  - text "8 credentials without a person · all shown" · missing: canvas `8 credentials without a person · all shown` · ours `null`
+  - text "1–8 of 8 credentials without a person" · extra: canvas `null` · ours `1–8 of 8 credentials without a person`
+  - text "all rows shown" · extra: canvas `null` · ours `all rows shown`
+- ✕ Pagination/unresolvedLong: 
+  - root · box.w: canvas `1344` · ours `1342`
+  - root · box.h: canvas `38` · ours `28`
+  - root · background-color: canvas `rgb(19, 22, 24)` · ours `rgba(0, 0, 0, 0)`
+  - root · border-top-width: canvas `1px` · ours `0px`
+  - root · border-right-width: canvas `1px` · ours `0px`
+  - root · border-bottom-width: canvas `1px` · ours `0px`
+  - root · border-left-width: canvas `1px` · ours `0px`
+  - root · border-top-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
+  - root · border-right-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
+  - root · border-bottom-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
+  - root · border-left-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
+  - root · padding-top: canvas `4px` · ours `0px`
+  - root · padding-right: canvas `12px` · ours `0px`
+  - root · padding-bottom: canvas `4px` · ours `0px`
+  - root · padding-left: canvas `12px` · ours `0px`
+  - root · column-gap: canvas `12px` · ours `normal`
+  - root · row-gap: canvas `12px` · ours `normal`
+  - root · white-space: canvas `nowrap` · ours `normal`
+  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · box.x: canvas `13` · ours `0`
+  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · box.y: canvas `9` · ours `4`
+  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · white-space: canvas `nowrap` · ours `normal`
+  - text "‹ Previous" · missing: canvas `‹ Previous` · ours `null`
+  - text "Next ›" · box.x: canvas `1276.66` · ours `1287.64`
+  - text "Next ›" · box.y: canvas `5` · ours `0`
+  - text "Next ›" · white-space: canvas `nowrap` · ours `normal`
+  - text "‹ Prev" · extra: canvas `null` · ours `‹ Prev`
+  - text "1" · extra: canvas `null` · ours `1`
+  - text "2" · extra: canvas `null` · ours `2`
+  - text "…" · extra: canvas `null` · ours `…`
+  - text "61" · extra: canvas `null` · ours `61`
 - ✓ Pagination/firstPage
 - ✓ Pagination/middle
 - ✓ Pagination/lastPage
@@ -164,317 +340,40 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ Pagination/loadingNextPage
 - ✓ Pagination/liveNewRowsPastTheEnd
 - ✓ Pagination/pendingLocked
-- ✕ PeopleTable/allAgents: 
-  - text "linked by email · 2 accounts · 3 devices" · missing: canvas `linked by email · 2 accounts · 3 devices` · ours `null`
-  - text "logan@… · 1 account · 1 device" · missing: canvas `logan@… · 1 account · 1 device` · ours `null`
-  - text "ChatGPT web · 1 device" · missing: canvas `ChatGPT web · 1 device` · ours `null`
-  - text "linked by email · 2 accounts" · extra: canvas `null` · ours `linked by email · 2 accounts`
-  - text "logan@… · 1 account" · extra: canvas `null` · ours `logan@… · 1 account`
-  - text "ChatGPT web" · extra: canvas `null` · ours `ChatGPT web`
-- ✕ PeopleTable/codexView: 
-  - text "logan@… · 1 account · 1 device" · missing: canvas `logan@… · 1 account · 1 device` · ours `null`
-  - text "logan@… · 1 account" · extra: canvas `null` · ours `logan@… · 1 account`
-- ✕ PeopleTable/claudeCodeView: 
-  - text "Activity · 14 days" · box.w: canvas `184` · ours `178`
-  - text "Bypass" · missing: canvas `Bypass` · ours `null`
-  - text "Missed" · missing: canvas `Missed` · ours `null`
-  - text "99.7%" · missing: canvas `99.7%` · ours `null`
-  - text "▲ 94" · missing: canvas `▲ 94` · ours `null`
-  - text "Tool calls" · extra: canvas `null` · ours `Tool calls`
-  - text "Failed" · extra: canvas `null` · ours `Failed`
-  - text "—" · extra: canvas `null` · ours `—`
-  - text "—" · extra: canvas `null` · ours `—`
-  - mark[3] · box.x: canvas `951.58` · ours `950.7`
-  - mark[4] · box.x: canvas `964.86` · ours `963.55`
-  - mark[5] · box.x: canvas `978.16` · ours `976.41`
-  - mark[6] · box.x: canvas `991.44` · ours `989.27`
-  - mark[7] · box.x: canvas `1004.73` · ours `1002.13`
-  - mark[8] · box.x: canvas `1018.02` · ours `1014.98`
-  - mark[9] · box.x: canvas `1031.31` · ours `1027.84`
-  - mark[10] · box.x: canvas `1044.59` · ours `1040.7`
-  - mark[11] · box.x: canvas `1057.88` · ours `1053.56`
-  - mark[12] · box.x: canvas `1071.16` · ours `1066.42`
-  - mark[13] · box.x: canvas `1084.44` · ours `1079.28`
-  - mark[14] · box.x: canvas `1097.72` · ours `1092.14`
-- ✓ AgentRow/codex
-- ✕ AgentRow/claudeCode: 
-  - text "Using since" · missing: canvas `Using since` · ours `null`
-  - text "Aug 2025" · missing: canvas `Aug 2025` · ours `null`
-  - text "15 mo" · missing: canvas `15 mo` · ours `null`
-  - text "7-day limit" · box.x: canvas `609.14` · ours `502.22`
-  - text "83%" · box.x: canvas `609.14` · ours `502.22`
-  - text "overage off" · box.x: canvas `609.14` · ours `502.22`
-  - text "Flags" · missing: canvas `Flags` · ours `null`
-  - text "1,108" · missing: canvas `1,108` · ours `null`
-  - text "12 changed today" · missing: canvas `12 changed today` · ours `null`
-  - text "Bypass" · missing: canvas `Bypass` · ours `null`
-  - text "99.7%" · missing: canvas `99.7%` · ours `null`
-  - text "of model calls" · missing: canvas `of model calls` · ours `null`
-  - text "Missed" · missing: canvas `Missed` · ours `null`
-  - text "▲ 94" · missing: canvas `▲ 94` · ours `null`
-  - text "calls not captured" · missing: canvas `calls not captured` · ours `null`
-- ✓ AgentRow/codexMixed
-- ✕ AgentRow/claudeCodeNarrow: 
-  - root · box.h: canvas `121` · ours `65`
-  - text "Using since" · missing: canvas `Using since` · ours `null`
-  - text "Aug 2025" · missing: canvas `Aug 2025` · ours `null`
-  - text "15 mo" · missing: canvas `15 mo` · ours `null`
-  - text "7-day limit" · box.x: canvas `609.14` · ours `502.22`
-  - text "83%" · box.x: canvas `609.14` · ours `502.22`
-  - text "overage off" · box.x: canvas `609.14` · ours `502.22`
-  - text "Flags" · missing: canvas `Flags` · ours `null`
-  - text "1,108" · missing: canvas `1,108` · ours `null`
-  - text "12 changed today" · missing: canvas `12 changed today` · ours `null`
-  - text "Bypass" · missing: canvas `Bypass` · ours `null`
-  - text "99.7%" · missing: canvas `99.7%` · ours `null`
-  - text "of model calls" · missing: canvas `of model calls` · ours `null`
-  - text "Missed" · missing: canvas `Missed` · ours `null`
-  - text "▲ 94" · missing: canvas `▲ 94` · ours `null`
-  - text "calls not captured" · missing: canvas `calls not captured` · ours `null`
-- ✓ AgentRow/codexNarrow
+- ◌ PeopleTable/allAgents (illustrative, not measured)
+- ◌ PeopleTable/codexView (illustrative, not measured)
+- ◌ PeopleTable/claudeCodeView (illustrative, not measured)
+- ◌ AgentRow/codex (illustrative, not measured)
+- ◌ AgentRow/claudeCode (illustrative, not measured)
+- ◌ AgentRow/codexMixed (illustrative, not measured)
+- ◌ AgentRow/claudeCodeNarrow (illustrative, not measured)
+- ◌ AgentRow/codexNarrow (illustrative, not measured)
 - ✓ OrgStat/yours
 - ✓ OrgStat/outside
 - ✓ OrgStat/unset
-- ✓ PersonHeader/codexOnly
-- ✕ PersonHeader/mixed: 
-  - text "Using since" · missing: canvas `Using since` · ours `null`
-  - text "Aug 2025" · missing: canvas `Aug 2025` · ours `null`
-  - text "15 mo" · missing: canvas `15 mo` · ours `null`
-  - text "7-day limit" · box.x: canvas `622.14` · ours `515.22`
-  - text "83%" · box.x: canvas `622.14` · ours `515.22`
-  - text "overage off" · box.x: canvas `622.14` · ours `515.22`
-  - text "Flags" · missing: canvas `Flags` · ours `null`
-  - text "1,108" · missing: canvas `1,108` · ours `null`
-  - text "12 changed today" · missing: canvas `12 changed today` · ours `null`
-  - text "Bypass" · missing: canvas `Bypass` · ours `null`
-  - text "99.7%" · missing: canvas `99.7%` · ours `null`
-  - text "of model calls" · missing: canvas `of model calls` · ours `null`
-  - text "Missed" · missing: canvas `Missed` · ours `null`
-  - text "▲ 94" · missing: canvas `▲ 94` · ours `null`
-  - text "calls not captured" · missing: canvas `calls not captured` · ours `null`
-- ✕ PersonHeader/mixedNarrow: 
-  - root · box.h: canvas `294` · ours `238`
-  - text "Using since" · missing: canvas `Using since` · ours `null`
-  - text "Aug 2025" · missing: canvas `Aug 2025` · ours `null`
-  - text "15 mo" · missing: canvas `15 mo` · ours `null`
-  - text "7-day limit" · box.x: canvas `622.14` · ours `515.22`
-  - text "83%" · box.x: canvas `622.14` · ours `515.22`
-  - text "overage off" · box.x: canvas `622.14` · ours `515.22`
-  - text "Flags" · missing: canvas `Flags` · ours `null`
-  - text "1,108" · missing: canvas `1,108` · ours `null`
-  - text "12 changed today" · missing: canvas `12 changed today` · ours `null`
-  - text "Bypass" · missing: canvas `Bypass` · ours `null`
-  - text "99.7%" · missing: canvas `99.7%` · ours `null`
-  - text "of model calls" · missing: canvas `of model calls` · ours `null`
-  - text "Missed" · missing: canvas `Missed` · ours `null`
-  - text "▲ 94" · missing: canvas `▲ 94` · ours `null`
-  - text "calls not captured" · missing: canvas `calls not captured` · ours `null`
-  - text "Codex" · box.y: canvas `237` · ours `181`
-  - text "acct 9c2e…41" · box.y: canvas `259` · ours `203`
-  - text "Plan" · box.y: canvas `237` · ours `181`
-  - text "ChatGPT Plus" · box.y: canvas `251` · ours `195`
-  - text "5h window" · box.y: canvas `237` · ours `181`
-  - text "41%" · box.y: canvas `251` · ours `195`
-  - text "resets 22:40" · box.y: canvas `271` · ours `215`
-  - text "Week" · box.y: canvas `237` · ours `181`
-  - text "83%" · box.y: canvas `251` · ours `195`
-  - text "resets Nov 12" · box.y: canvas `271` · ours `215`
-  - text "Credits" · box.y: canvas `237` · ours `181`
-  - text "unlimited" · box.y: canvas `251` · ours `195`
-  - mark[3] · box.y: canvas `243` · ours `187`
-- ✓ PersonHeaderRow/common
-- ✓ PersonHeaderRow/commonMixed
-- ✓ PersonHeaderRow/commonNarrow
+- ◌ PersonHeader/codexOnly (illustrative, not measured)
+- ◌ PersonHeader/mixed (illustrative, not measured)
+- ◌ PersonHeader/mixedNarrow (illustrative, not measured)
+- ◌ PersonHeaderRow/common (illustrative, not measured)
+- ◌ PersonHeaderRow/commonMixed (illustrative, not measured)
+- ◌ PersonHeaderRow/commonNarrow (illustrative, not measured)
 - ✓ PersonIdentity/linked
 - ◌ PersonRow/linked (illustrative, not measured)
 - ◌ PersonRow/codexOnly (illustrative, not measured)
 - ◌ PersonRow/claudeCodeOnly (illustrative, not measured)
-- ✕ PersonRow/mixedCommon: 
-  - text "linked by email · 2 accounts · 3 devices" · missing: canvas `linked by email · 2 accounts · 3 devices` · ours `null`
-  - text "linked by email · 2 accounts" · extra: canvas `null` · ours `linked by email · 2 accounts`
-- ✕ PersonRow/codexCommon: 
-  - text "logan@… · 1 account · 1 device" · missing: canvas `logan@… · 1 account · 1 device` · ours `null`
-  - text "logan@… · 1 account" · extra: canvas `null` · ours `logan@… · 1 account`
-- ✕ PersonRow/chatCommon: 
-  - text "ChatGPT web · 1 device" · missing: canvas `ChatGPT web · 1 device` · ours `null`
-  - text "ChatGPT web" · extra: canvas `null` · ours `ChatGPT web`
-- ✕ PersonRow/codexView: 
-  - text "logan@… · 1 account · 1 device" · missing: canvas `logan@… · 1 account · 1 device` · ours `null`
-  - text "logan@… · 1 account" · extra: canvas `null` · ours `logan@… · 1 account`
-- ✓ PersonRow/codexViewLinked
-- ✕ PersonRow/claudeCodeView: 
-  - text "99.7%" · missing: canvas `99.7%` · ours `null`
-  - text "▲ 94" · missing: canvas `▲ 94` · ours `null`
-  - text "—" · extra: canvas `null` · ours `—`
-  - text "—" · extra: canvas `null` · ours `—`
-  - mark[3] · box.x: canvas `950.58` · ours `949.7`
-  - mark[4] · box.x: canvas `963.86` · ours `962.55`
-  - mark[5] · box.x: canvas `977.16` · ours `975.41`
-  - mark[6] · box.x: canvas `990.44` · ours `988.27`
-  - mark[7] · box.x: canvas `1003.73` · ours `1001.13`
-  - mark[8] · box.x: canvas `1017.02` · ours `1013.98`
-  - mark[9] · box.x: canvas `1030.31` · ours `1026.84`
-  - mark[10] · box.x: canvas `1043.59` · ours `1039.7`
-  - mark[11] · box.x: canvas `1056.88` · ours `1052.56`
-  - mark[12] · box.x: canvas `1070.16` · ours `1065.42`
-  - mark[13] · box.x: canvas `1083.44` · ours `1078.28`
-  - mark[14] · box.x: canvas `1096.72` · ours `1091.14`
-- ✕ PersonRow/default: 
-  - text "name unknown" · box.w: canvas `236.84` · ours `235.47`
-  - text "email not seen · 1 account · 1 device" · missing: canvas `email not seen · 1 account · 1 device` · ours `null`
-  - text "Claude Code" · box.x: canvas `260.84` · ours `259.47`
-  - text "Nov 3 02:15" · box.w: canvas `94.73` · ours `94.19`
-  - text "Nov 3 02:15" · box.x: canvas `519.16` · ours `516.34`
-  - text "1" · box.x: canvas `625.89` · ours `622.53`
-  - text "1" · box.x: canvas `704.2` · ours `700.47`
-  - text "1.8k out" · box.x: canvas `782.52` · ours `778.41`
-  - text "—" · box.x: canvas `1051.78` · ours `1047.17`
-  - text "—" · color: canvas `rgb(230, 227, 219)` · ours `rgb(163, 169, 173)`
-  - text "0" · missing: canvas `0` · ours `null`
-  - text "email not seen · 1 account" · extra: canvas `null` · ours `email not seen · 1 account`
-  - text "—" · extra: canvas `null` · ours `—`
-  - mark[0] · box.x: canvas `267.84` · ours `266.47`
-  - mark[1] · box.x: canvas `879.78` · ours `875.17`
-  - mark[2] · box.x: canvas `891.34` · ours `886.73`
-  - mark[3] · box.x: canvas `902.92` · ours `898.31`
-  - mark[4] · box.x: canvas `914.48` · ours `909.88`
-  - mark[5] · box.x: canvas `926.06` · ours `921.45`
-  - mark[6] · box.x: canvas `937.63` · ours `933.02`
-  - mark[7] · box.x: canvas `949.2` · ours `944.59`
-  - mark[8] · box.x: canvas `960.77` · ours `956.16`
-  - mark[9] · box.x: canvas `972.34` · ours `967.73`
-  - mark[10] · box.x: canvas `983.91` · ours `979.3`
-  - mark[11] · box.x: canvas `995.48` · ours `990.88`
-  - mark[12] · box.x: canvas `1007.05` · ours `1002.44`
-  - mark[13] · box.x: canvas `1018.63` · ours `1014.02`
-  - mark[14] · box.x: canvas `1030.2` · ours `1025.59`
-- ✕ PersonRow/hover: 
-  - text "name unknown" · box.w: canvas `236.84` · ours `235.47`
-  - text "email not seen · 1 account · 1 device" · missing: canvas `email not seen · 1 account · 1 device` · ours `null`
-  - text "Claude Code" · box.x: canvas `260.84` · ours `259.47`
-  - text "Nov 3 02:15" · box.w: canvas `94.73` · ours `94.19`
-  - text "Nov 3 02:15" · box.x: canvas `519.16` · ours `516.34`
-  - text "1" · box.x: canvas `625.89` · ours `622.53`
-  - text "1" · box.x: canvas `704.2` · ours `700.47`
-  - text "1.8k out" · box.x: canvas `782.52` · ours `778.41`
-  - text "—" · box.x: canvas `1051.78` · ours `1047.17`
-  - text "—" · color: canvas `rgb(230, 227, 219)` · ours `rgb(163, 169, 173)`
-  - text "0" · missing: canvas `0` · ours `null`
-  - text "email not seen · 1 account" · extra: canvas `null` · ours `email not seen · 1 account`
-  - text "—" · extra: canvas `null` · ours `—`
-  - mark[0] · box.x: canvas `267.84` · ours `266.47`
-  - mark[1] · box.x: canvas `879.78` · ours `875.17`
-  - mark[2] · box.x: canvas `891.34` · ours `886.73`
-  - mark[3] · box.x: canvas `902.92` · ours `898.31`
-  - mark[4] · box.x: canvas `914.48` · ours `909.88`
-  - mark[5] · box.x: canvas `926.06` · ours `921.45`
-  - mark[6] · box.x: canvas `937.63` · ours `933.02`
-  - mark[7] · box.x: canvas `949.2` · ours `944.59`
-  - mark[8] · box.x: canvas `960.77` · ours `956.16`
-  - mark[9] · box.x: canvas `972.34` · ours `967.73`
-  - mark[10] · box.x: canvas `983.91` · ours `979.3`
-  - mark[11] · box.x: canvas `995.48` · ours `990.88`
-  - mark[12] · box.x: canvas `1007.05` · ours `1002.44`
-  - mark[13] · box.x: canvas `1018.63` · ours `1014.02`
-  - mark[14] · box.x: canvas `1030.2` · ours `1025.59`
-- ✕ PersonRow/focus: 
-  - text "name unknown" · box.w: canvas `236.84` · ours `235.47`
-  - text "email not seen · 1 account · 1 device" · missing: canvas `email not seen · 1 account · 1 device` · ours `null`
-  - text "Claude Code" · box.x: canvas `260.84` · ours `259.47`
-  - text "Nov 3 02:15" · box.w: canvas `94.73` · ours `94.19`
-  - text "Nov 3 02:15" · box.x: canvas `519.16` · ours `516.34`
-  - text "1" · box.x: canvas `625.89` · ours `622.53`
-  - text "1" · box.x: canvas `704.2` · ours `700.47`
-  - text "1.8k out" · box.x: canvas `782.52` · ours `778.41`
-  - text "—" · box.x: canvas `1051.78` · ours `1047.17`
-  - text "—" · color: canvas `rgb(230, 227, 219)` · ours `rgb(163, 169, 173)`
-  - text "0" · missing: canvas `0` · ours `null`
-  - text "email not seen · 1 account" · extra: canvas `null` · ours `email not seen · 1 account`
-  - text "—" · extra: canvas `null` · ours `—`
-  - mark[0] · box.x: canvas `267.84` · ours `266.47`
-  - mark[1] · box.x: canvas `879.78` · ours `875.17`
-  - mark[2] · box.x: canvas `891.34` · ours `886.73`
-  - mark[3] · box.x: canvas `902.92` · ours `898.31`
-  - mark[4] · box.x: canvas `914.48` · ours `909.88`
-  - mark[5] · box.x: canvas `926.06` · ours `921.45`
-  - mark[6] · box.x: canvas `937.63` · ours `933.02`
-  - mark[7] · box.x: canvas `949.2` · ours `944.59`
-  - mark[8] · box.x: canvas `960.77` · ours `956.16`
-  - mark[9] · box.x: canvas `972.34` · ours `967.73`
-  - mark[10] · box.x: canvas `983.91` · ours `979.3`
-  - mark[11] · box.x: canvas `995.48` · ours `990.88`
-  - mark[12] · box.x: canvas `1007.05` · ours `1002.44`
-  - mark[13] · box.x: canvas `1018.63` · ours `1014.02`
-  - mark[14] · box.x: canvas `1030.2` · ours `1025.59`
+- ◌ PersonRow/mixedCommon (illustrative, not measured)
+- ◌ PersonRow/codexCommon (illustrative, not measured)
+- ◌ PersonRow/chatCommon (illustrative, not measured)
+- ◌ PersonRow/codexView (illustrative, not measured)
+- ◌ PersonRow/codexViewLinked (illustrative, not measured)
+- ◌ PersonRow/claudeCodeView (illustrative, not measured)
+- ◌ PersonRow/default (illustrative, not measured)
+- ◌ PersonRow/hover (illustrative, not measured)
+- ◌ PersonRow/focus (illustrative, not measured)
 - ◌ PersonRow/liveCoverageGap (illustrative, not measured)
-- ✕ PersonRow/multiAgentEstimated: 
-  - text "Dana Ruiz" · box.w: canvas `236.84` · ours `235.47`
-  - text "dana@example.com · linked by email" · box.w: canvas `236.84` · ours `235.47`
-  - text "Codex" · box.x: canvas `260.84` · ours `259.47`
-  - text "ChatGPT" · box.x: canvas `325.05` · ours `323.67`
-  - text "4 min ago" · box.w: canvas `94.73` · ours `94.19`
-  - text "4 min ago" · box.x: canvas `519.16` · ours `516.34`
-  - text "9" · box.x: canvas `625.89` · ours `622.53`
-  - text "74" · box.x: canvas `704.2` · ours `700.47`
-  - text "≈ 610k out" · box.x: canvas `782.52` · ours `778.41`
-  - text "—" · box.x: canvas `1051.78` · ours `1047.17`
-  - text "—" · color: canvas `rgb(230, 227, 219)` · ours `rgb(163, 169, 173)`
-  - text "—" · box.w: canvas `79.58` · ours `84.77`
-  - text "—" · box.x: canvas `1149.05` · ours `1143.94`
-  - mark[0] · box.x: canvas `267.84` · ours `266.47`
-  - mark[1] · box.x: canvas `332.05` · ours `330.67`
-  - mark[2] · box.x: canvas `879.78` · ours `875.17`
-  - mark[3] · box.x: canvas `891.34` · ours `886.73`
-  - mark[4] · box.x: canvas `902.92` · ours `898.31`
-  - mark[5] · box.x: canvas `914.48` · ours `909.88`
-  - mark[6] · box.x: canvas `926.06` · ours `921.45`
-  - mark[7] · box.x: canvas `937.63` · ours `933.02`
-  - mark[8] · box.x: canvas `949.2` · ours `944.59`
-  - mark[9] · box.x: canvas `960.77` · ours `956.16`
-  - mark[10] · box.x: canvas `972.34` · ours `967.73`
-  - mark[11] · box.x: canvas `983.91` · ours `979.3`
-  - mark[12] · box.x: canvas `995.48` · ours `990.88`
-  - mark[13] · box.x: canvas `1007.05` · ours `1002.44`
-  - mark[14] · box.x: canvas `1018.63` · ours `1014.02`
-  - mark[15] · box.x: canvas `1030.2` · ours `1025.59`
-- ✕ PersonRow/noTokenCounts: 
-  - text "name unknown" · box.w: canvas `236.84` · ours `235.47`
-  - text "ChatGPT web · 1 device" · box.w: canvas `236.84` · ours `235.47`
-  - text "ChatGPT" · box.x: canvas `260.84` · ours `259.47`
-  - text "Nov 3 09:12" · box.w: canvas `94.73` · ours `94.19`
-  - text "Nov 3 09:12" · box.x: canvas `519.16` · ours `516.34`
-  - text "4" · box.x: canvas `625.89` · ours `622.53`
-  - text "19" · box.x: canvas `704.2` · ours `700.47`
-  - text "—" · box.x: canvas `782.52` · ours `778.41`
-  - text "—" · box.x: canvas `1051.78` · ours `1047.17`
-  - text "—" · color: canvas `rgb(230, 227, 219)` · ours `rgb(163, 169, 173)`
-  - text "—" · box.w: canvas `79.58` · ours `84.77`
-  - text "—" · box.x: canvas `1149.05` · ours `1143.94`
-  - mark[0] · box.x: canvas `267.84` · ours `266.47`
-  - mark[1] · box.x: canvas `879.78` · ours `875.17`
-  - mark[2] · box.x: canvas `891.34` · ours `886.73`
-  - mark[3] · box.x: canvas `902.92` · ours `898.31`
-  - mark[4] · box.x: canvas `914.48` · ours `909.88`
-  - mark[5] · box.x: canvas `926.06` · ours `921.45`
-  - mark[6] · box.x: canvas `937.63` · ours `933.02`
-  - mark[7] · box.x: canvas `949.2` · ours `944.59`
-  - mark[8] · box.x: canvas `960.77` · ours `956.16`
-  - mark[9] · box.x: canvas `972.34` · ours `967.73`
-  - mark[10] · box.x: canvas `983.91` · ours `979.3`
-  - mark[11] · box.x: canvas `995.48` · ours `990.88`
-  - mark[12] · box.x: canvas `1007.05` · ours `1002.44`
-  - mark[13] · box.x: canvas `1018.63` · ours `1014.02`
-  - mark[14] · box.x: canvas `1030.2` · ours `1025.59`
-- ✕ PersonRow/loading: 
-  - mark[0] · box.w: canvas `142.09` · ours `141.28`
-  - mark[1] · box.w: canvas `165.78` · ours `164.83`
-  - mark[2] · box.x: canvas `260.84` · ours `259.47`
-  - mark[3] · box.x: canvas `519.16` · ours `516.34`
-  - mark[4] · box.x: canvas `662.2` · ours `658.47`
-  - mark[5] · box.x: canvas `740.52` · ours `736.41`
-  - mark[6] · box.x: canvas `813.78` · ours `809.17`
-  - mark[7] · box.x: canvas `879.78` · ours `875.17`
-  - mark[8] · box.x: canvas `1093.05` · ours `1087.94`
+- ◌ PersonRow/multiAgentEstimated (illustrative, not measured)
+- ◌ PersonRow/noTokenCounts (illustrative, not measured)
+- ◌ PersonRow/loading (illustrative, not measured)
 - ✓ ProgressBar/refetching
 - ✓ ProgressBar/slow
 - ✓ ProgressBar/pagination
@@ -488,17 +387,46 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ ProviderMark/codexSessionHeader
 - ✓ RangeReadout/withClear (18 accepted deviations)
 - ✓ RangeReadout/wholeSession (18 accepted deviations)
-- ✓ RangeReadout/range
-- ✓ RangeReadout/live (4 accepted deviations)
+- ✕ RangeReadout/range: 
+  - text "4 turns" · missing: canvas `4 turns` · ours `null`
+  - text "96 steps" · missing: canvas `96 steps` · ours `null`
+  - text "170 requests" · missing: canvas `170 requests` · ours `null`
+  - text "1 compaction" · missing: canvas `1 compaction` · ours `null`
+  - text "4 prompts" · extra: canvas `null` · ours `4 prompts`
+  - text "96 model calls" · extra: canvas `null` · ours `96 model calls`
+  - text "2,412 events" · extra: canvas `null` · ours `2,412 events`
+- ✓ RangeReadout/live (11 accepted deviations)
 - ✓ RangeReadout/empty (4 accepted deviations)
+- ✓ ReasonChip/no_lookup
+- ✓ ReasonChip/refused
+- ✓ ReasonChip/invalid
+- ✓ ReasonChip/unreachable
+- ✓ ReasonChip/unexpected
+- ✓ ReasonChip/pending
+- ✓ ReasonChip/inHover
+- ✓ ReasonChip/inFocus
+- ✓ ReasonChip/inNoDirectory
 - ✓ RegionState/firstLoad
 - ✓ RegionState/refetching
 - ✓ RegionState/slow
 - ✓ RegionState/errorStale
 - ✓ RegionState/errorEmpty
 - ✓ RegionState/empty
-- ✓ RepoRow/open
-- ✓ RepoRow/collapsed
+- ✕ RepoRow/open: 
+  - text "1 session" · box.w: canvas `92` · ours `112`
+  - text "aintercept" · box.x: canvas `164` · ours `162`
+  - text "· partner-readiness" · box.x: canvas `246.5` · ours `244.5`
+  - text "34" · box.x: canvas `436` · ours `434`
+  - text "6h 12m" · box.x: canvas `508` · ours `506`
+  - text "edited 23 files · 2 commits · npm test ×41 (9 failed) · PR #2 open" · box.w: canvas `646` · ours `648`
+  - text "edited 23 files · 2 commits · npm test ×41 (9 failed) · PR #2 open" · box.x: canvas `590` · ours `588`
+- ✕ RepoRow/collapsed: 
+  - text "10 sessions" · box.w: canvas `92` · ours `112`
+  - text "no repo in the conversation" · box.x: canvas `164` · ours `162`
+  - text "32" · box.x: canvas `436` · ours `434`
+  - text "3h 28m" · box.x: canvas `508` · ours `506`
+  - text "read 210 files · edited 18 files · used 6 MCP servers" · box.w: canvas `646` · ours `648`
+  - text "read 210 files · edited 18 files · used 6 MCP servers" · box.x: canvas `590` · ours `588`
 - ✓ ContentRow/shapeOnly
 - ✓ ContentRow/notRetained
 - ✓ ContentRow/toolCall
@@ -602,63 +530,39 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ◌ SessionRow/codexFork (illustrative, not measured)
 - ◌ SessionRow/partialCapture (illustrative, not measured)
 - ◌ SessionRow/pendingNavigation (illustrative, not measured)
-- ✕ SessionRow/mixedClaudeCode: 
-  - text "↯1 ✕1" · missing: canvas `↯1 ✕1` · ours `null`
-  - text "✕1" · extra: canvas `null` · ours `✕1`
-- ✓ SessionRow/mixedCodexParent
-- ✓ SessionRow/mixedCodexChild
-- ✓ SessionRow/mixedCodexReview
-- ✕ SessionRow/mixedCodexFork: 
-  - text "▲2" · missing: canvas `▲2` · ours `null`
-- ✓ SessionRow/mixedCodexUntitled
+- ◌ SessionRow/mixedClaudeCode (illustrative, not measured)
+- ◌ SessionRow/mixedCodexParent (illustrative, not measured)
+- ◌ SessionRow/mixedCodexChild (illustrative, not measured)
+- ◌ SessionRow/mixedCodexReview (illustrative, not measured)
+- ◌ SessionRow/mixedCodexFork (illustrative, not measured)
+- ◌ SessionRow/mixedCodexUntitled (illustrative, not measured)
 - ◌ SessionRow/liveGap (illustrative, not measured)
-- ✕ SessionRow/ended: 
-  - text "Added CSV export; tests pass" · box.w: canvas `226` · ours `482`
-  - text "8" · box.x: canvas `628` · ours `884`
-  - text "3h 30m" · box.x: canvas `704` · ours `960`
-  - text "282" · box.x: canvas `780` · ours `1036`
-  - text "—" · missing: canvas `—` · ours `null`
-  - text "0%" · missing: canvas `0%` · ours `null`
-  - text "0" · missing: canvas `0` · ours `null`
-- ✕ SessionRow/hover: 
-  - text "Added CSV export; tests pass" · box.w: canvas `226` · ours `482`
-  - text "8" · box.x: canvas `628` · ours `884`
-  - text "3h 30m" · box.x: canvas `704` · ours `960`
-  - text "282" · box.x: canvas `780` · ours `1036`
-  - text "—" · missing: canvas `—` · ours `null`
-  - text "0%" · missing: canvas `0%` · ours `null`
-  - text "0" · missing: canvas `0` · ours `null`
-- ✕ SessionRow/fieldsMissing: 
-  - text "identity and repo not parsed (pre-Nov 2)" · box.w: canvas `226` · ours `482`
-  - text "1" · box.x: canvas `628` · ours `884`
-  - text "24m 0s" · box.x: canvas `704` · ours `960`
-  - text "4" · box.x: canvas `780` · ours `1036`
-  - text "—" · missing: canvas `—` · ours `null`
-  - text "—" · missing: canvas `—` · ours `null`
-  - text "—" · missing: canvas `—` · ours `null`
+- ◌ SessionRow/ended (illustrative, not measured)
+- ◌ SessionRow/hover (illustrative, not measured)
+- ◌ SessionRow/fieldsMissing (illustrative, not measured)
 - ◌ SessionRow/noRecapLabel (illustrative, not measured)
-- ✕ SessionRow/hoverLinked: 
-  - text "Added CSV export; tests pass" · box.w: canvas `346` · ours `602`
-  - text "8" · box.x: canvas `748` · ours `1004`
-  - text "3h 30m" · box.x: canvas `824` · ours `1080`
-  - text "282" · box.x: canvas `900` · ours `1156`
-  - text "—" · missing: canvas `—` · ours `null`
-  - text "0%" · missing: canvas `0%` · ours `null`
-  - text "0" · missing: canvas `0` · ours `null`
+- ◌ SessionRow/hoverLinked (illustrative, not measured)
 - ✓ SessionRow/workDefault
-- ✕ SessionRow/workPlain: 
-  - text "48m" · missing: canvas `48m` · ours `null`
-  - text "48m 0s" · extra: canvas `null` · ours `48m 0s`
+- ✓ SessionRow/workPlain
 - ✓ SessionRow/workWithContent
-- ✕ SessionTable/mixed: 
-  - text "↯1 ✕1" · missing: canvas `↯1 ✕1` · ours `null`
-  - text "✕1" · box.y: canvas `65.25` · ours `30.75`
-  - text "▲2" · missing: canvas `▲2` · ours `null`
-  - text "✕1" · box.y: canvas `203.25` · ours `65.25`
-  - text "✕1" · extra: canvas `null` · ours `✕1`
-- ✓ SessionTabs/withHints
-- ✓ TabHint
+- ◌ SessionTable/mixed (illustrative, not measured)
+- ✕ SessionTabs/withHints: 
+  - root · box.h: canvas `60` · ours `61`
+  - text "Turns · 1" · missing: canvas `Turns · 1` · ours `null`
+  - text "Requests · 615" · missing: canvas `Requests · 615` · ours `null`
+  - text "Raw" · box.x: canvas `188.53` · ours `496.19`
+  - text "What Logan asked, and the work each one started: one turn, its 203 model calls as steps." · missing: canvas `What Logan asked, and the work each one started: one turn, its 203 model calls as steps.` · ours `null`
+  - text "Prompts" · extra: canvas `null` · ours `Prompts`
+  - text "1 · 203 steps" · extra: canvas `null` · ours `1 · 203 steps`
+  - text "Requests" · extra: canvas `null` · ours `Requests`
+  - text "203 calls · 412 other" · extra: canvas `null` · ours `203 calls · 412 other`
+  - text "Events" · extra: canvas `null` · ours `Events`
+  - text "58" · extra: canvas `null` · ours `58`
+  - text "What Logan asked, and the work each message started: one prompt, its 203 model calls as steps. Codex calls a prompt a turn." · extra: canvas `null` · ours `What Logan asked, and the work each message started: one prompt, its 203 model calls as steps. Codex calls a prompt a turn.`
+- ✕ TabHint: 
+  - root · text: canvas `What Logan asked, and the work each one started: one turn, its 203 model calls as steps.` · ours `What Logan asked, and the work each message started: one prompt, its 203 model calls as steps. Codex calls a prompt a turn.`
 - ✓ TabHint/requests
+- ✓ ShareBar/regression
 - ✓ Skeleton/personTimeline
 - ✓ Skeleton/sessionTimeline
 - ✓ Skeleton/line
@@ -752,13 +656,8 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ◌ FrictionRow/frustrated (illustrative, not measured)
 - ✓ FrictionRow/interrupted (1 accepted deviation)
 - ◌ FrictionRow/destructive (illustrative, not measured)
-- ✕ FrictionRow/interruptedSpec: 
-  - text "✕" · white-space: canvas `normal` · ours `nowrap`
-  - text "✕" · white-space: canvas `normal` · ours `nowrap`
-- ✕ FrictionRow/failedCalls: 
-  - text "!2" · white-space: canvas `normal` · ours `nowrap`
-  - text "!" · white-space: canvas `normal` · ours `nowrap`
-  - text "!" · white-space: canvas `normal` · ours `nowrap`
+- ✓ FrictionRow/interruptedSpec
+- ✓ FrictionRow/failedCalls
 - ✓ Lane/codexPrompts
 - ✓ Lane/codexModelCalls
 - ✓ Lane/codexFriction
@@ -793,112 +692,199 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ Lane/modelCallsFocus (48 accepted deviations)
 - ✓ Lane/modelCallsPressed (48 accepted deviations)
 - ✓ Lane/sessionsFocus (1 accepted deviation)
-- ✕ Lane/frictionTwoRows: 
-  - text "! failed calls 5" · missing: canvas `! failed calls 5` · ours `null`
-  - text "✕" · white-space: canvas `normal` · ours `nowrap`
-  - text "✕" · white-space: canvas `normal` · ours `nowrap`
-  - text "!2" · white-space: canvas `normal` · ours `nowrap`
-  - text "!" · white-space: canvas `normal` · ours `nowrap`
-  - text "!" · white-space: canvas `normal` · ours `nowrap`
-  - text "! failed calls 4" · extra: canvas `null` · ours `! failed calls 4`
+- ✓ Lane/frictionTwoRows
 - ✓ Lane/turnsSpec
 - ✕ Lane/workSpec: 
-  - mark[0] · box.w: canvas `14.52` · ours `18.36`
-  - mark[1] · box.w: canvas `14.52` · ours `18.36`
-  - mark[2] · box.w: canvas `14.52` · ours `18.36`
-  - mark[3] · box.w: canvas `14.52` · ours `18.36`
-  - mark[4] · box.w: canvas `14.52` · ours `18.36`
-  - mark[5] · box.w: canvas `14.52` · ours `18.36`
-  - mark[6] · box.w: canvas `14.52` · ours `18.36`
-  - mark[7] · box.w: canvas `14.52` · ours `18.36`
-  - mark[8] · box.w: canvas `14.52` · ours `18.36`
-  - mark[9] · box.w: canvas `14.52` · ours `18.36`
-  - mark[10] · box.w: canvas `14.52` · ours `18.36`
-  - mark[11] · box.w: canvas `14.52` · ours `18.36`
-  - mark[12] · box.w: canvas `14.52` · ours `18.36`
-  - mark[13] · box.w: canvas `14.52` · ours `18.36`
-  - mark[14] · box.w: canvas `14.52` · ours `18.36`
-  - mark[15] · box.w: canvas `14.52` · ours `18.36`
-  - mark[16] · box.w: canvas `14.52` · ours `18.36`
-  - mark[17] · box.w: canvas `14.52` · ours `18.36`
-  - mark[18] · box.w: canvas `14.52` · ours `18.36`
-  - mark[19] · box.w: canvas `14.52` · ours `18.36`
-  - mark[20] · box.w: canvas `14.52` · ours `18.36`
-  - mark[21] · box.w: canvas `14.52` · ours `18.36`
-  - mark[22] · box.w: canvas `14.52` · ours `18.36`
-  - mark[23] · box.w: canvas `14.52` · ours `18.36`
-  - mark[24] · box.w: canvas `14.52` · ours `18.36`
-  - mark[25] · box.w: canvas `14.52` · ours `18.36`
-  - mark[26] · box.w: canvas `14.52` · ours `18.36`
-  - mark[27] · box.w: canvas `14.52` · ours `18.36`
-  - mark[28] · box.w: canvas `14.52` · ours `18.36`
-  - mark[29] · box.w: canvas `14.52` · ours `18.36`
-  - mark[30] · box.w: canvas `14.52` · ours `18.36`
-  - mark[31] · box.w: canvas `14.52` · ours `18.36`
-  - mark[32] · box.w: canvas `14.52` · ours `18.36`
-  - mark[33] · box.w: canvas `14.52` · ours `18.36`
-  - mark[34] · box.w: canvas `14.52` · ours `18.36`
-  - mark[35] · box.w: canvas `14.52` · ours `18.36`
-  - mark[36] · box.w: canvas `14.52` · ours `18.36`
-  - mark[37] · box.w: canvas `14.52` · ours `18.36`
-  - mark[38] · box.w: canvas `14.52` · ours `18.36`
-  - mark[39] · box.w: canvas `14.52` · ours `18.36`
-  - mark[40] · box.w: canvas `14.52` · ours `18.36`
-  - mark[41] · box.w: canvas `14.52` · ours `18.36`
-  - mark[42] · box.w: canvas `14.52` · ours `18.36`
-  - mark[43] · box.w: canvas `14.52` · ours `18.36`
-  - mark[44] · box.w: canvas `14.52` · ours `18.36`
-  - mark[45] · box.w: canvas `14.52` · ours `18.36`
-  - mark[46] · box.w: canvas `14.52` · ours `18.36`
-  - mark[47] · box.w: canvas `14.52` · ours `18.36`
-  - mark[48] · box.w: canvas `14.52` · ours `18.36`
-  - mark[49] · box.w: canvas `14.52` · ours `18.36`
-  - mark[50] · box.w: canvas `14.52` · ours `18.36`
-  - mark[51] · box.w: canvas `14.52` · ours `18.36`
-  - mark[52] · box.w: canvas `14.52` · ours `18.36`
-  - mark[53] · box.w: canvas `14.52` · ours `18.36`
-  - mark[54] · box.w: canvas `14.52` · ours `18.36`
-  - mark[55] · box.w: canvas `14.52` · ours `18.36`
-  - mark[56] · box.w: canvas `14.52` · ours `18.36`
-  - mark[57] · box.w: canvas `14.52` · ours `18.36`
-  - mark[58] · box.w: canvas `14.52` · ours `18.36`
-  - mark[59] · box.w: canvas `14.52` · ours `18.36`
-  - mark[60] · box.w: canvas `14.52` · ours `18.36`
-  - mark[61] · box.w: canvas `14.52` · ours `18.36`
-  - mark[62] · box.w: canvas `14.52` · ours `18.36`
-  - mark[63] · box.w: canvas `14.52` · ours `18.36`
-  - mark[64] · box.w: canvas `14.52` · ours `18.36`
-  - mark[65] · box.w: canvas `14.52` · ours `18.36`
-  - mark[66] · box.w: canvas `14.52` · ours `18.36`
-  - mark[67] · box.w: canvas `14.52` · ours `18.36`
-  - mark[68] · box.w: canvas `14.52` · ours `18.36`
-  - mark[69] · box.w: canvas `14.52` · ours `18.36`
-  - mark[70] · box.w: canvas `14.52` · ours `18.36`
-  - mark[71] · box.w: canvas `14.52` · ours `18.36`
-  - mark[72] · box.w: canvas `14.52` · ours `18.36`
-  - mark[73] · box.w: canvas `14.52` · ours `18.36`
-  - mark[74] · box.w: canvas `14.52` · ours `18.36`
-  - mark[75] · box.w: canvas `14.52` · ours `18.36`
-  - mark[76] · box.w: canvas `14.52` · ours `18.36`
-  - mark[77] · box.w: canvas `14.52` · ours `18.36`
-  - mark[78] · box.w: canvas `14.52` · ours `18.36`
-  - mark[79] · box.w: canvas `14.52` · ours `18.36`
-  - mark[80] · box.w: canvas `14.52` · ours `18.36`
-  - mark[81] · box.w: canvas `14.52` · ours `18.36`
-  - mark[82] · box.w: canvas `14.52` · ours `18.36`
-  - mark[83] · box.w: canvas `14.52` · ours `18.36`
-  - mark[84] · box.w: canvas `14.52` · ours `18.36`
-  - mark[85] · box.w: canvas `14.52` · ours `18.36`
-  - mark[86] · box.w: canvas `14.52` · ours `18.36`
-  - mark[87] · box.w: canvas `14.52` · ours `18.36`
-  - mark[88] · box.w: canvas `14.52` · ours `18.36`
-  - mark[89] · box.w: canvas `14.52` · ours `18.36`
-  - mark[90] · box.w: canvas `14.52` · ours `18.36`
-  - mark[91] · box.w: canvas `14.52` · ours `18.36`
-  - mark[92] · box.w: canvas `14.52` · ours `18.36`
-  - mark[93] · box.w: canvas `14.52` · ours `18.36`
-  - mark[94] · box.w: canvas `14.52` · ours `18.36`
-  - mark[95] · box.w: canvas `14.52` · ours `18.36`
+  - mark[0] · box.w: canvas `19.19` · ours `18.36`
+  - mark[1] · box.w: canvas `19.19` · ours `18.36`
+  - mark[2] · box.w: canvas `19.19` · ours `18.36`
+  - mark[2] · box.x: canvas `152.19` · ours `151.36`
+  - mark[3] · box.w: canvas `19.19` · ours `18.36`
+  - mark[3] · box.x: canvas `152.19` · ours `151.36`
+  - mark[4] · box.w: canvas `19.19` · ours `18.36`
+  - mark[4] · box.x: canvas `172.39` · ours `170.72`
+  - mark[5] · box.w: canvas `19.19` · ours `18.36`
+  - mark[5] · box.x: canvas `172.39` · ours `170.72`
+  - mark[6] · box.w: canvas `19.19` · ours `18.36`
+  - mark[6] · box.x: canvas `233` · ours `228.8`
+  - mark[7] · box.w: canvas `19.19` · ours `18.36`
+  - mark[7] · box.x: canvas `233` · ours `228.8`
+  - mark[8] · box.w: canvas `19.19` · ours `18.36`
+  - mark[8] · box.x: canvas `253.19` · ours `248.16`
+  - mark[9] · box.w: canvas `19.19` · ours `18.36`
+  - mark[9] · box.x: canvas `253.19` · ours `248.16`
+  - mark[10] · box.w: canvas `19.19` · ours `18.36`
+  - mark[10] · box.x: canvas `273.39` · ours `267.52`
+  - mark[11] · box.w: canvas `19.19` · ours `18.36`
+  - mark[11] · box.x: canvas `273.39` · ours `267.52`
+  - mark[12] · box.w: canvas `19.19` · ours `18.36`
+  - mark[12] · box.x: canvas `293.59` · ours `286.88`
+  - mark[13] · box.w: canvas `19.19` · ours `18.36`
+  - mark[13] · box.x: canvas `293.59` · ours `286.88`
+  - mark[14] · box.w: canvas `19.19` · ours `18.36`
+  - mark[14] · box.x: canvas `313.8` · ours `306.23`
+  - mark[15] · box.w: canvas `19.19` · ours `18.36`
+  - mark[15] · box.x: canvas `313.8` · ours `306.23`
+  - mark[16] · box.w: canvas `19.19` · ours `18.36`
+  - mark[16] · box.x: canvas `334` · ours `325.59`
+  - mark[17] · box.w: canvas `19.19` · ours `18.36`
+  - mark[17] · box.x: canvas `334` · ours `325.59`
+  - mark[18] · box.w: canvas `19.19` · ours `18.36`
+  - mark[18] · box.x: canvas `354.19` · ours `344.95`
+  - mark[19] · box.w: canvas `19.19` · ours `18.36`
+  - mark[19] · box.x: canvas `354.19` · ours `344.95`
+  - mark[20] · box.w: canvas `19.19` · ours `18.36`
+  - mark[20] · box.x: canvas `374.39` · ours `364.31`
+  - mark[21] · box.w: canvas `19.19` · ours `18.36`
+  - mark[21] · box.x: canvas `374.39` · ours `364.31`
+  - mark[22] · box.w: canvas `19.19` · ours `18.36`
+  - mark[22] · box.x: canvas `435` · ours `422.39`
+  - mark[23] · box.w: canvas `19.19` · ours `18.36`
+  - mark[23] · box.x: canvas `435` · ours `422.39`
+  - mark[24] · box.w: canvas `19.19` · ours `18.36`
+  - mark[24] · box.x: canvas `455.19` · ours `441.75`
+  - mark[25] · box.w: canvas `19.19` · ours `18.36`
+  - mark[25] · box.x: canvas `455.19` · ours `441.75`
+  - mark[26] · box.w: canvas `19.19` · ours `18.36`
+  - mark[26] · box.x: canvas `475.39` · ours `461.11`
+  - mark[27] · box.w: canvas `19.19` · ours `18.36`
+  - mark[27] · box.x: canvas `475.39` · ours `461.11`
+  - mark[28] · box.w: canvas `19.19` · ours `18.36`
+  - mark[28] · box.x: canvas `495.59` · ours `480.47`
+  - mark[29] · box.w: canvas `19.19` · ours `18.36`
+  - mark[29] · box.x: canvas `495.59` · ours `480.47`
+  - mark[30] · box.w: canvas `19.19` · ours `18.36`
+  - mark[30] · box.x: canvas `515.8` · ours `499.83`
+  - mark[31] · box.w: canvas `19.19` · ours `18.36`
+  - mark[31] · box.x: canvas `515.8` · ours `499.83`
+  - mark[32] · box.w: canvas `19.19` · ours `18.36`
+  - mark[32] · box.x: canvas `536` · ours `519.19`
+  - mark[33] · box.w: canvas `19.19` · ours `18.36`
+  - mark[33] · box.x: canvas `536` · ours `519.19`
+  - mark[34] · box.w: canvas `19.19` · ours `18.36`
+  - mark[34] · box.x: canvas `556.19` · ours `538.55`
+  - mark[35] · box.w: canvas `19.19` · ours `18.36`
+  - mark[35] · box.x: canvas `556.19` · ours `538.55`
+  - mark[36] · box.w: canvas `19.19` · ours `18.36`
+  - mark[36] · box.x: canvas `576.39` · ours `557.91`
+  - mark[37] · box.w: canvas `19.19` · ours `18.36`
+  - mark[37] · box.x: canvas `576.39` · ours `557.91`
+  - mark[38] · box.w: canvas `19.19` · ours `18.36`
+  - mark[38] · box.x: canvas `637` · ours `616`
+  - mark[39] · box.w: canvas `19.19` · ours `18.36`
+  - mark[39] · box.x: canvas `637` · ours `616`
+  - mark[40] · box.w: canvas `19.19` · ours `18.36`
+  - mark[40] · box.x: canvas `657.19` · ours `635.36`
+  - mark[41] · box.w: canvas `19.19` · ours `18.36`
+  - mark[41] · box.x: canvas `657.19` · ours `635.36`
+  - mark[42] · box.w: canvas `19.19` · ours `18.36`
+  - mark[42] · box.x: canvas `677.39` · ours `654.72`
+  - mark[43] · box.w: canvas `19.19` · ours `18.36`
+  - mark[43] · box.x: canvas `677.39` · ours `654.72`
+  - mark[44] · box.w: canvas `19.19` · ours `18.36`
+  - mark[44] · box.x: canvas `697.59` · ours `674.08`
+  - mark[45] · box.w: canvas `19.19` · ours `18.36`
+  - mark[45] · box.x: canvas `697.59` · ours `674.08`
+  - mark[46] · box.w: canvas `19.19` · ours `18.36`
+  - mark[46] · box.x: canvas `717.8` · ours `693.44`
+  - mark[47] · box.w: canvas `19.19` · ours `18.36`
+  - mark[47] · box.x: canvas `717.8` · ours `693.44`
+  - mark[48] · box.w: canvas `19.19` · ours `18.36`
+  - mark[48] · box.x: canvas `738` · ours `712.8`
+  - mark[49] · box.w: canvas `19.19` · ours `18.36`
+  - mark[49] · box.x: canvas `738` · ours `712.8`
+  - mark[50] · box.w: canvas `19.19` · ours `18.36`
+  - mark[50] · box.x: canvas `758.19` · ours `732.16`
+  - mark[51] · box.w: canvas `19.19` · ours `18.36`
+  - mark[51] · box.x: canvas `758.19` · ours `732.16`
+  - mark[52] · box.w: canvas `19.19` · ours `18.36`
+  - mark[52] · box.x: canvas `778.39` · ours `751.52`
+  - mark[53] · box.w: canvas `19.19` · ours `18.36`
+  - mark[53] · box.x: canvas `778.39` · ours `751.52`
+  - mark[54] · box.w: canvas `19.19` · ours `18.36`
+  - mark[54] · box.x: canvas `839` · ours `809.59`
+  - mark[55] · box.w: canvas `19.19` · ours `18.36`
+  - mark[55] · box.x: canvas `839` · ours `809.59`
+  - mark[56] · box.w: canvas `19.19` · ours `18.36`
+  - mark[56] · box.x: canvas `859.19` · ours `828.95`
+  - mark[57] · box.w: canvas `19.19` · ours `18.36`
+  - mark[57] · box.x: canvas `859.19` · ours `828.95`
+  - mark[58] · box.w: canvas `19.19` · ours `18.36`
+  - mark[58] · box.x: canvas `879.39` · ours `848.31`
+  - mark[59] · box.w: canvas `19.19` · ours `18.36`
+  - mark[59] · box.x: canvas `879.39` · ours `848.31`
+  - mark[60] · box.w: canvas `19.19` · ours `18.36`
+  - mark[60] · box.x: canvas `899.59` · ours `867.67`
+  - mark[61] · box.w: canvas `19.19` · ours `18.36`
+  - mark[61] · box.x: canvas `899.59` · ours `867.67`
+  - mark[62] · box.w: canvas `19.19` · ours `18.36`
+  - mark[62] · box.x: canvas `919.8` · ours `887.03`
+  - mark[63] · box.w: canvas `19.19` · ours `18.36`
+  - mark[63] · box.x: canvas `919.8` · ours `887.03`
+  - mark[64] · box.w: canvas `19.19` · ours `18.36`
+  - mark[64] · box.x: canvas `940` · ours `906.39`
+  - mark[65] · box.w: canvas `19.19` · ours `18.36`
+  - mark[65] · box.x: canvas `940` · ours `906.39`
+  - mark[66] · box.w: canvas `19.19` · ours `18.36`
+  - mark[66] · box.x: canvas `960.19` · ours `925.75`
+  - mark[67] · box.w: canvas `19.19` · ours `18.36`
+  - mark[67] · box.x: canvas `960.19` · ours `925.75`
+  - mark[68] · box.w: canvas `19.19` · ours `18.36`
+  - mark[68] · box.x: canvas `980.39` · ours `945.11`
+  - mark[69] · box.w: canvas `19.19` · ours `18.36`
+  - mark[69] · box.x: canvas `980.39` · ours `945.11`
+  - mark[70] · box.w: canvas `19.19` · ours `18.36`
+  - mark[70] · box.x: canvas `1041` · ours `1003.19`
+  - mark[71] · box.w: canvas `19.19` · ours `18.36`
+  - mark[71] · box.x: canvas `1041` · ours `1003.19`
+  - mark[72] · box.w: canvas `19.19` · ours `18.36`
+  - mark[72] · box.x: canvas `1061.19` · ours `1022.55`
+  - mark[73] · box.w: canvas `19.19` · ours `18.36`
+  - mark[73] · box.x: canvas `1061.19` · ours `1022.55`
+  - mark[74] · box.w: canvas `19.19` · ours `18.36`
+  - mark[74] · box.x: canvas `1081.39` · ours `1041.91`
+  - mark[75] · box.w: canvas `19.19` · ours `18.36`
+  - mark[75] · box.x: canvas `1081.39` · ours `1041.91`
+  - mark[76] · box.w: canvas `19.19` · ours `18.36`
+  - mark[76] · box.x: canvas `1101.59` · ours `1061.27`
+  - mark[77] · box.w: canvas `19.19` · ours `18.36`
+  - mark[77] · box.x: canvas `1101.59` · ours `1061.27`
+  - mark[78] · box.w: canvas `19.19` · ours `18.36`
+  - mark[78] · box.x: canvas `1121.8` · ours `1080.63`
+  - mark[79] · box.w: canvas `19.19` · ours `18.36`
+  - mark[79] · box.x: canvas `1121.8` · ours `1080.63`
+  - mark[80] · box.w: canvas `19.19` · ours `18.36`
+  - mark[80] · box.x: canvas `1142` · ours `1100`
+  - mark[81] · box.w: canvas `19.19` · ours `18.36`
+  - mark[81] · box.x: canvas `1142` · ours `1100`
+  - mark[82] · box.w: canvas `19.19` · ours `18.36`
+  - mark[82] · box.x: canvas `1162.19` · ours `1119.36`
+  - mark[83] · box.w: canvas `19.19` · ours `18.36`
+  - mark[83] · box.x: canvas `1162.19` · ours `1119.36`
+  - mark[84] · box.w: canvas `19.19` · ours `18.36`
+  - mark[84] · box.x: canvas `1182.39` · ours `1138.72`
+  - mark[85] · box.w: canvas `19.19` · ours `18.36`
+  - mark[85] · box.x: canvas `1182.39` · ours `1138.72`
+  - mark[86] · box.w: canvas `19.19` · ours `18.36`
+  - mark[86] · box.x: canvas `1243` · ours `1196.8`
+  - mark[87] · box.w: canvas `19.19` · ours `18.36`
+  - mark[87] · box.x: canvas `1243` · ours `1196.8`
+  - mark[88] · box.w: canvas `19.19` · ours `18.36`
+  - mark[88] · box.x: canvas `1263.19` · ours `1216.16`
+  - mark[89] · box.w: canvas `19.19` · ours `18.36`
+  - mark[89] · box.x: canvas `1263.19` · ours `1216.16`
+  - mark[90] · box.w: canvas `19.19` · ours `18.36`
+  - mark[90] · box.x: canvas `1283.39` · ours `1235.52`
+  - mark[91] · box.w: canvas `19.19` · ours `18.36`
+  - mark[91] · box.x: canvas `1283.39` · ours `1235.52`
+  - mark[92] · box.w: canvas `19.19` · ours `18.36`
+  - mark[92] · box.x: canvas `1303.59` · ours `1254.88`
+  - mark[93] · box.w: canvas `19.19` · ours `18.36`
+  - mark[93] · box.x: canvas `1303.59` · ours `1254.88`
+  - mark[94] · box.w: canvas `19.19` · ours `18.36`
+  - mark[94] · box.x: canvas `1323.8` · ours `1274.23`
+  - mark[95] · box.w: canvas `19.19` · ours `18.36`
+  - mark[95] · box.x: canvas `1323.8` · ours `1274.23`
 - ✓ MarkerTrack/linkedTick
 - ✓ MarkerTrack/ticks
 - ✓ MarkerTrack/hoverTick
@@ -915,102 +901,196 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ Timeline/hoverGuide (81 accepted deviations)
 - ✓ TurnTrack/blocks
 - ✕ WorkTrack/stacked: 
-  - mark[0] · box.w: canvas `14.52` · ours `18.36`
-  - mark[1] · box.w: canvas `14.52` · ours `18.36`
-  - mark[2] · box.w: canvas `14.52` · ours `18.36`
-  - mark[3] · box.w: canvas `14.52` · ours `18.36`
-  - mark[4] · box.w: canvas `14.52` · ours `18.36`
-  - mark[5] · box.w: canvas `14.52` · ours `18.36`
-  - mark[6] · box.w: canvas `14.52` · ours `18.36`
-  - mark[7] · box.w: canvas `14.52` · ours `18.36`
-  - mark[8] · box.w: canvas `14.52` · ours `18.36`
-  - mark[9] · box.w: canvas `14.52` · ours `18.36`
-  - mark[10] · box.w: canvas `14.52` · ours `18.36`
-  - mark[11] · box.w: canvas `14.52` · ours `18.36`
-  - mark[12] · box.w: canvas `14.52` · ours `18.36`
-  - mark[13] · box.w: canvas `14.52` · ours `18.36`
-  - mark[14] · box.w: canvas `14.52` · ours `18.36`
-  - mark[15] · box.w: canvas `14.52` · ours `18.36`
-  - mark[16] · box.w: canvas `14.52` · ours `18.36`
-  - mark[17] · box.w: canvas `14.52` · ours `18.36`
-  - mark[18] · box.w: canvas `14.52` · ours `18.36`
-  - mark[19] · box.w: canvas `14.52` · ours `18.36`
-  - mark[20] · box.w: canvas `14.52` · ours `18.36`
-  - mark[21] · box.w: canvas `14.52` · ours `18.36`
-  - mark[22] · box.w: canvas `14.52` · ours `18.36`
-  - mark[23] · box.w: canvas `14.52` · ours `18.36`
-  - mark[24] · box.w: canvas `14.52` · ours `18.36`
-  - mark[25] · box.w: canvas `14.52` · ours `18.36`
-  - mark[26] · box.w: canvas `14.52` · ours `18.36`
-  - mark[27] · box.w: canvas `14.52` · ours `18.36`
-  - mark[28] · box.w: canvas `14.52` · ours `18.36`
-  - mark[29] · box.w: canvas `14.52` · ours `18.36`
-  - mark[30] · box.w: canvas `14.52` · ours `18.36`
-  - mark[31] · box.w: canvas `14.52` · ours `18.36`
-  - mark[32] · box.w: canvas `14.52` · ours `18.36`
-  - mark[33] · box.w: canvas `14.52` · ours `18.36`
-  - mark[34] · box.w: canvas `14.52` · ours `18.36`
-  - mark[35] · box.w: canvas `14.52` · ours `18.36`
-  - mark[36] · box.w: canvas `14.52` · ours `18.36`
-  - mark[37] · box.w: canvas `14.52` · ours `18.36`
-  - mark[38] · box.w: canvas `14.52` · ours `18.36`
-  - mark[39] · box.w: canvas `14.52` · ours `18.36`
-  - mark[40] · box.w: canvas `14.52` · ours `18.36`
-  - mark[41] · box.w: canvas `14.52` · ours `18.36`
-  - mark[42] · box.w: canvas `14.52` · ours `18.36`
-  - mark[43] · box.w: canvas `14.52` · ours `18.36`
-  - mark[44] · box.w: canvas `14.52` · ours `18.36`
-  - mark[45] · box.w: canvas `14.52` · ours `18.36`
-  - mark[46] · box.w: canvas `14.52` · ours `18.36`
-  - mark[47] · box.w: canvas `14.52` · ours `18.36`
-  - mark[48] · box.w: canvas `14.52` · ours `18.36`
-  - mark[49] · box.w: canvas `14.52` · ours `18.36`
-  - mark[50] · box.w: canvas `14.52` · ours `18.36`
-  - mark[51] · box.w: canvas `14.52` · ours `18.36`
-  - mark[52] · box.w: canvas `14.52` · ours `18.36`
-  - mark[53] · box.w: canvas `14.52` · ours `18.36`
-  - mark[54] · box.w: canvas `14.52` · ours `18.36`
-  - mark[55] · box.w: canvas `14.52` · ours `18.36`
-  - mark[56] · box.w: canvas `14.52` · ours `18.36`
-  - mark[57] · box.w: canvas `14.52` · ours `18.36`
-  - mark[58] · box.w: canvas `14.52` · ours `18.36`
-  - mark[59] · box.w: canvas `14.52` · ours `18.36`
-  - mark[60] · box.w: canvas `14.52` · ours `18.36`
-  - mark[61] · box.w: canvas `14.52` · ours `18.36`
-  - mark[62] · box.w: canvas `14.52` · ours `18.36`
-  - mark[63] · box.w: canvas `14.52` · ours `18.36`
-  - mark[64] · box.w: canvas `14.52` · ours `18.36`
-  - mark[65] · box.w: canvas `14.52` · ours `18.36`
-  - mark[66] · box.w: canvas `14.52` · ours `18.36`
-  - mark[67] · box.w: canvas `14.52` · ours `18.36`
-  - mark[68] · box.w: canvas `14.52` · ours `18.36`
-  - mark[69] · box.w: canvas `14.52` · ours `18.36`
-  - mark[70] · box.w: canvas `14.52` · ours `18.36`
-  - mark[71] · box.w: canvas `14.52` · ours `18.36`
-  - mark[72] · box.w: canvas `14.52` · ours `18.36`
-  - mark[73] · box.w: canvas `14.52` · ours `18.36`
-  - mark[74] · box.w: canvas `14.52` · ours `18.36`
-  - mark[75] · box.w: canvas `14.52` · ours `18.36`
-  - mark[76] · box.w: canvas `14.52` · ours `18.36`
-  - mark[77] · box.w: canvas `14.52` · ours `18.36`
-  - mark[78] · box.w: canvas `14.52` · ours `18.36`
-  - mark[79] · box.w: canvas `14.52` · ours `18.36`
-  - mark[80] · box.w: canvas `14.52` · ours `18.36`
-  - mark[81] · box.w: canvas `14.52` · ours `18.36`
-  - mark[82] · box.w: canvas `14.52` · ours `18.36`
-  - mark[83] · box.w: canvas `14.52` · ours `18.36`
-  - mark[84] · box.w: canvas `14.52` · ours `18.36`
-  - mark[85] · box.w: canvas `14.52` · ours `18.36`
-  - mark[86] · box.w: canvas `14.52` · ours `18.36`
-  - mark[87] · box.w: canvas `14.52` · ours `18.36`
-  - mark[88] · box.w: canvas `14.52` · ours `18.36`
-  - mark[89] · box.w: canvas `14.52` · ours `18.36`
-  - mark[90] · box.w: canvas `14.52` · ours `18.36`
-  - mark[91] · box.w: canvas `14.52` · ours `18.36`
-  - mark[92] · box.w: canvas `14.52` · ours `18.36`
-  - mark[93] · box.w: canvas `14.52` · ours `18.36`
-  - mark[94] · box.w: canvas `14.52` · ours `18.36`
-  - mark[95] · box.w: canvas `14.52` · ours `18.36`
+  - mark[0] · box.w: canvas `19.19` · ours `18.36`
+  - mark[1] · box.w: canvas `19.19` · ours `18.36`
+  - mark[2] · box.w: canvas `19.19` · ours `18.36`
+  - mark[2] · box.x: canvas `20.19` · ours `19.36`
+  - mark[3] · box.w: canvas `19.19` · ours `18.36`
+  - mark[3] · box.x: canvas `20.19` · ours `19.36`
+  - mark[4] · box.w: canvas `19.19` · ours `18.36`
+  - mark[4] · box.x: canvas `40.39` · ours `38.72`
+  - mark[5] · box.w: canvas `19.19` · ours `18.36`
+  - mark[5] · box.x: canvas `40.39` · ours `38.72`
+  - mark[6] · box.w: canvas `19.19` · ours `18.36`
+  - mark[6] · box.x: canvas `101` · ours `96.8`
+  - mark[7] · box.w: canvas `19.19` · ours `18.36`
+  - mark[7] · box.x: canvas `101` · ours `96.8`
+  - mark[8] · box.w: canvas `19.19` · ours `18.36`
+  - mark[8] · box.x: canvas `121.19` · ours `116.16`
+  - mark[9] · box.w: canvas `19.19` · ours `18.36`
+  - mark[9] · box.x: canvas `121.19` · ours `116.16`
+  - mark[10] · box.w: canvas `19.19` · ours `18.36`
+  - mark[10] · box.x: canvas `141.39` · ours `135.52`
+  - mark[11] · box.w: canvas `19.19` · ours `18.36`
+  - mark[11] · box.x: canvas `141.39` · ours `135.52`
+  - mark[12] · box.w: canvas `19.19` · ours `18.36`
+  - mark[12] · box.x: canvas `161.59` · ours `154.88`
+  - mark[13] · box.w: canvas `19.19` · ours `18.36`
+  - mark[13] · box.x: canvas `161.59` · ours `154.88`
+  - mark[14] · box.w: canvas `19.19` · ours `18.36`
+  - mark[14] · box.x: canvas `181.8` · ours `174.23`
+  - mark[15] · box.w: canvas `19.19` · ours `18.36`
+  - mark[15] · box.x: canvas `181.8` · ours `174.23`
+  - mark[16] · box.w: canvas `19.19` · ours `18.36`
+  - mark[16] · box.x: canvas `202` · ours `193.59`
+  - mark[17] · box.w: canvas `19.19` · ours `18.36`
+  - mark[17] · box.x: canvas `202` · ours `193.59`
+  - mark[18] · box.w: canvas `19.19` · ours `18.36`
+  - mark[18] · box.x: canvas `222.19` · ours `212.95`
+  - mark[19] · box.w: canvas `19.19` · ours `18.36`
+  - mark[19] · box.x: canvas `222.19` · ours `212.95`
+  - mark[20] · box.w: canvas `19.19` · ours `18.36`
+  - mark[20] · box.x: canvas `242.39` · ours `232.31`
+  - mark[21] · box.w: canvas `19.19` · ours `18.36`
+  - mark[21] · box.x: canvas `242.39` · ours `232.31`
+  - mark[22] · box.w: canvas `19.19` · ours `18.36`
+  - mark[22] · box.x: canvas `303` · ours `290.39`
+  - mark[23] · box.w: canvas `19.19` · ours `18.36`
+  - mark[23] · box.x: canvas `303` · ours `290.39`
+  - mark[24] · box.w: canvas `19.19` · ours `18.36`
+  - mark[24] · box.x: canvas `323.19` · ours `309.75`
+  - mark[25] · box.w: canvas `19.19` · ours `18.36`
+  - mark[25] · box.x: canvas `323.19` · ours `309.75`
+  - mark[26] · box.w: canvas `19.19` · ours `18.36`
+  - mark[26] · box.x: canvas `343.39` · ours `329.11`
+  - mark[27] · box.w: canvas `19.19` · ours `18.36`
+  - mark[27] · box.x: canvas `343.39` · ours `329.11`
+  - mark[28] · box.w: canvas `19.19` · ours `18.36`
+  - mark[28] · box.x: canvas `363.59` · ours `348.47`
+  - mark[29] · box.w: canvas `19.19` · ours `18.36`
+  - mark[29] · box.x: canvas `363.59` · ours `348.47`
+  - mark[30] · box.w: canvas `19.19` · ours `18.36`
+  - mark[30] · box.x: canvas `383.8` · ours `367.83`
+  - mark[31] · box.w: canvas `19.19` · ours `18.36`
+  - mark[31] · box.x: canvas `383.8` · ours `367.83`
+  - mark[32] · box.w: canvas `19.19` · ours `18.36`
+  - mark[32] · box.x: canvas `404` · ours `387.19`
+  - mark[33] · box.w: canvas `19.19` · ours `18.36`
+  - mark[33] · box.x: canvas `404` · ours `387.19`
+  - mark[34] · box.w: canvas `19.19` · ours `18.36`
+  - mark[34] · box.x: canvas `424.19` · ours `406.55`
+  - mark[35] · box.w: canvas `19.19` · ours `18.36`
+  - mark[35] · box.x: canvas `424.19` · ours `406.55`
+  - mark[36] · box.w: canvas `19.19` · ours `18.36`
+  - mark[36] · box.x: canvas `444.39` · ours `425.91`
+  - mark[37] · box.w: canvas `19.19` · ours `18.36`
+  - mark[37] · box.x: canvas `444.39` · ours `425.91`
+  - mark[38] · box.w: canvas `19.19` · ours `18.36`
+  - mark[38] · box.x: canvas `505` · ours `484`
+  - mark[39] · box.w: canvas `19.19` · ours `18.36`
+  - mark[39] · box.x: canvas `505` · ours `484`
+  - mark[40] · box.w: canvas `19.19` · ours `18.36`
+  - mark[40] · box.x: canvas `525.19` · ours `503.36`
+  - mark[41] · box.w: canvas `19.19` · ours `18.36`
+  - mark[41] · box.x: canvas `525.19` · ours `503.36`
+  - mark[42] · box.w: canvas `19.19` · ours `18.36`
+  - mark[42] · box.x: canvas `545.39` · ours `522.72`
+  - mark[43] · box.w: canvas `19.19` · ours `18.36`
+  - mark[43] · box.x: canvas `545.39` · ours `522.72`
+  - mark[44] · box.w: canvas `19.19` · ours `18.36`
+  - mark[44] · box.x: canvas `565.59` · ours `542.08`
+  - mark[45] · box.w: canvas `19.19` · ours `18.36`
+  - mark[45] · box.x: canvas `565.59` · ours `542.08`
+  - mark[46] · box.w: canvas `19.19` · ours `18.36`
+  - mark[46] · box.x: canvas `585.8` · ours `561.44`
+  - mark[47] · box.w: canvas `19.19` · ours `18.36`
+  - mark[47] · box.x: canvas `585.8` · ours `561.44`
+  - mark[48] · box.w: canvas `19.19` · ours `18.36`
+  - mark[48] · box.x: canvas `606` · ours `580.8`
+  - mark[49] · box.w: canvas `19.19` · ours `18.36`
+  - mark[49] · box.x: canvas `606` · ours `580.8`
+  - mark[50] · box.w: canvas `19.19` · ours `18.36`
+  - mark[50] · box.x: canvas `626.19` · ours `600.16`
+  - mark[51] · box.w: canvas `19.19` · ours `18.36`
+  - mark[51] · box.x: canvas `626.19` · ours `600.16`
+  - mark[52] · box.w: canvas `19.19` · ours `18.36`
+  - mark[52] · box.x: canvas `646.39` · ours `619.52`
+  - mark[53] · box.w: canvas `19.19` · ours `18.36`
+  - mark[53] · box.x: canvas `646.39` · ours `619.52`
+  - mark[54] · box.w: canvas `19.19` · ours `18.36`
+  - mark[54] · box.x: canvas `707` · ours `677.59`
+  - mark[55] · box.w: canvas `19.19` · ours `18.36`
+  - mark[55] · box.x: canvas `707` · ours `677.59`
+  - mark[56] · box.w: canvas `19.19` · ours `18.36`
+  - mark[56] · box.x: canvas `727.19` · ours `696.95`
+  - mark[57] · box.w: canvas `19.19` · ours `18.36`
+  - mark[57] · box.x: canvas `727.19` · ours `696.95`
+  - mark[58] · box.w: canvas `19.19` · ours `18.36`
+  - mark[58] · box.x: canvas `747.39` · ours `716.31`
+  - mark[59] · box.w: canvas `19.19` · ours `18.36`
+  - mark[59] · box.x: canvas `747.39` · ours `716.31`
+  - mark[60] · box.w: canvas `19.19` · ours `18.36`
+  - mark[60] · box.x: canvas `767.59` · ours `735.67`
+  - mark[61] · box.w: canvas `19.19` · ours `18.36`
+  - mark[61] · box.x: canvas `767.59` · ours `735.67`
+  - mark[62] · box.w: canvas `19.19` · ours `18.36`
+  - mark[62] · box.x: canvas `787.8` · ours `755.03`
+  - mark[63] · box.w: canvas `19.19` · ours `18.36`
+  - mark[63] · box.x: canvas `787.8` · ours `755.03`
+  - mark[64] · box.w: canvas `19.19` · ours `18.36`
+  - mark[64] · box.x: canvas `808` · ours `774.39`
+  - mark[65] · box.w: canvas `19.19` · ours `18.36`
+  - mark[65] · box.x: canvas `808` · ours `774.39`
+  - mark[66] · box.w: canvas `19.19` · ours `18.36`
+  - mark[66] · box.x: canvas `828.19` · ours `793.75`
+  - mark[67] · box.w: canvas `19.19` · ours `18.36`
+  - mark[67] · box.x: canvas `828.19` · ours `793.75`
+  - mark[68] · box.w: canvas `19.19` · ours `18.36`
+  - mark[68] · box.x: canvas `848.39` · ours `813.11`
+  - mark[69] · box.w: canvas `19.19` · ours `18.36`
+  - mark[69] · box.x: canvas `848.39` · ours `813.11`
+  - mark[70] · box.w: canvas `19.19` · ours `18.36`
+  - mark[70] · box.x: canvas `909` · ours `871.19`
+  - mark[71] · box.w: canvas `19.19` · ours `18.36`
+  - mark[71] · box.x: canvas `909` · ours `871.19`
+  - mark[72] · box.w: canvas `19.19` · ours `18.36`
+  - mark[72] · box.x: canvas `929.19` · ours `890.55`
+  - mark[73] · box.w: canvas `19.19` · ours `18.36`
+  - mark[73] · box.x: canvas `929.19` · ours `890.55`
+  - mark[74] · box.w: canvas `19.19` · ours `18.36`
+  - mark[74] · box.x: canvas `949.39` · ours `909.91`
+  - mark[75] · box.w: canvas `19.19` · ours `18.36`
+  - mark[75] · box.x: canvas `949.39` · ours `909.91`
+  - mark[76] · box.w: canvas `19.19` · ours `18.36`
+  - mark[76] · box.x: canvas `969.59` · ours `929.27`
+  - mark[77] · box.w: canvas `19.19` · ours `18.36`
+  - mark[77] · box.x: canvas `969.59` · ours `929.27`
+  - mark[78] · box.w: canvas `19.19` · ours `18.36`
+  - mark[78] · box.x: canvas `989.8` · ours `948.63`
+  - mark[79] · box.w: canvas `19.19` · ours `18.36`
+  - mark[79] · box.x: canvas `989.8` · ours `948.63`
+  - mark[80] · box.w: canvas `19.19` · ours `18.36`
+  - mark[80] · box.x: canvas `1010` · ours `968`
+  - mark[81] · box.w: canvas `19.19` · ours `18.36`
+  - mark[81] · box.x: canvas `1010` · ours `968`
+  - mark[82] · box.w: canvas `19.19` · ours `18.36`
+  - mark[82] · box.x: canvas `1030.19` · ours `987.36`
+  - mark[83] · box.w: canvas `19.19` · ours `18.36`
+  - mark[83] · box.x: canvas `1030.19` · ours `987.36`
+  - mark[84] · box.w: canvas `19.19` · ours `18.36`
+  - mark[84] · box.x: canvas `1050.39` · ours `1006.72`
+  - mark[85] · box.w: canvas `19.19` · ours `18.36`
+  - mark[85] · box.x: canvas `1050.39` · ours `1006.72`
+  - mark[86] · box.w: canvas `19.19` · ours `18.36`
+  - mark[86] · box.x: canvas `1111` · ours `1064.8`
+  - mark[87] · box.w: canvas `19.19` · ours `18.36`
+  - mark[87] · box.x: canvas `1111` · ours `1064.8`
+  - mark[88] · box.w: canvas `19.19` · ours `18.36`
+  - mark[88] · box.x: canvas `1131.19` · ours `1084.16`
+  - mark[89] · box.w: canvas `19.19` · ours `18.36`
+  - mark[89] · box.x: canvas `1131.19` · ours `1084.16`
+  - mark[90] · box.w: canvas `19.19` · ours `18.36`
+  - mark[90] · box.x: canvas `1151.39` · ours `1103.52`
+  - mark[91] · box.w: canvas `19.19` · ours `18.36`
+  - mark[91] · box.x: canvas `1151.39` · ours `1103.52`
+  - mark[92] · box.w: canvas `19.19` · ours `18.36`
+  - mark[92] · box.x: canvas `1171.59` · ours `1122.88`
+  - mark[93] · box.w: canvas `19.19` · ours `18.36`
+  - mark[93] · box.x: canvas `1171.59` · ours `1122.88`
+  - mark[94] · box.w: canvas `19.19` · ours `18.36`
+  - mark[94] · box.x: canvas `1191.8` · ours `1142.23`
+  - mark[95] · box.w: canvas `19.19` · ours `18.36`
+  - mark[95] · box.x: canvas `1191.8` · ours `1142.23`
 - ✓ ToggleChip/off
 - ✓ ToggleChip/on
 - ✓ ToggleChip/hover
@@ -1018,8 +1098,12 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ ToggleChip/disabled
 - ✓ ToggleChip/withSwatchOn
 - ✓ ToggleChip/withSwatchOff
-- ✓ ToolsOfferedUsed
-- ✓ ToolsOfferedUsed/row
+- ✕ ToolsOfferedUsed: 
+  - text "Bash 488 · Read 402 · Edit 171 · Grep 96 · Glob 31 · …" · missing: canvas `Bash 488 · Read 402 · Edit 171 · Grep 96 · Glob 31 · …` · ours `null`
+  - text "Bash 488 · Read 402 · Edit 171 · Grep 96 · …" · extra: canvas `null` · ours `Bash 488 · Read 402 · Edit 171 · Grep 96 · …`
+- ✕ ToolsOfferedUsed/row: 
+  - text "Bash 488 · Read 402 · Edit 171 · Grep 96 · Glob 31 · …" · missing: canvas `Bash 488 · Read 402 · Edit 171 · Grep 96 · Glob 31 · …` · ours `null`
+  - text "Bash 488 · Read 402 · Edit 171 · Grep 96 · …" · extra: canvas `null` · ours `Bash 488 · Read 402 · Edit 171 · Grep 96 · …`
 - ✓ ToolsOfferedUsed/rowMcp
 - ✓ ToolsOfferedUsed/rowUnused
 - ✓ Tooltip/codexLimits
@@ -1074,20 +1158,25 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ Tooltip/chartAnchored
 - ✓ TurnRow/default
 - ✕ TurnRow/open: 
-  - text "1.4k chars · 1 image" · missing: canvas `1.4k chars · 1 image` · ours `null`
-  - text "1,400 chars · 1 image" · extra: canvas `null` · ours `1,400 chars · 1 image`
-- ✕ TurnRow/interruptedTurn: 
-  - text "22s" · missing: canvas `22s` · ours `null`
-  - text "22 s" · extra: canvas `null` · ours `22 s`
-- ✓ TurnRow/failedCalls
-- ✕ TurnRow/live: 
-  - text "● 1m 04s" · missing: canvas `● 1m 04s` · ours `null`
-  - text "● 1m 4s" · extra: canvas `null` · ours `● 1m 4s`
-- ✓ TurnRow/withContent
+  - text "Read ×5 · Bash ×4 · Edit ×2" · missing: canvas `Read ×5 · Bash ×4 · Edit ×2` · ours `null`
+  - text "Read ×5 · Edit ×2 · Bash ×4" · extra: canvas `null` · ours `Read ×5 · Edit ×2 · Bash ×4`
+- ✓ TurnRow/interruptedTurn
+- ✕ TurnRow/failedCalls: 
+  - text "Read ×4 · Bash ×3 · Edit ×2 · 1 subagent" · missing: canvas `Read ×4 · Bash ×3 · Edit ×2 · 1 subagent` · ours `null`
+  - text "Read ×4 · Edit ×2 · Bash ×3 · 1 subagent" · extra: canvas `null` · ours `Read ×4 · Edit ×2 · Bash ×3 · 1 subagent`
+- ✓ TurnRow/live
+- ✕ TurnRow/withContent: 
+  - text "read 5 files · edited 2 files +31 −9 · ran npm test ×4: , then passed" · missing: canvas `read 5 files · edited 2 files +31 −9 · ran npm test ×4: , then passed` · ours `null`
+  - text "3 failed" · box.x: canvas `866` · ours `821`
+  - text "read 5 · edited 2 files +31 −9 · ran npm test ×4: , then passed" · extra: canvas `null` · ours `read 5 · edited 2 files +31 −9 · ran npm test ×4: , then passed`
 - ✓ TurnRow/codex
 - ✓ ReplyPreview
-- ✓ SubagentRow/default
-- ✓ SubagentRow/withContent
+- ✕ SubagentRow/default: 
+  - text "9 steps · Bash ×2 · Write ×1" · missing: canvas `9 steps · Bash ×2 · Write ×1` · ours `null`
+  - text "9 steps · Write ×1 · Bash ×2" · extra: canvas `null` · ours `9 steps · Write ×1 · Bash ×2`
+- ✕ SubagentRow/withContent: 
+  - text "9 steps · edited 1 file (.test.ts) +66 · ran npm test ×2: passed" · missing: canvas `9 steps · edited 1 file (.test.ts) +66 · ran npm test ×2: passed` · ours `null`
+  - text "9 steps · wrote 1 file (.test.ts) +66 · ran npm test ×2: passed" · extra: canvas `null` · ours `9 steps · wrote 1 file (.test.ts) +66 · ran npm test ×2: passed`
 - ✓ TurnStep/default
 - ✓ TurnStep/withContent
 - ✓ WorkGroup/collapsed
@@ -1098,7 +1187,102 @@ Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, Coverage
 - ✓ WorkGroup/replyGroup
 - ✓ WorkGroup/withPaths
 - ✓ WorkGroup/withCommands
-- ✓ UnattributedNotice/default
+- ◌ UnattributedNotice/default (illustrative, not measured)
+- ✕ UnresolvedFilters/default: 
+  - text "Search credentials" · extra: canvas `null` · ours `Search credentials`
+- ✓ UnresolvedRow/refused
+- ✓ UnresolvedRow/refusedChip
+- ✓ UnresolvedRow/noLookupWorker
+- ✓ UnresolvedRow/noLookupWorkerChip
+- ✓ UnresolvedRow/noLookupOrgOnly
+- ✓ UnresolvedRow/noLookupOrgOnlyChip
+- ✕ UnresolvedRow/unexpected: 
+  - root · box.h: canvas `58` · ours `57`
+  - text "sk-proj…e8d2" · box.h: canvas `21` · ours `20`
+  - text "NEW" · missing: canvas `NEW` · ours `null`
+  - text "OpenAI · OpenAI API key" · box.y: canvas `31` · ours `30`
+  - text "OpenAI answered the lookup in a shape AIntercept doesn’t recognize." · box.y: canvas `31` · ours `30`
+  - text "→ Nothing to do here; this needs an AIntercept update. Report it with the key hint." · box.y: canvas `32` · ours `31`
+- ✓ UnresolvedRow/unexpectedChip
+- ✓ UnresolvedRow/noLookupServiceKey
+- ✓ UnresolvedRow/noLookupServiceKeyChip
+- ✕ UnresolvedRow/unreachable: 
+  - root · box.h: canvas `58` · ours `57`
+  - text "sk-ant-oat…02de" · box.h: canvas `21` · ours `20`
+  - text "NEW" · missing: canvas `NEW` · ours `null`
+  - text "Anthropic · Claude Code sign-in" · box.y: canvas `31` · ours `30`
+  - text "Anthropic didn’t answer the lookup (timeout after 10 s). Retrying; 4 tries so far, next at 11:05." · box.y: canvas `31` · ours `30`
+  - text "→ Nothing to do unless it stays unreachable for a day." · box.y: canvas `32` · ours `31`
+- ✓ UnresolvedRow/unreachableChip
+- ✓ UnresolvedRow/invalid
+- ✓ UnresolvedRow/invalidChip
+- ✓ UnresolvedRow/pending
+- ✓ UnresolvedRow/pendingChip
+- ✓ UnresolvedRow/hover
+- ✓ UnresolvedRow/focus
+- ✓ UnresolvedRow/noDirectory
+- ✕ UnresolvedTable/default: 
+  - root · box.h: canvas `584` · ours `591`
+  - text "sk-proj…e8d2" · box.h: canvas `21` · ours `20`
+  - text "NEW" · box.x: canvas `110.5` · ours `133`
+  - text "NEW" · box.y: canvas `240` · ours `504`
+  - text "OpenAI · OpenAI API key" · box.y: canvas `262` · ours `261`
+  - text "OpenAI answered the lookup in a shape AIntercept doesn’t recognize." · box.y: canvas `262` · ours `261`
+  - text "→ Nothing to do here; this needs an AIntercept update. Report it with the key hint." · box.y: canvas `263` · ours `262`
+  - text "sk-svcacct…c7d0" · box.y: canvas `297` · ours `296`
+  - text "openai-node 4.73.0" · box.y: canvas `297` · ours `296`
+  - text "Northwind Labs" · box.y: canvas `297` · ours `296`
+  - text "50" · box.y: canvas `297` · ours `296`
+  - text "Nov 19 08:30" · box.y: canvas `297` · ours `296`
+  - text "Nov 30 18:02" · box.y: canvas `297` · ours `296`
+  - text "NO LOOKUP" · box.y: canvas `297` · ours `296`
+  - text "org only" · box.y: canvas `297` · ours `296`
+  - text "›" · box.y: canvas `297` · ours `296`
+  - text "OpenAI · OpenAI API key" · box.y: canvas `319` · ours `318`
+  - text "The OpenAI admin directory lists no person for this key: it is a service-account key." · box.y: canvas `319` · ours `318`
+  - text "→ Nothing to do if a service owns it; to name a person, use a project key that belongs to a user." · box.y: canvas `320` · ours `319`
+  - text "sk-ant-oat…02de" · box.h: canvas `21` · ours `20`
+  - text "sk-ant-oat…02de" · box.y: canvas `372` · ours `371`
+  - text "NEW" · missing: canvas `NEW` · ours `null`
+  - text "Claude Code 2.1.330" · box.y: canvas `372.5` · ours `371`
+  - text "—" · box.y: canvas `374.5` · ours `373`
+  - text "23" · box.y: canvas `372.5` · ours `371`
+  - text "Nov 30 08:03" · box.y: canvas `372.5` · ours `371`
+  - text "10:49" · box.y: canvas `372.5` · ours `371`
+  - text "UNREACHABLE" · box.y: canvas `372.5` · ours `371`
+  - text "no name" · box.y: canvas `372.5` · ours `371`
+  - text "›" · box.y: canvas `372.5` · ours `371`
+  - text "Anthropic · Claude Code sign-in" · box.y: canvas `395` · ours `393`
+  - text "Anthropic didn’t answer the lookup (timeout after 10 s). Retrying; 4 tries so far, next at 11:05." · box.y: canvas `395` · ours `393`
+  - text "→ Nothing to do unless it stays unreachable for a day." · box.y: canvas `396` · ours `394`
+  - text "chatgpt…9f1c" · box.y: canvas `430` · ours `428`
+  - text "Codex 0.63.0" · box.y: canvas `430` · ours `428`
+  - text "—" · box.y: canvas `432` · ours `430`
+  - text "15" · box.y: canvas `430` · ours `428`
+  - text "Nov 21 10:12" · box.y: canvas `430` · ours `428`
+  - text "Nov 21 10:40" · box.y: canvas `430` · ours `428`
+  - text "INVALID" · box.y: canvas `430` · ours `428`
+  - text "no name" · box.y: canvas `430` · ours `428`
+  - text "›" · box.y: canvas `430` · ours `428`
+  - text "OpenAI · ChatGPT sign-in" · box.y: canvas `452` · ours `450`
+  - text "OpenAI rejected the credential (401): it was revoked or has expired. Calls made with it failed too." · box.y: canvas `452` · ours `450`
+  - text "→ Find who still uses it from its traffic, then have them sign in again." · box.y: canvas `453` · ours `451`
+  - text "sk-ant-oat…5e10" · box.y: canvas `505` · ours `503`
+  - text "NEW" · missing: canvas `NEW` · ours `null`
+  - text "Claude Code 2.1.330" · box.y: canvas `505.5` · ours `503.5`
+  - text "—" · box.y: canvas `507.5` · ours `505.5`
+  - text "1" · box.y: canvas `505.5` · ours `503.5`
+  - text "10:57" · box.y: canvas `505.5` · ours `503.5`
+  - text "10:57" · box.y: canvas `505.5` · ours `503.5`
+  - text "PENDING" · box.y: canvas `505.5` · ours `503.5`
+  - text "no name" · box.y: canvas `505.5` · ours `503.5`
+  - text "›" · box.y: canvas `505.5` · ours `503.5`
+  - text "Anthropic · Claude Code sign-in" · box.y: canvas `528` · ours `526`
+  - text "Lookup in progress, started 10:57." · box.y: canvas `528` · ours `526`
+  - text "8 credentials without a person · all shown" · missing: canvas `8 credentials without a person · all shown` · ours `null`
+  - text "1–8 of 8 credentials without a person" · extra: canvas `null` · ours `1–8 of 8 credentials without a person`
+  - text "all rows shown" · extra: canvas `null` · ours `all rows shown`
+- ✓ UnresolvedTable/loading
 - ✓ UpdatedAgo
 - ✓ UpdatedAgo/peopleBar
 - ✓ UpdatedAgo/idle

@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from aintercept_api.auth import OPEN_PATHS, AuthError, KeysUnavailable, Verifier, identity, verifier_from_env
 from aintercept_api.models.common import ErrorBody, ErrorResponse
 from aintercept_api.pages import PageStore
-from aintercept_api.routers import people, requests, sessions, status
+from aintercept_api.routers import attribution, people, requests, sessions, status
 
 log = logging.getLogger("aintercept_api")
 
@@ -105,6 +105,11 @@ def create_app(
             log.critical("the API can't start", extra={"fields": {"reason": str(e)}})
             raise
     app.state.store = store
+    # The providers whose admin directory the observers have (the chart's observer.identityDirectory): it
+    # names the person behind each API key (/attribution's directories).
+    app.state.directories = frozenset(
+        p.strip() for p in os.environ.get("AINTERCEPT_DIRECTORIES", "").split(",") if p.strip()
+    )
     app.state.clock = clock or (lambda: datetime.now(UTC))
     app.state.query_id = query_id or (lambda: f"q_{uuid.uuid4().hex[:12]}")
     log.info("store ready", extra={"fields": {"store": type(app.state.store).__name__}})
@@ -210,6 +215,7 @@ def create_app(
     app.include_router(people.router, prefix="/api/v1", responses=ERROR_RESPONSES)
     app.include_router(sessions.router, prefix="/api/v1", responses=ERROR_RESPONSES)
     app.include_router(requests.router, prefix="/api/v1", responses=ERROR_RESPONSES)
+    app.include_router(attribution.router, prefix="/api/v1", responses=ERROR_RESPONSES)
     if ui_dir is not None:
         mount_ui(app, ui_dir)
     return app

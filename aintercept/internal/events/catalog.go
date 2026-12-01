@@ -55,6 +55,9 @@ const (
 // ChannelUnknown is the channel of a request the catalog doesn't name.
 const ChannelUnknown = "unknown"
 
+// ChannelModel is the model calls' and chat turns' channel (canon.IsInference).
+const ChannelModel = "model"
+
 // Endpoint is one catalog entry.
 type Endpoint struct {
 	ID      string   `json:"id"`

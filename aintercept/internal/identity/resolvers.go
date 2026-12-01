@@ -157,6 +157,15 @@ func oauthOrg(ctx context.Context, c *http.Client, origin string, hdrs map[strin
 	return &Owner{OrgID: h.Get("anthropic-organization-id")}
 }
 
+// Type names an OAuth token without the profile scope (claude setup-token's,
+// the Agent SDK's): its lookup names only the organization (oauthOrg).
+func (anthropicOAuth) Type(o *Owner) string {
+	if o.Person() {
+		return "anthropic-oauth"
+	}
+	return "anthropic-oauth-inference"
+}
+
 func (anthropicOAuth) Observe(e *events.Event) *Owner {
 	a := e.Auth
 	if a == nil || a.AccountID == "" || e.Status != http.StatusOK || hostOf(e.Host) != anthropicHost || !events.IsAccountPath(e.Path) {

@@ -17,7 +17,7 @@ import { PersonRow, PersonRowSkeleton } from "../../components/PersonRow/PersonR
 import { RegionState } from "../../components/RegionState/RegionState";
 import { StatRibbon } from "../../components/StatRibbon/StatRibbon";
 import { TextInput } from "../../components/TextInput/TextInput";
-import { UnattributedNotice } from "../../components/UnattributedNotice/UnattributedNotice";
+import { AttributionNotice } from "../../components/AttributionNotice/AttributionNotice";
 import { WaitingChecklist, waitingSteps } from "../../components/WaitingChecklist/WaitingChecklist";
 import "./PeopleScreen.css";
 
@@ -51,6 +51,8 @@ export type PeopleScreenProps = {
   onQ: (q: string) => void;
   onPage: (page: number) => void;
   personHref: (personId: string) => string;
+  /** `/attribution`, with the same window (handoff §11U: the AppBar button and the notice). */
+  attributionHref: string;
   /** Delayed data or a failed refresh (§5.3). */
   banner?: BannerProps;
   /** "now", for last-seen times and the checklist. */
@@ -120,6 +122,7 @@ export function PeopleScreen(p: PeopleScreenProps) {
         window={{ ...p.window, options: WINDOWS, "aria-label": "Active in the last" }}
         windowLabel="Active in the last"
         updated={<UpdatedAgo {...p.updated} />}
+        attribution={{ href: p.attributionHref }}
         onAbout={p.about?.onOpen}
       />
       {p.about?.open && <AboutThisData contentRetained={p.about.contentRetained} products={p.about.products} onClose={p.about.onClose} />}
@@ -177,13 +180,14 @@ export function PeopleScreen(p: PeopleScreenProps) {
                   />
                 ))}
               </div>
-              {o.unattributed.sessions > 0 && o.unattributed.firstSeen && (
-                <UnattributedNotice
-                  sessions={o.unattributed.sessions}
-                  modelCalls={o.unattributed.modelCalls}
-                  firstSeen={o.unattributed.firstSeen}
-                  reason={o.unattributed.reason}
-                  href={p.personHref("unattributed")}
+              {/* Handoff §11U: the share of model calls with a person, in UnattributedNotice's slot. */}
+              {o.attribution.share !== null && (
+                <AttributionNotice
+                  share={o.attribution.share}
+                  previousShare={o.attribution.previousShare}
+                  unresolvedCredentials={o.attribution.unresolvedCredentials}
+                  href={p.attributionHref}
+                  range={p.window.value}
                 />
               )}
             </div>

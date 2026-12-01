@@ -15,12 +15,6 @@ CREATE TABLE goose_db_version (
     tstamp timestamp NOT NULL DEFAULT now()
 );
 
--- Before migrations (v0.6.2), the schema's hash: v0.6.2's API reads it, so its pods stay ready
--- through the upgrade to migrations. Nothing reads it now; a later migration drops it.
-CREATE TABLE schema_version (
-    hash text NOT NULL
-);
-
 -- §3.3 One row per observer pod: its newest record (/status's lastDataAt).
 CREATE TABLE ingest_pods (
     incarnation text NOT NULL,
@@ -92,7 +86,10 @@ CREATE TABLE calls (
     parent_message_id text,
     raw_key text,
     raw_offset bigint,
-    raw_len bigint
+    raw_len bigint,
+    -- A model call to a provider (canon.IsInference), whatever the client (handoff §11U). Written by
+    -- ingest; calls from before migration 0002 are false.
+    inference boolean NOT NULL DEFAULT false
 );
 CREATE INDEX ON calls (scope_session_id, start_ns);
 CREATE INDEX ON calls (session_id, start_ns);
@@ -120,16 +117,31 @@ CREATE TABLE accounts (
     seen_ns bigint NOT NULL
 );
 
--- Who each credential belongs to (credential records): many credentials to one account. key_hash
--- is the salted hash, never the credential. account_id, source (lookup | observed) and key_hint
--- are the newest sighting's; first_ns and verified_ns the earliest and latest.
+-- What the observers learned about each credential (credential records, handoff §11U): many
+-- credentials to one account. key_hash is the salted hash, never the credential. The owner
+-- (account_id, org_id, org_name, source: lookup | observed) is the newest person or org_only
+-- record's, verified at verified_ns: NULL until one names it, and a failure never erases it. The
+-- status (outcome, http_status, attempts, last_attempt_ns, next_attempt_ns, credential_type,
+-- provider, host, client, key_hint) is the newest record's, whatever it says. first_ns is the
+-- earliest record.
 CREATE TABLE credentials (
     key_hash text PRIMARY KEY,
     key_hint text NOT NULL,
-    account_id text NOT NULL,
-    source text NOT NULL,
+    account_id text,
+    source text,
     first_ns bigint NOT NULL,
-    verified_ns bigint NOT NULL
+    verified_ns bigint,
+    provider text,
+    credential_type text,
+    host text,
+    client text,
+    org_id text,
+    org_name text,
+    outcome text,
+    http_status bigint,
+    attempts bigint,
+    last_attempt_ns bigint,
+    next_attempt_ns bigint
 );
 CREATE INDEX ON credentials (account_id);
 
@@ -149,6 +161,8 @@ CREATE TABLE session_credentials (
     last_ns bigint NOT NULL,
     PRIMARY KEY (session_id, key_hash)
 );
+-- A credential's sessions active in a window (/attribution's sessions, /people/unattributed?credential=).
+CREATE INDEX ON session_credentials (key_hash, last_ns);
 
 CREATE TABLE account_devices (
     account_id text NOT NULL,
@@ -259,9 +273,13 @@ CREATE TABLE session_keys (
 -- (kind 'has', refresh/sessions.go hasKeys).
 CREATE INDEX ON session_keys (session_id, kind, key, hour_ns);
 
--- A credential's coding-agent calls (Claude Code's and Codex's, not probes) per minute and
--- hour: n of them, n_tx the request log's transactions (a WebSocket's turns, not its
--- connection). key_hash '' is the calls without one.
+-- A credential's calls (every one but a probe) per minute and hour, by kind, hidden, agent ('' for
+-- none), whether they're a coding agent's (agent_call: Claude Code's and Codex's, all the overview
+-- and the request log read) and provider (the host's, '' for none): n of them, n_tx the request
+-- log's transactions (a WebSocket's turns, not its connection), inference the model calls to a
+-- provider (calls.inference, handoff §11U), first_ns and last_ns the first and last. key_hash '' is
+-- the calls without one. A row from before migration 0002 is a coding agent's, with no provider,
+-- inference or times, until its minute is recomputed.
 CREATE TABLE cred_minutes (
     key_hash text NOT NULL,
     minute_ns bigint NOT NULL,
@@ -270,7 +288,12 @@ CREATE TABLE cred_minutes (
     agent text NOT NULL,
     n bigint NOT NULL,
     n_tx bigint NOT NULL,
-    PRIMARY KEY (key_hash, minute_ns, kind, hidden, agent)
+    agent_call boolean NOT NULL DEFAULT true,
+    provider text NOT NULL DEFAULT '',
+    inference bigint NOT NULL DEFAULT 0,
+    first_ns bigint,
+    last_ns bigint,
+    PRIMARY KEY (key_hash, minute_ns, kind, hidden, agent, agent_call, provider)
 );
 
 CREATE TABLE cred_hours (
@@ -281,9 +304,28 @@ CREATE TABLE cred_hours (
     agent text NOT NULL,
     n bigint NOT NULL,
     n_tx bigint NOT NULL,
-    PRIMARY KEY (key_hash, hour_ns, kind, hidden, agent)
+    agent_call boolean NOT NULL DEFAULT true,
+    provider text NOT NULL DEFAULT '',
+    inference bigint NOT NULL DEFAULT 0,
+    first_ns bigint,
+    last_ns bigint,
+    PRIMARY KEY (key_hash, hour_ns, kind, hidden, agent, agent_call, provider)
 );
 CREATE INDEX ON cred_hours (hour_ns);
+
+-- A credential's calls per UTC day and provider, from its hours (handoff §11U, /attribution): its
+-- model calls to a provider, its calls, the first and last. key_hash '' is the calls without one.
+CREATE TABLE cred_days (
+    key_hash text NOT NULL,
+    day_ns bigint NOT NULL,
+    provider text NOT NULL,
+    inference bigint NOT NULL,
+    calls bigint NOT NULL,
+    first_ns bigint NOT NULL,
+    last_ns bigint NOT NULL,
+    PRIMARY KEY (key_hash, day_ns, provider)
+);
+CREATE INDEX ON cred_days (day_ns);
 
 -- A session's calls with no prompt or a hidden kind (the Prompts page's call rows and hidden
 -- counts): what a session refresh reads, without the rest of the session's calls.

@@ -11,15 +11,17 @@ import logging
 import threading
 import time
 import urllib.error
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from datetime import datetime
 from functools import partial
 from typing import Any, cast
 
 import psycopg
 
-from aintercept_api import directorypages, drawer, pages, personpages, sessionpages, turnpages
+from aintercept_api import attributionpages, directorypages, drawer, pages, personpages, sessionpages, turnpages
 from aintercept_api import request_detail as rd
+from aintercept_api.claude_code import to_ns as cc_ns
+from aintercept_api.models.attribution import Attribution
 from aintercept_api.models.people import Overview, PersonHeader, PersonSummary, SessionRow, Timeline
 from aintercept_api.models.requests import RequestDetail, RequestDetails, RequestRaw
 from aintercept_api.models.sessions import BetweenItem, PromptItem, SessionState, SessionTimeline
@@ -31,7 +33,7 @@ from aintercept_api.reader import BEGIN, POOL_SIZE, Load, Reader, SchemaMismatch
 # The oldest schema version this build reads (the workers' migrations, aintercept/internal/pg/migrations,
 # docs/PIPELINE.md §3.4): raise it to a migration's number when the API starts reading what that
 # migration adds. A newer version is read too (tests/test_pg_store.py).
-OLDEST = 1
+OLDEST = 2
 
 __all__ = ["BEGIN", "POOL_SIZE", "PgStore", "SchemaMismatch"]
 
@@ -134,6 +136,7 @@ class PgPages:
         self._sessions = sessionpages.SessionReads(snap)
         self._people = personpages.PersonReads(snap, self._sessions)
         self._directory = directorypages.DirectoryReads(snap)
+        self._attribution = attributionpages.AttributionReads(snap)
         self._turns = turnpages.TurnReads(snap, self._sessions)
 
     def status(self) -> pages.StatusValues:
@@ -195,9 +198,10 @@ class PgPages:
     # --- the person pages (v9: personpages.PersonReads, docs/PIPELINE.md §6.3) ------------------------
 
     def person_sessions(
-        self, pid: str, now: int, lo: int | None, hi: int | None, page: int, size: int, agent: Sequence[str] | None
-    ) -> tuple[int, int | None, list[SessionRow]]:
-        return self._people.sessions_page(pid, now, lo, hi, page, size, agent)
+        self, pid: str, now: int, lo: int | None, hi: int | None, page: int, size: int, agent: Sequence[str] | None,
+        credential: str | None = None,
+    ) -> tuple[int, int | None, list[SessionRow]]:  # fmt: skip
+        return self._people.sessions_page(pid, now, lo, hi, page, size, agent, credential)
 
     def person_session_rows(self, pid: str, now: int) -> tuple[list[str], list[dict[str, Any]]]:
         return self._people.session_rows(pid, now)
@@ -216,15 +220,18 @@ class PgPages:
     def person_summary(self, pid: str, sids: list[str], now: int, lo: int, hi: int) -> tuple[PersonSummary, int | None]:
         return self._people.summary(pid, now, lo, hi)
 
-    def person_work(self, pid: str, now: int, lo: int | None, hi: int | None) -> tuple[list[RepoGroup], int | None]:
-        return self._people.work(pid, now, lo, hi)
+    def person_work(
+        self, pid: str, now: int, lo: int | None, hi: int | None, credential: str | None = None
+    ) -> tuple[list[RepoGroup], int | None]:
+        return self._people.work(pid, now, lo, hi, credential)
 
     def person_requests(
         self, pid: str, lo: int | None, hi: int | None, kind: Sequence[str] | None, q: str | None,
         captured: bool | None, page: int, size: int, order: str, agent: Sequence[str] | None, hidden: bool,
+        credential: str | None = None,
     ) -> pages.RequestsPage:  # fmt: skip
         hidden_count, total, kinds, rows, last = self._people.requests(
-            pid, lo, hi, kind, q, captured, page, size, order, agent, hidden
+            pid, lo, hi, kind, q, captured, page, size, order, agent, hidden, credential
         )
         return pages.RequestsPage(hidden_count, total, kinds, rows, last)
 
@@ -238,4 +245,13 @@ class PgPages:
         return pages.PeoplePage(rows, total, last)
 
     def overview(self, now_dt: datetime, lo: int | None, hi: int | None) -> tuple[Overview, datetime | None]:
-        return self._directory.overview(now_dt, lo, hi)
+        attribution = self._attribution.overview(cc_ns(now_dt), lo, hi)
+        return self._directory.overview(now_dt, lo, hi, attribution)
+
+    # --- attribution (attributionpages.AttributionReads, handoff §11U) ---------------------------------
+
+    def attribution(
+        self, now: int, lo: int | None, hi: int | None, configured: Collection[str], reason: str | None,
+        provider: str | None, ctype: str | None, q: str | None, sort: str, order: str, page: int, size: int,
+    ) -> tuple[Attribution, int | None]:  # fmt: skip
+        return self._attribution.page(now, lo, hi, configured, reason, provider, ctype, q, sort, order, page, size)

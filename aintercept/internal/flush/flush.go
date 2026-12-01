@@ -40,10 +40,13 @@ type Rows struct {
 	LastNS    int64 // the newest time in the records
 }
 
-// Call is a calls row: the record's request, and what's derived at insert.
+// Call is a calls row: the record's request, and what's derived at insert:
+// its scope session, its kind and whether it's a model call to a provider
+// (canon.IsInference).
 type Call struct {
 	R           canon.Request
 	Scope, Kind string
+	Inference   bool
 	// Raw is the call's member in the raw file being loaded (WriteTx; RawKey
 	// "": none).
 	RawKey            string
@@ -95,18 +98,53 @@ type Verdict struct {
 	V      records.Verdict
 }
 
-// Credential is a credentials row: who a credential belongs to. Its account,
-// source and hint are the newest sighting's (the greatest, at the same time);
-// First and Verified the earliest and latest sightings.
+// Credential is a credentials row (handoff §11U): who a credential belongs to,
+// and its newest lookup's status. The owner (account, org, source) is the
+// newest person or org_only record's, verified at Verified (Owner false:
+// none in these records); a failure never erases it. The status is the
+// newest record's, whatever it says. At the same time, the greater values win
+// (as the upsert decides). First is the earliest record.
 type Credential struct {
-	KeyHash, KeyHint, AccountID, Source string
-	First, Verified                     int64
+	KeyHash string
+	First   int64
+
+	Owner                             bool
+	AccountID, OrgID, OrgName, Source string
+	Verified                          int64
+
+	KeyHint, Outcome                               string
+	HTTPStatus, Attempts, LastAttempt, NextAttempt int64
+	Type, Provider, Host, Client                   string
 }
 
-// newer reports whether sighting s is newer than c's newest, as the upsert
-// decides: by time, then account, source and hint.
-func (c *Credential) newer(s *records.Credential) bool {
-	return cmp.Or(cmp.Compare(s.NS, c.Verified), cmp.Compare(s.AccountID, c.AccountID), cmp.Compare(s.Source, c.Source),
+// The outcomes that name an owner (identity.OutcomePerson, OutcomeOrgOnly).
+const (
+	outcomePerson  = "person"
+	outcomeOrgOnly = "org_only"
+)
+
+// outcomeOf is record s's outcome: a record from before outcomes names an
+// account, a person's.
+func outcomeOf(s *records.Credential) string {
+	if s.Outcome == "" && s.AccountID != "" {
+		return outcomePerson
+	}
+	return s.Outcome
+}
+
+// newerOwner reports whether owner record s is newer than c's owner, as the
+// upsert decides: by time, then account, org, its name and source.
+func (c *Credential) newerOwner(s *records.Credential) bool {
+	return !c.Owner || cmp.Or(cmp.Compare(s.NS, c.Verified), cmp.Compare(s.AccountID, c.AccountID), cmp.Compare(s.OrgID, c.OrgID),
+		cmp.Compare(s.OrgName, c.OrgName), cmp.Compare(s.Source, c.Source)) > 0
+}
+
+// newerStatus reports whether record s is newer than c's newest, as the
+// upsert decides: by time, then each status value in turn.
+func (c *Credential) newerStatus(s *records.Credential) bool {
+	return c.LastAttempt == 0 || cmp.Or(cmp.Compare(s.NS, c.LastAttempt), cmp.Compare(outcomeOf(s), c.Outcome),
+		cmp.Compare(s.HTTPStatus, c.HTTPStatus), cmp.Compare(s.Attempts, c.Attempts), cmp.Compare(s.NextNS, c.NextAttempt),
+		cmp.Compare(s.Type, c.Type), cmp.Compare(s.Provider, c.Provider), cmp.Compare(s.Host, c.Host), cmp.Compare(s.Client, c.Client),
 		cmp.Compare(s.KeyHint, c.KeyHint)) > 0
 }
 
@@ -176,15 +214,20 @@ func Collapse(recs []records.Record) Rows {
 			a.Org.offer(s.Org, s.NS)
 			last = max(last, s.NS)
 
-		case r.Kind == records.KindCredential && r.Credential != nil:
+		case r.Kind == records.KindCredential && r.Credential != nil && outcomeOf(r.Credential) != "":
 			s := r.Credential
+			o := outcomeOf(s)
 			c := creds[s.KeyHash]
 			if c == nil {
-				c = &Credential{KeyHash: s.KeyHash, First: s.NS, Verified: s.NS - 1}
+				c = &Credential{KeyHash: s.KeyHash, First: s.NS}
 				creds[s.KeyHash] = c
 			}
-			if c.newer(s) {
-				c.KeyHint, c.AccountID, c.Source, c.Verified = s.KeyHint, s.AccountID, s.Source, s.NS
+			if (o == outcomePerson || o == outcomeOrgOnly) && c.newerOwner(s) {
+				c.Owner, c.AccountID, c.OrgID, c.OrgName, c.Source, c.Verified = true, s.AccountID, s.OrgID, s.OrgName, s.Source, s.NS
+			}
+			if c.newerStatus(s) {
+				c.KeyHint, c.Outcome, c.HTTPStatus, c.Attempts, c.LastAttempt, c.NextAttempt = s.KeyHint, o, s.HTTPStatus, s.Attempts, s.NS, s.NextNS
+				c.Type, c.Provider, c.Host, c.Client = s.Type, s.Provider, s.Host, s.Client
 			}
 			c.First = min(c.First, s.NS)
 			last = max(last, s.NS)
@@ -195,7 +238,7 @@ func Collapse(recs []records.Record) Rows {
 		case r.Call != nil:
 			c := r.Call
 			// kind: the Requests tab's channel (the endpoint catalog, events/endpoints.json).
-			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path)}
+			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path), Inference: canon.IsInference(c)}
 			if cur := calls[c.CallID]; cur == nil {
 				calls[c.CallID] = row
 			} else if c.EndNS != 0 && (cur.R.EndNS == 0 || c.EndNS > cur.R.EndNS) {
@@ -210,7 +253,7 @@ func Collapse(recs []records.Record) Rows {
 			}
 			last = max(last, at, c.EndNS)
 			minute("minute", c.SessionID, at)
-			if agentCall(c) { // the credential rollups count coding agents' calls (refresh: agentCalls)
+			if !c.Synthetic { // the credential rollups count every call but a probe (refresh: credMinute)
 				dirty[Dirty{"cred_minute", fmt.Sprintf("%s/%d", c.KeyHash, at-at%minuteNS)}] = true
 			}
 			if c.PromptID != "" { // its step (§5.3)
@@ -275,17 +318,6 @@ func Collapse(recs []records.Record) Rows {
 	}
 	slices.Sort(out.ResultIDs)
 	return out
-}
-
-// agentCall is whether a call is Claude Code's or Codex's and not a probe (the
-// API's agent_calls: render/rules.go agentCall), a call to Anthropic's API with
-// no product being Claude Code's.
-func agentCall(c *canon.Request) bool {
-	p := c.Product
-	if p == "" && c.Host == "api.anthropic.com" {
-		p = canon.ProductClaudeCode
-	}
-	return !c.Synthetic && (p == canon.ProductClaudeCode || p == canon.ProductCodex)
 }
 
 func sortedBy[K comparable, T any](m map[K]*T, key func(*T) string) []T {

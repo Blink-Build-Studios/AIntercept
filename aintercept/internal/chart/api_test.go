@@ -56,3 +56,24 @@ func TestAPIProbes(t *testing.T) {
 		t.Errorf("liveness probe %v, want /healthz", p)
 	}
 }
+
+// The API names the providers whose admin directory the observers have
+// (handoff §11U: /attribution's directories, the DirectoryNotice): the same
+// setting, observer.identityDirectory, never the admin key itself.
+func TestAPIKnowsTheDirectories(t *testing.T) {
+	env := func(set ...string) map[string]map[string]any {
+		c := byName(get(find(render(t, append([]string{"api.enabled=true"}, set...)...), "Deployment", "api"),
+			"spec", "template", "spec", "containers"))["api"]
+		return byName(get(c, "env"))
+	}
+	if d := env()["AINTERCEPT_DIRECTORIES"]; d == nil || d["value"] != "" {
+		t.Errorf("no directory: AINTERCEPT_DIRECTORIES %v, want empty", d)
+	}
+	e := env("observer.identityDirectory.anthropic.adminKeySecret=admin")
+	if d := e["AINTERCEPT_DIRECTORIES"]; d == nil || d["value"] != "anthropic" {
+		t.Errorf("Anthropic's directory: AINTERCEPT_DIRECTORIES %v, want anthropic", d)
+	}
+	if e["OBSERVER_IDENTITY_ANTHROPIC_ADMIN_KEY"] != nil {
+		t.Error("the API was given the admin key")
+	}
+}

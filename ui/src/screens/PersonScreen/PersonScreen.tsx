@@ -17,6 +17,7 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { KeyValueList } from "../../components/KeyValueList/KeyValueList";
 import type { LiveBadgeProps } from "../../components/LiveBadge/LiveBadge";
 import { PageHeader } from "../../components/PageHeader/PageHeader";
+import { FilterChip } from "../../components/FilterChip/FilterChip";
 import { PersonHeader as PersonHeaderBox } from "../../components/PersonHeader/PersonHeader";
 import { Pagination } from "../../components/Pagination/Pagination";
 import { RegionState } from "../../components/RegionState/RegionState";
@@ -140,6 +141,12 @@ export type PersonScreenProps = {
   onOpenRequest: (row: Request) => void;
   /** The open drawer, when `?req` is set (its Regions come from useRequestDrawer). */
   drawer?: RequestDrawerProps | null;
+  /**
+   * One credential's traffic (`?credential=`, the Attribution page's link: handoff §11U): both tabs
+   * show only its sessions and calls, under a removable chip. No key hint reaches this page, so the
+   * chip names the filter alone.
+   */
+  credential?: { onClear: () => void } | null;
 };
 
 const err = (r: Region<unknown>, onRetry: () => void) => r.error && { message: r.error.message, queryId: r.error.queryId, onRetry };
@@ -257,6 +264,7 @@ export function PersonScreen(p: PersonScreenProps) {
             />
             {/* The agent scope, only for a person with more than one agent (§11M 3.3). */}
             {p.onAgentScope && <AgentScope agents={personAgents(p)} value={p.agentScope ?? "all"} onChange={p.onAgentScope} />}
+            {p.credential && <FilterChip tone="neutral" label="credential" removeLabel="Remove filter: credential" onRemove={p.credential.onClear} />}
             {rangeLabel && (
               <Chip tone="range" tip={{ body: "The range filters both tabs.", hint: "× or Esc clears it" }}>
                 {rangeLabel}

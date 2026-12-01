@@ -102,6 +102,7 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(calls, cs, "raw_key", "text", func(c *Call) *string { return str(c.RawKey) })
 	col(calls, cs, "raw_offset", "bigint", func(c *Call) *int64 { return rawNum(c.RawKey, c.RawOffset) })
 	col(calls, cs, "raw_len", "bigint", func(c *Call) *int64 { return rawNum(c.RawKey, c.RawLen) })
+	col(calls, cs, "inference", "boolean", func(c *Call) bool { return c.Inference })
 	// A start fills in nothing once there's an end; an end replaces a start, a
 	// swept end, or an earlier end, keeping the start's time if it has none,
 	// and its place in a raw file if it names none.
@@ -177,24 +178,64 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	lists.conflict = "ON CONFLICT (hash) DO NOTHING"
 	stmts = append(stmts, lists)
 
-	// Who each credential belongs to: the newest sighting's account, source
-	// and hint (by time, then value, as Credential.newer), the earliest and
-	// latest times. Order-free, so a rebuild gives the same rows.
+	// What's known of each credential (handoff §11U): the newest owner record's
+	// account, org and source (a failure never erases them), the newest
+	// record's status, each by time then value (as Credential.newerOwner and
+	// newerStatus), and the earliest record. Order-free, so a rebuild gives the
+	// same rows.
 	creds := &insert{table: "credentials"}
 	crs := r.Credentials
 	col(creds, crs, "key_hash", "text", func(c *Credential) string { return c.KeyHash })
-	col(creds, crs, "key_hint", "text", func(c *Credential) string { return c.KeyHint })
-	col(creds, crs, "account_id", "text", func(c *Credential) string { return c.AccountID })
-	col(creds, crs, "source", "text", func(c *Credential) string { return c.Source })
 	col(creds, crs, "first_ns", "bigint", func(c *Credential) int64 { return c.First })
-	col(creds, crs, "verified_ns", "bigint", func(c *Credential) int64 { return c.Verified })
-	newer := "(excluded.verified_ns, excluded.account_id, excluded.source, excluded.key_hint) > " +
-		"(credentials.verified_ns, credentials.account_id, credentials.source, credentials.key_hint)"
-	creds.conflict = "ON CONFLICT (key_hash) DO UPDATE SET " +
-		fmt.Sprintf("key_hint = CASE WHEN %[1]s THEN excluded.key_hint ELSE credentials.key_hint END, "+
-			"account_id = CASE WHEN %[1]s THEN excluded.account_id ELSE credentials.account_id END, "+
-			"source = CASE WHEN %[1]s THEN excluded.source ELSE credentials.source END, ", newer) +
-		"first_ns = least(credentials.first_ns, excluded.first_ns), verified_ns = greatest(credentials.verified_ns, excluded.verified_ns)"
+	col(creds, crs, "account_id", "text", func(c *Credential) *string { return str(c.AccountID) })
+	col(creds, crs, "org_id", "text", func(c *Credential) *string { return str(c.OrgID) })
+	col(creds, crs, "org_name", "text", func(c *Credential) *string { return str(c.OrgName) })
+	col(creds, crs, "source", "text", func(c *Credential) *string { return str(c.Source) })
+	col(creds, crs, "verified_ns", "bigint", func(c *Credential) *int64 {
+		if !c.Owner {
+			return nil
+		}
+		return &c.Verified
+	})
+	col(creds, crs, "key_hint", "text", func(c *Credential) string { return c.KeyHint })
+	col(creds, crs, "outcome", "text", func(c *Credential) string { return c.Outcome })
+	col(creds, crs, "http_status", "bigint", func(c *Credential) *int64 { return num(c.HTTPStatus) })
+	col(creds, crs, "attempts", "bigint", func(c *Credential) *int64 { return num(c.Attempts) })
+	col(creds, crs, "last_attempt_ns", "bigint", func(c *Credential) int64 { return c.LastAttempt })
+	col(creds, crs, "next_attempt_ns", "bigint", func(c *Credential) *int64 { return num(c.NextAttempt) })
+	col(creds, crs, "credential_type", "text", func(c *Credential) *string { return str(c.Type) })
+	col(creds, crs, "provider", "text", func(c *Credential) *string { return str(c.Provider) })
+	col(creds, crs, "host", "text", func(c *Credential) *string { return str(c.Host) })
+	col(creds, crs, "client", "text", func(c *Credential) *string { return str(c.Client) })
+	tuple := func(t string, cols ...string) string {
+		out := make([]string, len(cols))
+		for i, c := range cols {
+			out[i] = t + "." + c
+			if c != "verified_ns" && c != "last_attempt_ns" && c != "outcome" && c != "key_hint" {
+				zero := "''"
+				if c == "http_status" || c == "attempts" || c == "next_attempt_ns" {
+					zero = "0"
+				}
+				out[i] = "coalesce(" + out[i] + ", " + zero + ")"
+			}
+		}
+		return "(" + strings.Join(out, ", ") + ")"
+	}
+	ownerCols := []string{"verified_ns", "account_id", "org_id", "org_name", "source"}
+	statusCols := []string{"last_attempt_ns", "outcome", "http_status", "attempts", "next_attempt_ns", "credential_type", "provider",
+		"host", "client", "key_hint"}
+	newerOwner := "excluded.verified_ns IS NOT NULL AND (credentials.verified_ns IS NULL OR " +
+		tuple("excluded", ownerCols...) + " > " + tuple("credentials", ownerCols...) + ")"
+	newerStatus := "(credentials.last_attempt_ns IS NULL OR " + tuple("excluded", statusCols...) + " > " + tuple("credentials", statusCols...) + ")"
+	var set []string
+	for _, c := range ownerCols[1:] {
+		set = append(set, fmt.Sprintf("%[2]s = CASE WHEN %[1]s THEN excluded.%[2]s ELSE credentials.%[2]s END", newerOwner, c))
+	}
+	for _, c := range statusCols {
+		set = append(set, fmt.Sprintf("%[2]s = CASE WHEN %[1]s THEN excluded.%[2]s ELSE credentials.%[2]s END", newerStatus, c))
+	}
+	creds.conflict = "ON CONFLICT (key_hash) DO UPDATE SET " + strings.Join(set, ", ") +
+		", verified_ns = greatest(credentials.verified_ns, excluded.verified_ns), first_ns = least(credentials.first_ns, excluded.first_ns)"
 	stmts = append(stmts, creds)
 
 	// Interceptor verdicts: a verdict is written once and never changes.

@@ -70,15 +70,31 @@ type Record struct {
 	Credential *Credential `parquet:"credential,optional"`
 }
 
-// Credential is one sighting of who a credential belongs to: its salted hash
-// (never the credential), the account, and how it was learned (lookup or
-// observed).
+// Credential is what a pod learned about a credential (handoff §11U): its
+// salted hash (never the credential), a lookup's outcome, and on success its
+// owner and how that was learned (lookup or observed). The fields after NS
+// came later: a row written before them reads them as none, and the flush
+// takes its account as a person's.
 type Credential struct {
 	KeyHash   string `parquet:"key_hash"`
 	KeyHint   string `parquet:"key_hint,optional"`
-	AccountID string `parquet:"account_id"`
-	Source    string `parquet:"source"`
+	AccountID string `parquet:"account_id,optional"`
+	Source    string `parquet:"source,optional"`
 	NS        int64  `parquet:"ns"`
+	// The outcome (identity.Outcome*), its error status, the failed lookups
+	// in a row and when the credential is looked up again.
+	Outcome    string `parquet:"outcome,optional"`
+	HTTPStatus int64  `parquet:"http_status,optional"`
+	Attempts   int64  `parquet:"attempts,optional"`
+	NextNS     int64  `parquet:"next_attempt_ns,optional"`
+	// Its type (identity.Learned.Type), the provider, host and client it
+	// was seen with, and the owner's organization.
+	Type     string `parquet:"credential_type,optional"`
+	Provider string `parquet:"provider,optional"`
+	Host     string `parquet:"host,optional"`
+	Client   string `parquet:"client,optional"`
+	OrgID    string `parquet:"org_id,optional"`
+	OrgName  string `parquet:"org_name,optional"`
 }
 
 // Verdict is one Interceptor verdict (events.Verdict), as the verdicts table

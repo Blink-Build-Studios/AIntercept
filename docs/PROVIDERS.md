@@ -175,9 +175,27 @@ credential no resolver takes are counted by host, the token's type marker
 (`identity.no_resolver`). That is how to see which kind of credential a
 provider refuses, and which kinds have no lookup yet.
 
-Tests (`identity/resolvers_test.go`): for each lookup, success, 401, 403, an
+**Every outcome is also recorded** (handoff §11U, the Attribution page): each
+lookup's, each owner observed, and once per pod per negative TTL each
+credential on a provider's host that no lookup is made for (no resolver takes
+it, lookups are off, or `OBSERVER_IDENTITY_LOOKUP_PROVIDERS` leaves its
+provider out). Each is a credential row in the raw files, which the workers
+load into `credentials` (docs/PIPELINE.md §3.3). A row carries the key hash and
+hint (never the token), the outcome (`person`, `org_only`, `refused` for a 401
+or 403, `challenged`, `invalid` for a shape it doesn't know or an answer naming
+no one, `unreachable` for a timeout, a transport failure or another status,
+`no_lookup`), the status, the failed lookups in a row (reset by a success), when
+it's looked up again, its type (the resolver's `Name`; `anthropic-oauth-inference`
+when the profile's refusal fell back to the org; for a credential no resolver
+takes `anthropic-worker` for a cloud-session worker's `sk-ant-si…`, else `other`),
+its provider, host and client, and on success its owner. A lookup the rate
+limit skips records nothing. A new resolver needs no more than its `Name`; one
+whose lookup can name a narrower type implements `Type(owner)`.
+
+Tests (`identity/resolvers_test.go`, `identity/outcome_test.go`): for each lookup, success, 401, 403, an
 unexpected shape and a timeout against a fake server; the resolver's
-eligibility (host and shape); `Observe` from a complete row. The lookup
+eligibility (host and shape); `Observe` from a complete row; a record for each
+outcome, with its type and status, and never the token. The lookup
 endpoint's own call is a corpus case (`anthropic/claude-code/account-profile`,
 `openai/codex/accounts-check`, `anthropic/claude-desktop/account`,
 `anthropic/claude-code/policy-limits`): the replay answers the lookup with its

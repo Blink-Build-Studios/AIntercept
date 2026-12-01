@@ -170,9 +170,20 @@ func TestAV062DatabaseBecomesVersion1InPlace(t *testing.T) {
 	if got := versions(t, worker); got != versionList(pg.Latest) {
 		t.Errorf("goose_db_version %s, want %s", got, versionList(pg.Latest))
 	}
+	// At version 1 schema_version still holds the hash; the migration past it drops the table
+	// (TestV062RunsOnVersion1AndRefusesLater), and nothing has read it since v0.6.3.
+	var table bool
+	if err := worker.QueryRow(c, "SELECT to_regclass('schema_version') IS NOT NULL").Scan(&table); err != nil {
+		t.Fatal(err)
+	}
 	var hash string
-	if err := worker.QueryRow(c, "SELECT hash FROM schema_version").Scan(&hash); err != nil || hash != v062Hash {
-		t.Errorf("schema_version: %q, %v; want v0.6.2's hash still", hash, err)
+	switch {
+	case pg.Latest == 1:
+		if err := worker.QueryRow(c, "SELECT hash FROM schema_version").Scan(&hash); err != nil || hash != v062Hash {
+			t.Errorf("schema_version: %q, %v; want v0.6.2's hash still", hash, err)
+		}
+	case table:
+		t.Errorf("schema_version is still there at version %d; the migration past 1 drops it", pg.Latest)
 	}
 	sameCatalog(t, catalog(t, worker), catalog(t, fromSchemaSQL(t)))
 	api := open(t, pgtest.WithUser(t, admin, pg.APILogin, "api pw"))
