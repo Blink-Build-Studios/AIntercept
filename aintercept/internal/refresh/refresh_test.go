@@ -314,7 +314,7 @@ func TestCredRollupsCountEveryCall(t *testing.T) {
 	curl := call("curl", "", t0+2*minute) // a model call with no session, from no coding agent
 	curl.Call.Product, curl.Call.PromptID, curl.Call.KeyHash = "", "", "kh-curl"
 	chat := call("chat", "", t0+3*minute) // ChatGPT web's turn
-	chat.Call.Product, chat.Call.PromptID, chat.Call.Host, chat.Call.Path, chat.Call.KeyHash = "", "", "chatgpt.com:443", "/backend-api/f/conversation", "kh-web"
+	chat.Call.Product, chat.Call.PromptID, chat.Call.Host, chat.Call.Path, chat.Call.KeyHash = "", "", "chatgpt.com", "/backend-api/f/conversation", "kh-web"
 	page := call("page", "", t0+4*minute) // the same credential, not a model call
 	page.Call.Product, page.Call.PromptID, page.Call.Host, page.Call.Path, page.Call.Method, page.Call.KeyHash = "", "", "chatgpt.com", "/backend-api/me", "GET", "kh-web"
 	other := call("other", "", t0+5*minute) // a host no provider serves
@@ -340,12 +340,13 @@ func TestCredRollupsCountEveryCall(t *testing.T) {
 	}
 	hours := got(fmt.Sprintf(`SELECT concat_ws(' ', key_hash, (hour_ns - %[1]d) / %[2]d, kind, agent, agent_call::text, provider, n, inference,
 		(first_ns - %[1]d) / %[2]d, (last_ns - %[1]d) / %[2]d) FROM cred_hours ORDER BY 1`, t0, minute))
-	// A call with no product to Anthropic's API is Claude Code's (agent); ChatGPT web's turn and the
-	// page are the account kind (process.RequestKind); example.com's provider is none.
+	// A call with no product to Anthropic's API is Claude Code's (agent); the kind is the endpoint
+	// catalog's (process.RequestKind: the page and example.com's are in none); example.com's provider is none.
 	wantHours := []string{
 		"kh-curl 0 model claude_code true anthropic 1 1 2 2",
-		"kh-web 0 account  false openai 2 1 3 4",
-		"kh-web 0 model  false  1 0 5 5",
+		"kh-web 0 model  false openai 1 1 3 3",
+		"kh-web 0 unknown  false  1 0 5 5",
+		"kh-web 0 unknown  false openai 1 0 4 4",
 		"kh1 0 count claude_code true anthropic 1 0 7 7",
 		"kh1 0 model claude_code true anthropic 1 1 0 0",
 		"kh1 60 model claude_code true anthropic 1 1 61 61",
