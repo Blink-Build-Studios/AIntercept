@@ -1,0 +1,8 @@
+{
+  "provider": "anthropic",
+  "client": "claude-code",
+  "client_version": "2.1.311",
+  "shape": "policy-limits",
+  "captured": "2026-12-01",
+  "notes": "GET /api/claude_code/policy_limits with an inference-only OAuth token (claude setup-token): its organization, in anthropic-organization-id, is what the OAuth lookup falls back to when /api/oauth/profile refuses the token"
+}

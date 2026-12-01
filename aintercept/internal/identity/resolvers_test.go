@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 )
@@ -291,5 +292,102 @@ func TestLookupTargetIsFixed(t *testing.T) {
 	}
 	if len(rec.urls) != 1 || rec.urls[0] != "https://claude.ai/api/account" {
 		t.Errorf("claude.ai asked %v", rec.urls)
+	}
+}
+
+// An OAuth token without the profile scope (claude setup-token, the Agent
+// SDK's, the desktop app's environment runner) is refused by
+// /api/oauth/profile; the lookup then asks /api/claude_code/policy_limits,
+// which those tokens reach, for the organization in its
+// anthropic-organization-id header.
+func TestOAuthScopeFallback(t *testing.T) {
+	serve := func(profile, limits int, orgHeader string) (*httptest.Server, *[]string) {
+		var asked []string
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = append(asked, r.URL.Path)
+			if r.Header.Get("Authorization") != "Bearer "+oauthTok {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			switch r.URL.Path {
+			case "/api/oauth/profile":
+				w.WriteHeader(profile)
+				_, _ = w.Write([]byte(`{"type":"error","error":{"type":"permission_error","details":{"error_code":"oauth_scope_insufficient"}}}`))
+			case "/api/claude_code/policy_limits":
+				if orgHeader != "" {
+					w.Header().Set("anthropic-organization-id", orgHeader)
+				}
+				w.WriteHeader(limits)
+				_, _ = w.Write([]byte(`{}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(s.Close)
+		return s, &asked
+	}
+
+	s, asked := serve(403, 200, "org-1")
+	o, err := (anthropicOAuth{}).Lookup(t.Context(), s.Client(), s.URL, oauthTok)
+	if err != nil || o == nil || *o != (Owner{OrgID: "org-1"}) || o.Person() {
+		t.Errorf("fallback: %+v, %v; want org-1 only", o, err)
+	}
+	if want := []string{"/api/oauth/profile", "/api/claude_code/policy_limits"}; !slices.Equal(*asked, want) {
+		t.Errorf("asked %v, want %v", *asked, want)
+	}
+
+	// The fallback refused too, or naming no organization: the profile's refusal stands.
+	for _, tc := range []struct {
+		limits int
+		org    string
+	}{{403, "org-1"}, {200, ""}} {
+		s, _ := serve(403, tc.limits, tc.org)
+		o, err := (anthropicOAuth{}).Lookup(t.Context(), s.Client(), s.URL, oauthTok)
+		if o != nil || result(o, err) != "forbidden" {
+			t.Errorf("limits %d org %q: %+v, %v (%s)", tc.limits, tc.org, o, err, result(o, err))
+		}
+	}
+
+	// Only a 403 falls back: a rejected token (401) is rejected.
+	s, asked = serve(401, 200, "org-1")
+	if o, err := (anthropicOAuth{}).Lookup(t.Context(), s.Client(), s.URL, oauthTok); o != nil || result(o, err) != "unauthorized" || len(*asked) != 1 {
+		t.Errorf("401: %+v, %v, asked %v", o, err, *asked)
+	}
+}
+
+// The fallback's target is fixed too.
+func TestOAuthFallbackTargetIsFixed(t *testing.T) {
+	var urls []string
+	tr := roundTripper(func(r *http.Request) (*http.Response, error) {
+		urls = append(urls, r.URL.String())
+		return &http.Response{StatusCode: 403, Body: http.NoBody, Header: http.Header{}, Request: r}, nil
+	})
+	_, _ = (anthropicOAuth{}).Lookup(t.Context(), &http.Client{Transport: tr}, "https://api.anthropic.com", oauthTok)
+	if want := []string{"https://api.anthropic.com/api/oauth/profile", "https://api.anthropic.com/api/claude_code/policy_limits"}; !slices.Equal(urls, want) {
+		t.Errorf("asked %v", urls)
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// tokenKind keeps only a token's type marker: the short segments that name
+// its kind, never the secret part.
+func TestTokenKind(t *testing.T) {
+	for tok, want := range map[string]string{
+		oauthTok:                      "sk-ant-oat01",
+		apiKey:                        "sk-ant-api03",
+		sessKey:                       "sk-ant-sid01",
+		"sk-ant-si-FAKEworkerTOKEN01": "sk-ant-si",
+		openaiKey:                     "sk-proj",
+		"sk-FAKEopenaiLEGACYkey0001":  "sk",
+		codexTok:                      "jwt",
+		"AIzaFAKEgeminiKEY":           "other",
+		"":                            "",
+	} {
+		if got := tokenKind(tok); got != want {
+			t.Errorf("tokenKind(%.12s…) = %q, want %q", tok, got, want)
+		}
 	}
 }

@@ -398,3 +398,38 @@ func TestRecentFailuresBounded(t *testing.T) {
 		t.Errorf("%d kept, last %+v", len(fs), fs[len(fs)-1])
 	}
 }
+
+// A lookup that names only an organization is counted as such, per resolver.
+func TestLookupOrgOnlyCounted(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"org-1","type":"organization","name":"Example Co"}`))
+	}))
+	defer s.Close()
+	c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client()})
+	c.Begin("kh-key", "sk-ant…0001", "api.anthropic.com", map[string]string{"x-api-key": apiKey}).Wait(2 * time.Second)
+	if r := c.Stats().ByResolver["anthropic-key"]; r["ok"] != 1 || r["org_only"] != 1 {
+		t.Errorf("by resolver %v", c.Stats().ByResolver)
+	}
+}
+
+// Credentials no resolver takes are counted by what's safe to show (host,
+// the token's type marker, client, route), so a new kind shows up in /stats.
+func TestNoResolverCounted(t *testing.T) {
+	c := New(Config{Lookup: true})
+	hdrs := map[string]string{"authorization": "Bearer sk-ant-si-FAKEworkerTOKEN01", "user-agent": "claude-code/2.1.330 (cli)",
+		":path": "/v1/code/sessions/cse_FAKE/worker/heartbeat"}
+	for range 3 {
+		if c.Begin("kh-w", "sk-ant…KEN0", "api.anthropic.com", hdrs) != nil {
+			t.Fatal("a lookup started for a credential no resolver takes")
+		}
+	}
+	c.Begin("kh-g", "AIzaFA…", "generativelanguage.googleapis.com", map[string]string{"x-goog-api-key": "AIzaFAKEgeminiKEY"})
+	nr := c.Stats().NoResolver
+	if len(nr) != 2 || nr[0] != (NoResolver{Host: "api.anthropic.com", Kind: "sk-ant-si", Client: "claude-code/2.1.330", Route: "/v1/code", Calls: 3}) {
+		t.Errorf("no resolver %+v", nr)
+	}
+	b, _ := json.Marshal(c.Stats())
+	if strings.Contains(string(b), "FAKEworker") || strings.Contains(string(b), "cse_FAKE") {
+		t.Errorf("stats hold the token or the request's ids: %s", b)
+	}
+}

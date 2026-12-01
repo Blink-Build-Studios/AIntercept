@@ -1,0 +1,25 @@
+{
+  "method": "GET",
+  "host": "api.anthropic.com",
+  "path": "/api/claude_code/policy_limits",
+  "ip": "192.0.2.2",
+  "headers": {
+    ":authority": "api.anthropic.com",
+    ":method": "GET",
+    ":path": "/api/claude_code/policy_limits",
+    ":scheme": "https",
+    "accept": "application/json, text/plain, */*",
+    "accept-encoding": "gzip, compress, deflate, br",
+    "anthropic-beta": "oauth-2025-04-20",
+    "authorization": "<redacted>",
+    "cache-control": "no-cache",
+    "pragma": "no-cache",
+    "user-agent": "claude-code/2.1.311",
+    "x-forwarded-proto": "https"
+  },
+  "credential": {
+    "header": "authorization",
+    "scheme": "Bearer",
+    "kind": "anthropic_oauth"
+  }
+}
