@@ -1,13 +1,17 @@
 package identity
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 )
 
 // counters are the cache's, for the observer's /stats. Guarded by Cache.mu.
 type counters struct {
-	lookups  map[string]uint64 // by result
+	lookups  map[string]uint64            // by result
+	resolver map[string]map[string]uint64 // by resolver, then result
+	failures []Failure                    // the latest, oldest first
 	lookupMS hist
 	waitMS   map[string]*hist // by mode: observe, enforce
 	hits     map[string]uint64
@@ -17,8 +21,43 @@ type counters struct {
 
 func (s *counters) init() {
 	s.lookups = map[string]uint64{}
+	s.resolver = map[string]map[string]uint64{}
 	s.waitMS = map[string]*hist{"observe": {}, "enforce": {}}
 	s.hits = map[string]uint64{}
+}
+
+// maxRecentFailures bounds the failed lookups /stats keeps.
+const maxRecentFailures = 50
+
+// Failure is a failed lookup, with only what's safe to show: which resolver,
+// how it failed, the credential's hint, the client and the request's first
+// two path segments (never its ids).
+type Failure struct {
+	Resolver string `json:"resolver"`
+	Result   string `json:"result"`
+	Status   int    `json:"status,omitempty"`
+	KeyHint  string `json:"key_hint"`
+	Client   string `json:"client,omitempty"`
+	Route    string `json:"route,omitempty"`
+	At       string `json:"at"`
+}
+
+// note counts a lookup's result for its resolver, and keeps it when it
+// failed. Called with Cache.mu held.
+func (s *counters) note(resolver, res string, f Failure) {
+	m := s.resolver[resolver]
+	if m == nil {
+		m = map[string]uint64{}
+		s.resolver[resolver] = m
+	}
+	m[res]++
+	if res == "ok" {
+		return
+	}
+	if len(s.failures) == maxRecentFailures {
+		s.failures = append(s.failures[:0], s.failures[1:]...)
+	}
+	s.failures = append(s.failures, f)
 }
 
 // hist counts durations in fixed buckets (ms upper bounds; the last is
@@ -93,6 +132,8 @@ type Stats struct {
 	Hits            map[string]uint64            `json:"hits"`
 	Misses          uint64                       `json:"misses"`
 	Lookups         map[string]uint64            `json:"lookups"`
+	ByResolver      map[string]map[string]uint64 `json:"by_resolver"`
+	RecentFailures  []Failure                    `json:"recent_failures"`
 	LookupMS        map[string]uint64            `json:"lookup_ms"`
 	WaitMS          map[string]map[string]uint64 `json:"wait_ms"`
 	AccountMismatch uint64                       `json:"account_mismatch"`
@@ -111,6 +152,11 @@ func (c *Cache) Stats() Stats {
 	for k, v := range c.stats.lookups {
 		s.Lookups[k] = v
 	}
+	s.ByResolver = map[string]map[string]uint64{}
+	for r, m := range c.stats.resolver {
+		s.ByResolver[r] = maps.Clone(m)
+	}
+	s.RecentFailures = slices.Clone(c.stats.failures)
 	for k, h := range c.stats.waitMS {
 		s.WaitMS[k] = h.out()
 	}

@@ -29,8 +29,10 @@ raw files hold, the Interceptor's callbacks (contract v2) and the identity
 lookup. Each field the code reads is its own test, named by the case and the
 field, so a failure says which shape broke and where. `make check` runs it.
 
-Web and desktop chat (claude.ai, ChatGPT in a browser) are left out of the
-corpus for now: that work is deferred.
+Web and desktop chat (claude.ai, ChatGPT in a browser) are mostly left out
+of the corpus for now: that work is deferred. The exception is claude.ai's
+account endpoint (`anthropic/claude-desktop/account`), which the claude.ai
+session's identity lookup uses.
 
 ### Adding a case
 
@@ -159,13 +161,20 @@ What each credential resolves to today:
 | OpenAI API key (`sk-…` on `api.openai.com`) | — | — | `GET https://api.openai.com/v1/me`, `Authorization: Bearer` | person and default org: `CREDENTIAL` |
 | ChatGPT / Codex (JWT bearer on `chatgpt.com`) | email, name, account (`events.AuthIdentityFromHeaders`) | — | `GET https://chatgpt.com/backend-api/wham/accounts/check` (Codex's own call), which lists the accounts a token ChatGPT accepts can reach | the claims, confirmed when the claims' account is listed: `CREDENTIAL`; else `CLAIMS` |
 | Gemini API key | — | — | none: a key belongs to a GCP project, not a person | key hash and hint only |
-| claude.ai (session cookie) | — | — | none yet | key hash and hint only |
+| claude.ai session (`sessionKey` cookie on `claude.ai`; the web app and the Claude desktop app) | — | — | `GET https://claude.ai/api/account`, `Cookie: sessionKey=…` and `anthropic-client-platform: web_claude_ai` (never the request's other cookies) | person (account, email, name), and the org when the account belongs to exactly one: `CREDENTIAL` |
+
+Each lookup's outcome is counted per resolver in the observer's `/stats`
+(`identity.by_resolver`: `ok`, `unauthorized`, `forbidden`, `challenged` for
+a bot challenge in front of the provider, `parse`, `timeout`, `error`), and
+the latest failures are listed (`identity.recent_failures`: resolver, result,
+status, key hint, client, the request's first two path segments). That is how
+to see which kind of credential a provider refuses.
 
 Tests (`identity/resolvers_test.go`): for each lookup, success, 401, 403, an
 unexpected shape and a timeout against a fake server; the resolver's
 eligibility (host and shape); `Observe` from a complete row. The lookup
 endpoint's own call is a corpus case (`anthropic/claude-code/account-profile`,
-`openai/codex/accounts-check`): the replay answers the lookup with its
+`openai/codex/accounts-check`, `anthropic/claude-desktop/account`): the replay answers the lookup with its
 response. Add the provider's row to the table above and to
 `docs/harness-parity.md`.
 

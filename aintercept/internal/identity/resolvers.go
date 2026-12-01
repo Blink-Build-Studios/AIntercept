@@ -18,6 +18,7 @@ import (
 //	Anthropic API key (sk-ant-api…)    GET api.anthropic.com/v1/organizations/me       org; person from the Directory
 //	OpenAI API key (sk-…)              GET api.openai.com/v1/me                        person, default org
 //	ChatGPT / Codex (JWT bearer)       GET chatgpt.com/backend-api/wham/accounts/check the claims' account, confirmed
+//	claude.ai session (sessionKey)     GET claude.ai/api/account                       person; org when it has one
 //	Gemini API key                     none (a key belongs to a project, not a person)
 //
 // Each URL is fixed here: a request's Host never chooses where its token goes.
@@ -25,7 +26,7 @@ import (
 // Resolvers are the providers' resolvers, in the order they're tried. dir is
 // the Anthropic admin directory (nil: off).
 func Resolvers(dir *Directory) []Resolver {
-	return []Resolver{anthropicOAuth{}, anthropicKey{dir: dir}, openAIKey{}, chatGPT{}}
+	return []Resolver{anthropicOAuth{}, anthropicKey{dir: dir}, openAIKey{}, chatGPT{}, claudeSession{}}
 }
 
 const userAgent = "aintercept-identity"
@@ -56,7 +57,7 @@ func getJSON(ctx context.Context, c *http.Client, url string, hdrs map[string]st
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		return &StatusError{Code: resp.StatusCode}
+		return &StatusError{Code: resp.StatusCode, Challenge: resp.Header.Get("cf-mitigated") == "challenge"}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
@@ -85,6 +86,7 @@ const anthropicHost = "api.anthropic.com"
 type anthropicOAuth struct{}
 
 func (anthropicOAuth) Provider() string { return "anthropic" }
+func (anthropicOAuth) Name() string     { return "anthropic-oauth" }
 func (anthropicOAuth) Origin() string   { return "https://" + anthropicHost }
 
 func (anthropicOAuth) Credential(host string, hdrs map[string]string) (string, bool) {
@@ -120,6 +122,7 @@ func (anthropicOAuth) Observe(e *events.Event) *Owner {
 type anthropicKey struct{ dir *Directory }
 
 func (anthropicKey) Provider() string { return "anthropic" }
+func (anthropicKey) Name() string     { return "anthropic-key" }
 func (anthropicKey) Origin() string   { return "https://" + anthropicHost }
 
 func (anthropicKey) Credential(host string, hdrs map[string]string) (string, bool) {
@@ -161,6 +164,7 @@ func (k anthropicKey) Lookup(ctx context.Context, c *http.Client, origin, token 
 type openAIKey struct{}
 
 func (openAIKey) Provider() string { return "openai" }
+func (openAIKey) Name() string     { return "openai-key" }
 func (openAIKey) Origin() string   { return "https://api.openai.com" }
 
 func (openAIKey) Credential(host string, hdrs map[string]string) (string, bool) {
@@ -210,6 +214,7 @@ func (openAIKey) Lookup(ctx context.Context, c *http.Client, origin, token strin
 type chatGPT struct{}
 
 func (chatGPT) Provider() string { return "chatgpt" }
+func (chatGPT) Name() string     { return "chatgpt" }
 func (chatGPT) Origin() string   { return "https://chatgpt.com" }
 
 func (chatGPT) Credential(host string, hdrs map[string]string) (string, bool) {
@@ -259,4 +264,56 @@ func (chatGPT) Lookup(ctx context.Context, c *http.Client, origin, token string)
 		}
 	}
 	return nil, nil // the token doesn't reach the account its claims name
+}
+
+// ── claude.ai ────────────────────────────────────────────────────────────────
+
+const claudeAIHost = "claude.ai"
+
+// claudeSession: a claude.ai session (the web app, the Claude desktop app),
+// whose credential is the sessionKey cookie. /api/account names the signed-in
+// person, and their organizations: one is named only when there's exactly
+// one, since which one the session works in isn't part of the account. The
+// lookup sends the headers the app sends with it, never the request's other
+// cookies.
+type claudeSession struct{}
+
+func (claudeSession) Provider() string { return "claude.ai" }
+func (claudeSession) Name() string     { return "claude-ai-session" }
+func (claudeSession) Origin() string   { return "https://" + claudeAIHost }
+
+func (claudeSession) Credential(host string, hdrs map[string]string) (string, bool) {
+	tok := events.APIKey(hdrs)
+	return tok, hostOf(host) == claudeAIHost && strings.HasPrefix(tok, "sk-ant-")
+}
+
+func (claudeSession) Lookup(ctx context.Context, c *http.Client, origin, token string) (*Owner, error) {
+	var a struct {
+		UUID        string `json:"uuid"`
+		Email       string `json:"email_address"`
+		FullName    string `json:"full_name"`
+		DisplayName string `json:"display_name"`
+		Memberships []struct {
+			Organization struct {
+				UUID string `json:"uuid"`
+				Name string `json:"name"`
+			} `json:"organization"`
+		} `json:"memberships"`
+	}
+	if err := getJSON(ctx, c, origin+"/api/account", map[string]string{
+		"Cookie": "sessionKey=" + token, "anthropic-client-platform": "web_claude_ai",
+	}, &a); err != nil {
+		return nil, err
+	}
+	if a.UUID == "" || a.Email == "" && a.FullName == "" && a.DisplayName == "" {
+		return nil, ErrShape
+	}
+	o := &Owner{AccountID: a.UUID, Email: a.Email, Name: a.FullName}
+	if o.Name == "" {
+		o.Name = a.DisplayName
+	}
+	if len(a.Memberships) == 1 {
+		o.OrgID, o.Org = a.Memberships[0].Organization.UUID, a.Memberships[0].Organization.Name
+	}
+	return o, nil
 }

@@ -60,9 +60,12 @@ func (o *Owner) Person() bool { return o.AccountID != "" || o.Email != "" }
 
 // Resolver knows how one provider names the owner of its credentials.
 type Resolver interface {
-	// Provider names the resolver ("anthropic", "openai", "chatgpt"): what
-	// Config.Providers lists.
+	// Provider names the resolver's provider ("anthropic", "openai",
+	// "chatgpt", "claude.ai"): what Config.Providers lists.
 	Provider() string
+	// Name names the resolver itself ("anthropic-oauth"), for /stats: one
+	// provider can have several.
+	Name() string
 	// Credential is the token this resolver can look up for a request to
 	// host with these (raw) headers, or ok false.
 	Credential(host string, hdrs map[string]string) (token string, ok bool)
@@ -84,7 +87,12 @@ type Observer interface {
 }
 
 // StatusError is a lookup the provider answered with a status other than 200.
-type StatusError struct{ Code int }
+// Challenge marks a bot challenge in front of the provider (Cloudflare's
+// cf-mitigated: challenge): the provider itself never saw the lookup.
+type StatusError struct {
+	Code      int
+	Challenge bool
+}
 
 func (e *StatusError) Error() string { return fmt.Sprintf("status %d", e.Code) }
 
@@ -103,6 +111,8 @@ func result(o *Owner, err error) string {
 		return "timeout"
 	case errors.Is(err, ErrShape):
 		return "parse"
+	case errors.As(err, &se) && se.Challenge:
+		return "challenged"
 	case errors.As(err, &se) && se.Code == http.StatusUnauthorized:
 		return "unauthorized"
 	case errors.As(err, &se) && se.Code == http.StatusForbidden:
