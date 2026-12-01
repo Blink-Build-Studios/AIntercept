@@ -103,15 +103,6 @@ client-event-registry: ## Merge client_event shapes from the object store into t
 	python3 -I scripts/client_event_registry.py aintercept/internal/events/client_events .cache/telemetry
 	@git --no-pager diff --stat aintercept/internal/events/client_events
 
-.PHONY: client-event-registry-samples
-client-event-registry-samples: ## The same merge from the schema samples alone (structure only, a small download). Review the diff, then rebuild.
-	@mkdir -p .cache/schema-samples
-	AWS_ACCESS_KEY_ID="$$OBSERVER_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$$OBSERVER_S3_SECRET_ACCESS_KEY" \
-		aws s3 sync "s3://$$OBSERVER_S3_BUCKET/$$OBSERVER_S3_PREFIX/schema-samples/" .cache/schema-samples/ --only-show-errors \
-		--region "$$OBSERVER_S3_REGION" $${OBSERVER_S3_ENDPOINT:+--endpoint-url "$$OBSERVER_S3_ENDPOINT"}
-	python3 -I scripts/client_event_registry.py aintercept/internal/events/client_events .cache/schema-samples
-	@git --no-pager diff --stat aintercept/internal/events/client_events
-
 # --- UI and query API (docs/ui/BUILD_PLAN.md). The UI needs Node 24 (ui/.nvmrc).
 AINTERCEPT_DATA_DIR ?= $(CURDIR)/data/telemetry
 export AINTERCEPT_DATA_DIR
@@ -138,13 +129,14 @@ test-interceptor: ## End-to-end test of the Interceptor (observe and enforce) th
 	scripts/test-interceptor.sh
 
 .PHONY: regen
-regen: ## Regenerate the UI contract: OpenAPI -> ui/src/api/spec.ts, then API test samples -> ui/src/api/samples
+regen: ## Regenerate the UI contract: OpenAPI -> ui/src/api/spec.ts, then API test samples -> ui/src/api/samples (and the API's copy of the endpoint catalog)
+	cp aintercept/internal/events/endpoints.json api/src/aintercept_api/endpoints.json
 	cd api && uv run python -m aintercept_api.openapi > ../ui/openapi.json
 	cd ui && pnpm gen:spec
 	rm -rf ui/src/api/samples
 	$(TEST_PG) cd api && uv run pytest -q --write-samples -n auto --dist loadfile
 
-GENERATED := ui/openapi.json ui/src/api/spec.ts ui/src/api/samples
+GENERATED := ui/openapi.json ui/src/api/spec.ts ui/src/api/samples api/src/aintercept_api/endpoints.json
 
 .PHONY: check-generated
 check-generated: regen ## Fail if generated contract files differ from HEAD or don't typecheck (run `make regen` and commit)

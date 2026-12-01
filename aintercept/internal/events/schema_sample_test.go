@@ -475,3 +475,87 @@ func TestSample_NonModelEndpointsStillSampled(t *testing.T) {
 		t.Fatal("an endpoint we don't parse must be sampled")
 	}
 }
+
+// Each sample is labelled with its report list and catalog entry.
+func TestSample_CatalogStatus(t *testing.T) {
+	reviewed := shapeOf(t, `{"q":1}`, `{"version":"x"}`)
+	withCatalog(t, `{"channels":{"x":"","i":""},"endpoints":[
+		{"id":"b","hosts":["h"],"path":"/backlog/**","channel":"x","status":"backlog","note":"n"},
+		{"id":"i","hosts":["h"],"path":"/ignored","channel":"i","status":"ignored","reason":"r","shapes":["`+reviewed+`"]}]}`)
+	sample := func(path, req, resp string) (Event, bool) {
+		e := Event{Phase: PhaseComplete, Host: "h", Method: "POST", Path: path, Status: 200}
+		e.AttachBodies([]byte(req), []byte(resp), "", nil)
+		e.ExtractDeferred()
+		return e.SampleIfUnrecognized()
+	}
+
+	s, ok := sample("/new", `{"q":1}`, `{"r":1}`)
+	if !ok || s.SchemaFingerprint.Status != SampleUnrecognized || s.SchemaFingerprint.CatalogID != "" || s.SchemaFingerprint.Shape == "" {
+		t.Fatalf("not catalogued: want an unrecognized sample with a shape, got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+	s, ok = sample("/backlog/x", `{"q":1}`, `{"r":1}`)
+	if fp := s.SchemaFingerprint; !ok || fp.Status != SampleBacklog || fp.CatalogID != "b" || fp.Channel != "x" || fp.Shape != shapeOf(t, `{"q":1}`, `{"r":1}`) {
+		t.Fatalf("backlog: got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+	if _, ok = sample("/ignored", `{"q":2}`, `{"version":"y"}`); ok {
+		t.Fatal("an ignored endpoint at a reviewed shape must not be sampled")
+	}
+	s, ok = sample("/ignored", `{"q":2}`, `{"version":"y","added":true}`)
+	if !ok || s.SchemaFingerprint.Status != SampleIgnoredShapeChanged || s.SchemaFingerprint.CatalogID != "i" {
+		t.Fatalf("ignored at a new shape: got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+}
+
+// A parsed account endpoint is judged by whether it named the person, not by
+// model and usage it never carries.
+func TestSample_ParsedAccountEndpoint(t *testing.T) {
+	named := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "GET", Path: "/api/oauth/profile", Status: 200}
+	named.AttachBodies(nil, []byte(`{"account":{"uuid":"00000000-0000-4000-8000-0000000000a1","email":"someone@example.com"},"organization":{"uuid":"00000000-0000-4000-8000-0000000000b1"}}`), "", nil)
+	named.ExtractDeferred()
+	if named.Auth == nil {
+		t.Fatal("fixture must parse as an account")
+	}
+	if s, ok := named.SampleIfUnrecognized(); ok {
+		t.Fatalf("a parsed account must not be sampled: %+v", s.SchemaFingerprint)
+	}
+	unnamed := Event{Phase: PhaseComplete, Host: "api.anthropic.com", Method: "GET", Path: "/api/oauth/profile", Status: 200}
+	unnamed.AttachBodies(nil, []byte(`{"someone":{"new":"shape"}}`), "", nil)
+	unnamed.ExtractDeferred()
+	s, ok := unnamed.SampleIfUnrecognized()
+	if !ok || s.SchemaFingerprint.Reason != "no_account" || s.SchemaFingerprint.CatalogID != "anthropic.account" {
+		t.Fatalf("an account response we can't read must be sampled as no_account, got ok=%v %+v", ok, s.SchemaFingerprint)
+	}
+}
+
+// Through the processor: a backlog endpoint is sampled once per shape per
+// replica; an unrecognized one every time (rate-capped).
+func TestProcessor_BacklogOncePerShape(t *testing.T) {
+	withCatalog(t, `{"channels":{"x":""},"endpoints":[{"id":"b","hosts":["h"],"path":"/backlog","channel":"x","status":"backlog","note":"n"}]}`)
+	main := &recordingSink{}
+	schema := &recordingSink{}
+	p := NewProcessor(main, ProcessorConfig{BufferSize: 64, SchemaSink: schema})
+	offer := func(path, resp string) {
+		e := Event{Phase: PhaseComplete, Host: "h", Method: "GET", Path: path, Status: 200}
+		e.AttachBodies(nil, []byte(resp), "", nil)
+		p.Offer(e)
+	}
+	offer("/backlog", `{"a":1}`)
+	offer("/backlog", `{"a":2}`) // same shape
+	offer("/backlog", `{"a":1,"b":1}`)
+	offer("/new", `{"a":1}`)
+	offer("/new", `{"a":1}`)
+	p.Close()
+	if n := len(main.events()); n != 5 {
+		t.Fatalf("every call is still recorded, got %d", n)
+	}
+	got := map[string]int{}
+	for _, s := range schema.events() {
+		got[s.SchemaFingerprint.Status]++
+	}
+	if got[SampleBacklog] != 2 || got[SampleUnrecognized] != 2 {
+		t.Fatalf("want 2 backlog shapes and 2 unrecognized samples, got %v", got)
+	}
+	if r := p.Stats().SchemaShapeRepeat; r != 1 {
+		t.Fatalf("SchemaShapeRepeat = %d, want 1", r)
+	}
+}

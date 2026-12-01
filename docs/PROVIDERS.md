@@ -188,6 +188,7 @@ response. Add the provider's row to the table above and to
 
 | Where | What to add | Test |
 |---|---|---|
+| `endpoints.json` (the endpoint catalog, `catalog.go`) | Every endpoint the provider's clients call: its channel, and its status (`parsed`, `backlog` with what it carries, or `ignored` with why and the shapes reviewed). It is each request's `calls.kind`; anything it doesn't name is `unknown` and sampled (`docs/SCHEMA_REPORT.md`). Then `make regen` (the API's copy). | `events/catalog_test.go` (`TestRequestChannel`), `api/tests/test_kind.py`. |
 | `usage.go` | The model (from the body, or the path: `ModelFromPath`), the token counts (`UsageFromResponseBody`) and stop reason, for each response shape: JSON, event stream (each provider's final event), compressed. | `events/usage_test.go`, one case per field per shape. |
 | `extproc/sse.go`, `extproc/tail.go`, `extproc/ws.go`, `wsframe` | Streaming framing, if the provider streams other than SSE or WebSocket. | `extproc/sse_test.go`, `extproc/tail_test.go`, `extproc/ws_test.go`. |
 | `request_summary.go` (`SummarizeRequest`, `ProductOf`), `meta.go` (`clientHeaders`, `providerHeaders`) | Client and product detection; the client's identifying headers and the provider's response headers worth keeping (`ProviderOrgID`). | `events/meta_test.go`. |

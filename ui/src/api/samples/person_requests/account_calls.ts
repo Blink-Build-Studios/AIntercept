@@ -11,7 +11,7 @@ const sample: components["schemas"]["PersonRequestsResponse"] = {
       "captured": true,
       "client": null,
       "contentEncoding": null,
-      "detail": "servers",
+      "detail": "account",
       "durationMs": 2.0,
       "effort": null,
       "error": null,
@@ -19,7 +19,7 @@ const sample: components["schemas"]["PersonRequestsResponse"] = {
       "kind": "account",
       "method": "GET",
       "model": null,
-      "path": "/mcp-registry/v0/servers",
+      "path": "/api/oauth/account",
       "promptIndex": null,
       "requestId": "observer-test-0-3",
       "retries": null,
@@ -44,7 +44,7 @@ const sample: components["schemas"]["PersonRequestsResponse"] = {
       "captured": true,
       "client": null,
       "contentEncoding": null,
-      "detail": "list-skills",
+      "detail": "roles",
       "durationMs": 2.0,
       "effort": null,
       "error": null,
@@ -52,7 +52,7 @@ const sample: components["schemas"]["PersonRequestsResponse"] = {
       "kind": "account",
       "method": "GET",
       "model": null,
-      "path": "/api/oauth/organizations/x/skills/list-skills",
+      "path": "/api/oauth/claude_cli/roles",
       "promptIndex": null,
       "requestId": "observer-test-0-2",
       "retries": null,
@@ -73,6 +73,7 @@ const sample: components["schemas"]["PersonRequestsResponse"] = {
   "hiddenCount": 0,
   "kindCounts": {
     "account": 2,
+    "catalog": 2,
     "model": 1
   },
   "meta": {

@@ -95,14 +95,28 @@ const sample: components["schemas"]["OverviewResponse"] = {
         "analytics",
         "flags",
         "count",
-        "account"
+        "account",
+        "session_events",
+        "session",
+        "metrics",
+        "config",
+        "catalog",
+        "usage",
+        "content",
+        "browser",
+        "admin",
+        "auth",
+        "infra",
+        "unknown"
       ],
       "codex": [
         "model",
         "analytics",
         "metrics",
         "usage",
-        "catalog"
+        "catalog",
+        "search",
+        "unknown"
       ]
     },
     "devices": 1,

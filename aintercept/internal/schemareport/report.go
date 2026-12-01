@@ -28,6 +28,9 @@ type sampleRecord struct {
 // stable routing signature; path keeps its raw value (it may carry a model or an
 // id, which is itself useful signal for recognizing the shape).
 type EndpointKey struct {
+	// Status is the report list (events.Sample*): unrecognized, backlog,
+	// ignored_shape_changed or client_event, from the current endpoint catalog.
+	Status string `json:"status"`
 	Host   string `json:"host"`
 	Method string `json:"method"`
 	Path   string `json:"path"`
@@ -37,6 +40,12 @@ type EndpointKey struct {
 // EndpointReport aggregates every sample seen for one EndpointKey.
 type EndpointReport struct {
 	EndpointKey
+	CatalogID string `json:"catalog_id,omitempty"` // the endpoint's catalog entry
+	Channel   string `json:"channel,omitempty"`
+	Note      string `json:"note,omitempty"` // backlog: what it carries
+	// Shapes are the distinct shapes seen (events.ShapeOf). An ignored entry
+	// lists the shapes reviewed: copy them from here.
+	Shapes          []string          `json:"shapes,omitempty"`
 	Count           int               `json:"count"`
 	Statuses        map[int]int       `json:"statuses"`         // status code -> count
 	Models          []string          `json:"models,omitempty"` // distinct models seen (when any)
@@ -63,18 +72,22 @@ type ShapeVariant struct {
 // Report is the full redacted deliverable: every distinct unrecognized endpoint
 // shape, with the watermark the next run should resume from.
 type Report struct {
-	GeneratedAt    time.Time        `json:"generated_at"`
-	SinceNS        int64            `json:"since_ns,omitempty"` // cursor this run started from (0 = all)
-	WatermarkNS    int64            `json:"watermark_ns"`       // pass as --since next run
-	SamplesScanned int              `json:"samples_scanned"`    // raw sample lines read
-	ObjectsScanned int              `json:"objects_scanned"`    // S3 objects read
-	KeysRedacted   bool             `json:"keys_redacted"`      // true if skeleton keys were scrubbed
+	GeneratedAt    time.Time `json:"generated_at"`
+	SinceNS        int64     `json:"since_ns,omitempty"` // cursor this run started from (0 = all)
+	WatermarkNS    int64     `json:"watermark_ns"`       // pass as --since next run
+	SamplesScanned int       `json:"samples_scanned"`    // raw sample lines read
+	// ByStatus counts the scanned samples on each list; "ignored" counts the
+	// ignored endpoints' samples at a reviewed shape, which aren't listed.
+	ByStatus       map[string]int   `json:"by_status"`
+	ObjectsScanned int              `json:"objects_scanned"` // S3 objects read
+	KeysRedacted   bool             `json:"keys_redacted"`   // true if skeleton keys were scrubbed
 	Endpoints      []EndpointReport `json:"endpoints"`
 }
 
 // Aggregator folds sample records into per-endpoint reports. Build one, Add every
 // decoded sample line, then call Finish.
 type Aggregator struct {
+	byStatus   map[string]int
 	redactKeys bool
 	byEndpoint map[EndpointKey]*endpointAcc
 	scanned    int
@@ -85,6 +98,7 @@ type Aggregator struct {
 type endpointAcc struct {
 	rep        EndpointReport
 	models     map[string]struct{}
+	shapes     map[string]struct{}
 	reqShapes  map[string]*ShapeVariant // keyed by skeleton+kind
 	respShapes map[string]*ShapeVariant
 }
@@ -97,6 +111,7 @@ func NewAggregator(redactKeys bool, since int64) *Aggregator {
 	return &Aggregator{
 		redactKeys: redactKeys,
 		byEndpoint: map[EndpointKey]*endpointAcc{},
+		byStatus:   map[string]int{},
 		since:      since,
 	}
 }
@@ -121,18 +136,33 @@ func (a *Aggregator) Add(line []byte) bool {
 	}
 	a.scanned++
 
-	key := EndpointKey{Host: rec.Host, Method: rec.Method, Path: NormalizePath(rec.Path), Reason: rec.SchemaFingerprint.Reason}
+	// Placed by the current catalog, not the one the observer had: a sample
+	// taken before an endpoint was catalogued lands on the right list.
+	status, ep, keep := events.ClassifySample(rec.Host, rec.Method, rec.Path, rec.SchemaFingerprint)
+	if !keep {
+		a.byStatus["ignored"]++
+		return true
+	}
+	a.byStatus[status]++
+	key := EndpointKey{Status: status, Host: rec.Host, Method: rec.Method, Path: NormalizePath(rec.Path), Reason: rec.SchemaFingerprint.Reason}
 	acc := a.byEndpoint[key]
 	if acc == nil {
 		acc = &endpointAcc{
 			rep:        EndpointReport{EndpointKey: key, Statuses: map[int]int{}, FirstSeenNS: rec.TimestampNS},
 			models:     map[string]struct{}{},
+			shapes:     map[string]struct{}{},
 			reqShapes:  map[string]*ShapeVariant{},
 			respShapes: map[string]*ShapeVariant{},
 		}
 		a.byEndpoint[key] = acc
 	}
 
+	if ep != nil {
+		acc.rep.CatalogID, acc.rep.Channel, acc.rep.Note = ep.ID, ep.Channel, ep.Note
+	}
+	if sh := events.ShapeOf(rec.SchemaFingerprint); sh != "" {
+		acc.shapes[sh] = struct{}{}
+	}
 	acc.rep.Count++
 	acc.rep.Statuses[rec.Status]++
 	if rec.TimestampNS < acc.rep.FirstSeenNS {
@@ -186,17 +216,22 @@ func (a *Aggregator) foldShape(dst map[string]*ShapeVariant, bs *events.BodyShap
 	}
 }
 
-// Finish produces the sorted Report. Endpoints are ordered by descending count
-// (busiest unknown shapes first), then by host/path for stability.
+// Finish produces the sorted Report. Endpoints are grouped by list
+// (unrecognized, ignored_shape_changed, backlog, client_event), then ordered by
+// descending count (busiest first), then by host/path for stability.
 func (a *Aggregator) Finish() Report {
 	eps := make([]EndpointReport, 0, len(a.byEndpoint))
 	for _, acc := range a.byEndpoint {
 		acc.rep.Models = sortedKeys(acc.models)
+		acc.rep.Shapes = sortedKeys(acc.shapes)
 		acc.rep.RequestShapes = sortedVariants(acc.reqShapes)
 		acc.rep.ResponseShapes = sortedVariants(acc.respShapes)
 		eps = append(eps, acc.rep)
 	}
 	sort.Slice(eps, func(i, j int) bool {
+		if eps[i].Status != eps[j].Status {
+			return statusOrder[eps[i].Status] < statusOrder[eps[j].Status]
+		}
 		if eps[i].Count != eps[j].Count {
 			return eps[i].Count > eps[j].Count
 		}
@@ -210,9 +245,18 @@ func (a *Aggregator) Finish() Report {
 		SinceNS:        a.since,
 		WatermarkNS:    a.watermark,
 		SamplesScanned: a.scanned,
+		ByStatus:       a.byStatus,
 		KeysRedacted:   a.redactKeys,
 		Endpoints:      eps,
 	}
+}
+
+// statusOrder is the report's list order: new things first.
+var statusOrder = map[string]int{
+	events.SampleUnrecognized:        0,
+	events.SampleIgnoredShapeChanged: 1,
+	events.SampleBacklog:             2,
+	events.SampleClientEvent:         3,
 }
 
 func sortedKeys(m map[string]struct{}) []string {

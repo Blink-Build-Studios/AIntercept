@@ -194,8 +194,8 @@ func Collapse(recs []records.Record) Rows {
 
 		case r.Call != nil:
 			c := r.Call
-			// kind: the Requests tab's channel (process/requestrows.go kindOf).
-			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Path)}
+			// kind: the Requests tab's channel (the endpoint catalog, events/endpoints.json).
+			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path)}
 			if cur := calls[c.CallID]; cur == nil {
 				calls[c.CallID] = row
 			} else if c.EndNS != 0 && (cur.R.EndNS == 0 || c.EndNS > cur.R.EndNS) {

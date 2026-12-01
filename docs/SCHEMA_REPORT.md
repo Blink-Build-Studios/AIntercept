@@ -1,4 +1,4 @@
-# Unrecognized-shape reporting (`schemareport`)
+# Schema sample reporting (`schemareport`)
 
 The observer captures a **structure-only fingerprint** of every transaction it
 did *not* fully recognize (no model **or** no token usage extracted) and writes
@@ -102,10 +102,51 @@ the top. To extend coverage, map the skeleton's keys to the extractor in
 `aintercept/internal/events/` (model via `usage.go`/`ModelFromPath`, usage via
 `applyUsageJSON`, tools via `tools.go`).
 
-### What is not sampled
+## The endpoint catalog and the report's lists
 
-Nothing is presumed known: every endpoint we don't parse is sampled, whatever it
-looks like. Two cases on model calls are not gaps:
+`aintercept/internal/events/endpoints.json` names every endpoint we know: its
+host(s), method(s) and path pattern (`*` is one segment, a final `**` the
+rest; the first matching entry wins), its **channel** (what it carries: model
+calls, a remote session's events, metrics, config, …) and its **status**:
+
+| Status | Meaning | Sampled |
+|---|---|---|
+| `parsed` | An extractor reads it. | When the extractor missed something (`no_model`, `no_usage`, `no_tools`, `no_conversation`; `no_account` for an account endpoint that didn't name the person). |
+| `backlog` | Known and worth parsing, not parsed yet. `note` says what it carries. | Once per new shape per replica. |
+| `ignored` | Reviewed and judged to carry nothing. `reason` says why; `shapes` lists the shapes reviewed. | Only at a shape not in `shapes`. |
+
+A **shape** is a hash of a sample's body kinds and leaf key paths (`a.b[].c`),
+never its values (`events.ShapeOf`). Nothing the catalog doesn't name is
+presumed known: it is sampled as before.
+
+The catalog is also each request's channel: the pipeline stores it as
+`calls.kind` (`events.RequestChannel`; `unknown` when the catalog doesn't name
+the endpoint), and the API reads the same file (`make regen` copies it to
+`api/src/aintercept_api/endpoints.json`).
+
+`schemareport` places every sample with the **current** catalog, so a sample
+taken before an entry existed lands on the right list. The report has four:
+
+1. **unrecognized**: not in the catalog, or a parsed endpoint with a gap.
+   Triage: add an entry (parsed, backlog or ignored), or fix the extractor.
+2. **ignored_shape_changed**: an ignored endpoint at a shape nobody reviewed.
+   Review it; then add the shape to the entry, or move it to backlog.
+3. **backlog**: known endpoints not parsed yet, busiest first, with their notes.
+   This is the parsing work, in order of traffic.
+4. **client_event**: client events the registry lacks (next section).
+
+Each endpoint lists its catalog entry and the shapes seen, so marking one
+reviewed is a copy from the report. `by_status` counts each list; `ignored`
+counts the samples at a reviewed shape, which aren't listed.
+
+To add an entry: read its samples, choose its channel and status, write the
+note (backlog) or reason and shapes (ignored), and add a case to
+`TestRequestChannel`. Mark an endpoint `ignored` only when no shape of it can
+carry content; anything that might is `backlog`.
+
+### What else is not sampled
+
+Two cases on model calls are not gaps:
 
 - **A refusal in the provider's error shape.** A request recognized as a model
   call (its model was read) that got status ≥ 400 with a JSON `{"error": …}`
@@ -137,7 +178,7 @@ To fold what's been seen into the registry:
 
 ```sh
 make client-event-registry   # pulls client_event rows, ADDS new names/paths (never removes)
-make client-event-registry-samples   # the same, from the schema samples alone (structure only, a small download)
+python3 -I scripts/client_event_registry.py aintercept/internal/events/client_events DIR   # the same, from a directory of schema samples alone
 git diff aintercept/internal/events/client_events/   # review
 # rebuild + deploy the observer; those shapes stop being reported as new
 ```

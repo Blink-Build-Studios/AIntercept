@@ -3,7 +3,7 @@
   "call.error": "invalid_request_error: Xxxxxxx xxxxxx xx xxxxx xxxxxxxxxxxxxx xx xxxxxx",
   "call.host": "api.openai.com",
   "call.ip": "192.0.2.2",
-  "call.kind": "account",
+  "call.kind": "model",
   "call.method": "POST",
   "call.path": "/v1/responses",
   "call.status": 401,

@@ -108,7 +108,7 @@ def test_overview_lists_each_agents_fields_and_channels(dataset, pg_client_for):
     assert cards["codex"]["highestWeekPct"] == 83.0 and cards["codex"]["missedCalls"] is None
     assert "bypass" not in data["capabilities"]["codex"] and "limits" in data["capabilities"]["codex"]
     assert "bypass" in data["capabilities"]["claude-code"] and "limits" not in data["capabilities"]["claude-code"]
-    assert data["channels"]["codex"] == ["model", "analytics", "metrics", "usage", "catalog"]
+    assert data["channels"]["codex"] == ["model", "analytics", "metrics", "usage", "catalog", "search", "unknown"]
     assert data["devices"] == 1
 
 

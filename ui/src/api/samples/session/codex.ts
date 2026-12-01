@@ -29,7 +29,9 @@ const sample: components["schemas"]["SessionResponse"] = {
       "analytics",
       "metrics",
       "usage",
-      "catalog"
+      "catalog",
+      "search",
+      "unknown"
     ],
     "children": {
       "review": 1,

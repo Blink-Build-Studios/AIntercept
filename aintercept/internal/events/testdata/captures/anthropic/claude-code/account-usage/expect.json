@@ -6,7 +6,7 @@
   "call.ip": "192.0.2.2",
   "call.key_hash": "532733f9c6a9498e19d283d2c20e7de2",
   "call.key_hint": "sk-ant…OAAA",
-  "call.kind": "account",
+  "call.kind": "usage",
   "call.method": "GET",
   "call.path": "/api/oauth/usage?param_1=1",
   "call.product": "claude_code",

@@ -61,7 +61,7 @@ const sample: components["schemas"]["PersonSummaryResponse"] = {
     "images": null,
     "recording": "metadata",
     "ribbon": {
-      "accountCalls": 109,
+      "accountCalls": 5,
       "analyticsBatches": 0,
       "analyticsEvents": 0,
       "cost": {

@@ -54,6 +54,15 @@ type SchemaFingerprint struct {
 	// e.g. "no_model", "no_usage", "no_model,no_usage".
 	Reason string `json:"reason"`
 
+	// Status is the report list the sample belongs to (catalog.go):
+	// unrecognized, backlog, ignored_shape_changed or client_event. CatalogID
+	// and Channel name its endpoint catalog entry, when it has one. Shape is
+	// ShapeOf this fingerprint: its body kinds and key paths, hashed.
+	Status    string `json:"status,omitempty"`
+	CatalogID string `json:"catalog_id,omitempty"`
+	Channel   string `json:"channel,omitempty"`
+	Shape     string `json:"shape,omitempty"`
+
 	// Request / Response are the structural views. Either may be nil (e.g. no body
 	// was captured for that half).
 	Request *BodyShape `json:"request,omitempty"`
@@ -131,6 +140,14 @@ func (e Event) recognitionGap() string {
 	// chat apps don't expose token counts).
 	if len(e.clientEvents) > 0 || e.MCP != nil || e.WebSearch != nil || e.WebChat != nil {
 		return ""
+	}
+	// A parsed account endpoint carries no model call: its parse is whether
+	// it named the person.
+	if ep := LookupEndpoint(e.Host, e.Method, e.Path); ep != nil && ep.Status == StatusParsed && ep.Channel == "account" {
+		if e.Auth != nil && (e.Auth.Email != "" || e.Auth.AccountID != "") {
+			return ""
+		}
+		return "no_account"
 	}
 	var misses []string
 	if e.Model == "" {

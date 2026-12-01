@@ -1076,7 +1076,7 @@ export interface components {
             };
             /** Channels */
             channels: {
-                [key: string]: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog")[];
+                [key: string]: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog" | "search" | "session_events" | "session" | "content" | "browser" | "config" | "admin" | "auth" | "infra" | "unknown")[];
             };
             /** Devices */
             devices: number;
@@ -1629,7 +1629,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog";
+            kind: "model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog" | "search" | "session_events" | "session" | "content" | "browser" | "config" | "admin" | "auth" | "infra" | "unknown";
             /** Method */
             method: string | null;
             /** Model */
@@ -1743,7 +1743,7 @@ export interface components {
             /** Capturedfromprompt */
             capturedFromPrompt: number | null;
             /** Channels */
-            channels: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog")[];
+            channels: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog" | "search" | "session_events" | "session" | "content" | "browser" | "config" | "admin" | "auth" | "infra" | "unknown")[];
             children: components["schemas"]["ThreadChildren"] | null;
             /** Client */
             client: string | null;
@@ -2841,7 +2841,7 @@ export interface operations {
                 /** @description Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now. */
                 to?: string | null;
                 /** @description Repeatable; default all kinds. */
-                kind?: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog")[] | null;
+                kind?: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog" | "search" | "session_events" | "session" | "content" | "browser" | "config" | "admin" | "auth" | "infra" | "unknown")[] | null;
                 /** @description Substring of path or detail, or field=value (kind, session, status). */
                 q?: string | null;
                 /** @description false = only calls that bypassed the proxy. */
@@ -3339,7 +3339,7 @@ export interface operations {
                 /** @description Range end (RFC 3339), snapped to its minute's end. Default: the session's end (now while it is live). */
                 to?: string | null;
                 /** @description Repeatable; default all kinds. */
-                kind?: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog")[] | null;
+                kind?: ("model" | "analytics" | "flags" | "count" | "account" | "metrics" | "usage" | "catalog" | "search" | "session_events" | "session" | "content" | "browser" | "config" | "admin" | "auth" | "infra" | "unknown")[] | null;
                 /** @description Substring of path or detail, or field=value (kind, status). */
                 q?: string | null;
                 /** @description false = only calls that bypassed the proxy. */

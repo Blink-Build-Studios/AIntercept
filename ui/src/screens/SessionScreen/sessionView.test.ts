@@ -34,6 +34,8 @@ describe("requests (handoff §11L.6)", () => {
       ["metrics", 0],
       ["usage", 1],
       ["catalog", 1],
+      ["search", 0],
+      ["unknown", 0],
     ]);
   });
 

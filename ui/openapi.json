@@ -2534,7 +2534,17 @@
                   "account",
                   "metrics",
                   "usage",
-                  "catalog"
+                  "catalog",
+                  "search",
+                  "session_events",
+                  "session",
+                  "content",
+                  "browser",
+                  "config",
+                  "admin",
+                  "auth",
+                  "infra",
+                  "unknown"
                 ],
                 "type": "string"
               },
@@ -2975,7 +2985,17 @@
                 "account",
                 "metrics",
                 "usage",
-                "catalog"
+                "catalog",
+                "search",
+                "session_events",
+                "session",
+                "content",
+                "browser",
+                "config",
+                "admin",
+                "auth",
+                "infra",
+                "unknown"
               ]
             },
             "title": "Kindcounts",
@@ -4596,7 +4616,17 @@
               "account",
               "metrics",
               "usage",
-              "catalog"
+              "catalog",
+              "search",
+              "session_events",
+              "session",
+              "content",
+              "browser",
+              "config",
+              "admin",
+              "auth",
+              "infra",
+              "unknown"
             ],
             "title": "Kind",
             "type": "string"
@@ -5128,7 +5158,17 @@
                 "account",
                 "metrics",
                 "usage",
-                "catalog"
+                "catalog",
+                "search",
+                "session_events",
+                "session",
+                "content",
+                "browser",
+                "config",
+                "admin",
+                "auth",
+                "infra",
+                "unknown"
               ],
               "type": "string"
             },
@@ -5604,7 +5644,17 @@
                 "account",
                 "metrics",
                 "usage",
-                "catalog"
+                "catalog",
+                "search",
+                "session_events",
+                "session",
+                "content",
+                "browser",
+                "config",
+                "admin",
+                "auth",
+                "infra",
+                "unknown"
               ]
             },
             "title": "Kindcounts",
@@ -8888,7 +8938,17 @@
                       "account",
                       "metrics",
                       "usage",
-                      "catalog"
+                      "catalog",
+                      "search",
+                      "session_events",
+                      "session",
+                      "content",
+                      "browser",
+                      "config",
+                      "admin",
+                      "auth",
+                      "infra",
+                      "unknown"
                     ],
                     "type": "string"
                   },
@@ -9910,7 +9970,17 @@
                       "account",
                       "metrics",
                       "usage",
-                      "catalog"
+                      "catalog",
+                      "search",
+                      "session_events",
+                      "session",
+                      "content",
+                      "browser",
+                      "config",
+                      "admin",
+                      "auth",
+                      "infra",
+                      "unknown"
                     ],
                     "type": "string"
                   },

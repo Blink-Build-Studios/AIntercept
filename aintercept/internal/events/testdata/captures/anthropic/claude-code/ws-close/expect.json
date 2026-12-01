@@ -27,7 +27,7 @@
   "ws_connection.call.client_version": "2.1.319",
   "ws_connection.call.host": "api.anthropic.com",
   "ws_connection.call.ip": "192.0.2.3",
-  "ws_connection.call.kind": "account",
+  "ws_connection.call.kind": "content",
   "ws_connection.call.method": "GET",
   "ws_connection.call.path": "/api/frame/sync?slug=00000000-0000-4000-8000-000000000001&comment_hint=1&vn=passive",
   "ws_connection.call.product": "claude_code",

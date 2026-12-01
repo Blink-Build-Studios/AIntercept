@@ -9,7 +9,7 @@
   "call.ip": "192.0.2.2",
   "call.key_hash": "d803fc3eb0cff7f1edfee5be124358a2",
   "call.key_hint": "eyJhbG…ture",
-  "call.kind": "account",
+  "call.kind": "search",
   "call.method": "POST",
   "call.model": "gpt-6.1-sol",
   "call.path": "/backend-api/codex/alpha/search",
