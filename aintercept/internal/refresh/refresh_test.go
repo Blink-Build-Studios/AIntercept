@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
@@ -613,6 +614,35 @@ func TestRetainDeletesOldFactsAndRollups(t *testing.T) {
 		if n != want {
 			t.Errorf("%s: %d rows after retention, want %d", table, n, want)
 		}
+	}
+}
+
+// A credential is as old as its newest record, an owner's or an attempt's
+// (greatest(verified_ns, last_attempt_ns)): one verified long ago but tried
+// since stays, and so does one that was only ever tried, until it's old.
+func TestRetainAgesACredentialByItsNewestRecord(t *testing.T) {
+	db := fresh(t)
+	now := time.Unix(0, t0+20*24*hourNS)
+	recent := now.UnixNano() - hourNS
+	rec := func(kh, outcome, acct string, ns int64) records.Record {
+		return records.Record{Kind: records.KindCredential, Credential: &records.Credential{KeyHash: kh, AccountID: acct, Outcome: outcome, NS: ns}}
+	}
+	write(t, db, rec("kh-verified-old-tried-since", "person", "acct", t0), rec("kh-verified-old-tried-since", "unreachable", "", recent),
+		rec("kh-verified-recently", "person", "acct", recent), rec("kh-old-failure", "refused", "", t0),
+		rec("kh-recent-failure", "refused", "", recent), rec("kh-old", "person", "acct", t0))
+	if _, err := Retain(ctx(t), db, 15, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Query(ctx(t), "SELECT key_hash FROM credentials ORDER BY key_hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"kh-recent-failure", "kh-verified-old-tried-since", "kh-verified-recently"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("credentials kept %v, want %v", got, want)
 	}
 }
 

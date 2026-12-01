@@ -218,8 +218,8 @@ unchanged until the pages are redrawn):
 |---|---|---|
 | `accounts` | one per account: email, name, org (its sightings'), codex plan, `seen_ns`. Index `(lower(email))` | Upsert; the newest sighting wins |
 | `session_accounts` | (session, account), first/last ns. Index `(account_id, start_ns)` | Upsert; `least`/`greatest` on the times |
-| `credentials` | one per credential (`key_hash`, never the credential): its account, how that was learned (`lookup` or `observed`), its hint, `first_ns` and `verified_ns`. Many to one account. Index `(account_id)`. Retention deletes a row last verified before the cutoff | Upsert; the newest sighting's account, source and hint; `least`/`greatest` on the times |
-| `session_credentials` | (session, key_hash), first/last ns: its visible calls' credentials | Same |
+| `credentials` | one per credential (`key_hash`, never the credential), from every lookup's outcome (handoff §11U): its owner (account, org and its name, how that was learned: `lookup` or `observed`; NULL until one names it) verified at `verified_ns`, and its newest attempt's status (outcome, HTTP status, failed attempts in a row, `last_attempt_ns`, `next_attempt_ns`, type, provider, host, client, hint); `first_ns`. Many to one account. Index `(account_id)`. Retention deletes a row whose newest record, `greatest(verified_ns, last_attempt_ns)`, is before the cutoff | Upsert: the owner columns change only on a `person` or `org_only` record, the newest winning, so a failure never erases a known owner; the status columns take the newest record's; `least` on `first_ns` |
+| `session_credentials` | (session, key_hash), first/last ns: its visible calls' credentials. Index `(key_hash, last_ns)`: a credential's sessions in a window | Same |
 | `account_devices` | (account, device): agent, version, first/last ns, from its visible calls | Same |
 | `session_edges` | (child session, parent session) | Insert if absent |
 | `ingest_pods` | one per observer pod: `last_ns` (its newest record) | Upsert per file |

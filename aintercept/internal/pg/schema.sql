@@ -117,16 +117,31 @@ CREATE TABLE accounts (
     seen_ns bigint NOT NULL
 );
 
--- Who each credential belongs to (credential records): many credentials to one account. key_hash
--- is the salted hash, never the credential. account_id, source (lookup | observed) and key_hint
--- are the newest sighting's; first_ns and verified_ns the earliest and latest.
+-- What the observers learned about each credential (credential records, handoff §11U): many
+-- credentials to one account. key_hash is the salted hash, never the credential. The owner
+-- (account_id, org_id, org_name, source: lookup | observed) is the newest person or org_only
+-- record's, verified at verified_ns: NULL until one names it, and a failure never erases it. The
+-- status (outcome, http_status, attempts, last_attempt_ns, next_attempt_ns, credential_type,
+-- provider, host, client, key_hint) is the newest record's, whatever it says. first_ns is the
+-- earliest record.
 CREATE TABLE credentials (
     key_hash text PRIMARY KEY,
     key_hint text NOT NULL,
-    account_id text NOT NULL,
-    source text NOT NULL,
+    account_id text,
+    source text,
     first_ns bigint NOT NULL,
-    verified_ns bigint NOT NULL
+    verified_ns bigint,
+    provider text,
+    credential_type text,
+    host text,
+    client text,
+    org_id text,
+    org_name text,
+    outcome text,
+    http_status bigint,
+    attempts bigint,
+    last_attempt_ns bigint,
+    next_attempt_ns bigint
 );
 CREATE INDEX ON credentials (account_id);
 
@@ -146,6 +161,8 @@ CREATE TABLE session_credentials (
     last_ns bigint NOT NULL,
     PRIMARY KEY (session_id, key_hash)
 );
+-- A credential's sessions active in a window (/attribution's sessions, /people/unattributed?credential=).
+CREATE INDEX ON session_credentials (key_hash, last_ns);
 
 CREATE TABLE account_devices (
     account_id text NOT NULL,

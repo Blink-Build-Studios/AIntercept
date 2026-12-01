@@ -628,9 +628,14 @@ func dropPath(m map[string]any, path string) {
 }
 
 // observeLearned reads who the identity cache learned a credential belongs
-// to: from its lookup, or the provider's own account response.
+// to: from its lookup, or the provider's own account response. Only an
+// owner: the replay refuses every lookup but the case's own (the outcomes'
+// records are identity's tests, outcome_test.go).
 func observeLearned(out map[string]any, ls []identity.Learned) {
 	for _, l := range ls {
+		if l.Outcome != identity.OutcomePerson && l.Outcome != identity.OutcomeOrgOnly {
+			continue
+		}
 		out["identity.learned"] = map[string]any{"how": l.How, "account_id": l.AccountID, "email": l.Email, "name": l.Name,
 			"org_id": l.OrgID, "org": l.Org, "key_hint": l.KeyHint}
 	}

@@ -51,9 +51,10 @@ func identityFromEnv() identityConfig {
 }
 
 // setupIdentity builds the pod's credential owners. offer records what it
-// learns: a credential row (and, for a lookup, an account row) in the
-// observer's own stream, which the workers load into credentials and
-// accounts. The Anthropic directory runs until ctx ends.
+// learns: a credential row for every lookup's outcome, observed owner and
+// credential no lookup is made for (and, for a lookup that names a person,
+// an account row) in the observer's own stream, which the workers load into
+// credentials and accounts. The Anthropic directory runs until ctx ends.
 //
 // stop is called at shutdown before the processor closes: it waits for the
 // lookups in flight and offers their rows, then stops the rows. What is
@@ -81,12 +82,12 @@ func setupIdentity(ctx context.Context, cfg identityConfig, instanceID string, o
 	c := cfg.cache
 	c.Resolvers = identity.Resolvers(dir)
 	c.Learned = func(l identity.Learned) {
-		if l.AccountID == "" {
-			return // only an organization: no credential row (credentials name an account)
-		}
+		// Every outcome is a credential row (handoff §11U), the owner on success only.
 		e := events.Event{Phase: events.PhaseCredential, TimestampNS: l.NS, ObserverInstance: instanceID,
-			KeyHash: l.KeyHash, KeyHint: l.KeyHint, Credential: &events.Credential{AccountID: l.AccountID, Source: l.How}}
-		if l.How == "lookup" { // an observed response's own row names the account already
+			KeyHash: l.KeyHash, KeyHint: l.KeyHint, Credential: &events.Credential{AccountID: l.AccountID, Source: l.How,
+				Outcome: l.Outcome, HTTPStatus: l.HTTPStatus, Attempts: l.Attempts, NextNS: l.NextNS,
+				Type: l.Type, Provider: l.Provider, Host: l.Host, Client: l.Client, OrgID: l.OrgID, Org: l.Org}}
+		if l.How == "lookup" && l.AccountID != "" { // an observed response's own row names the account already
 			e.Auth = &events.AuthIdentity{AccountID: l.AccountID, Email: l.Email, Name: l.Name, Org: l.Org, OrgID: l.OrgID}
 		}
 		mu.Lock()

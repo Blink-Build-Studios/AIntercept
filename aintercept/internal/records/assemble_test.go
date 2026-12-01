@@ -350,6 +350,28 @@ func atomicCases() []atomicCase {
 			e.Auth, e.Credential = nil, &events.Credential{AccountID: "acct-9", Source: "observed"}
 			return e
 		}()), want: []want{{KindCredential, "", "a:acct-9", nil}}},
+		{label: CaseCredential + "/a failure names no account: its outcome, by its credential (handoff §11U)", row: row(func() events.Event {
+			e := cred
+			e.Auth, e.Credential = nil, &events.Credential{Source: "lookup", Outcome: "refused", HTTPStatus: 403, Attempts: 2, NextNS: at(time.Hour),
+				Type: "anthropic-oauth", Provider: "anthropic", Host: "api.anthropic.com", Client: "claude-cli/2.1.308"}
+			return e
+		}()), want: []want{{KindCredential, "", "c:kh-9:" + t1.UTC().Format("2006-01-02"), func(t *testing.T, r Record) {
+			want := Credential{KeyHash: "kh-9", KeyHint: "sk-ant…0009", Source: "lookup", NS: at(0), Outcome: "refused", HTTPStatus: 403, Attempts: 2,
+				NextNS: at(time.Hour), Type: "anthropic-oauth", Provider: "anthropic", Host: "api.anthropic.com", Client: "claude-cli/2.1.308"}
+			if c := r.Credential; c == nil || *c != want {
+				t.Errorf("credential %+v", c)
+			}
+		}}}},
+		{label: CaseCredential + "/an organization alone: no account record", row: row(func() events.Event {
+			e := cred
+			e.Auth, e.Credential = nil, &events.Credential{Source: "lookup", Outcome: "org_only", Type: "anthropic-key", Provider: "anthropic",
+				OrgID: "org-9", Org: "Example Co"}
+			return e
+		}()), want: []want{{KindCredential, "", "c:kh-9:" + t1.UTC().Format("2006-01-02"), func(t *testing.T, r Record) {
+			if c := r.Credential; c == nil || c.AccountID != "" || c.Outcome != "org_only" || c.OrgID != "org-9" || c.OrgName != "Example Co" || c.Type != "anthropic-key" {
+				t.Errorf("credential %+v", c)
+			}
+		}}}},
 		{label: CaseUnknownPhase, row: row(unknown)},
 	}
 }
@@ -631,5 +653,27 @@ func TestSweepKeepsTheHeldCall(t *testing.T) {
 	a.sweep()
 	if rs := a.Flush(); len(rs) != 1 || rs[0].CallID != "a1" {
 		t.Fatalf("held call lost: %s", summary(rs))
+	}
+}
+
+// A credential row an observer wrote before outcomes (the raw files keep it as
+// written) still reads: its account and source, every newer field empty. The
+// flush counts it a person (flush.TestCredentialFromBeforeOutcomesIsAPerson).
+func TestCredentialRowFromBeforeOutcomesReads(t *testing.T) {
+	old := []byte(`{"phase":"credential","timestamp_ns":1794477600000000000,"observer_instance":"pod-1","key_hash":"kh-9",` +
+		`"key_hint":"sk-ant…0009","credential":{"account_id":"acct-9","source":"lookup"}}`)
+	var e events.Event
+	if err := json.Unmarshal(old, &e); err != nil {
+		t.Fatal(err)
+	}
+	var got []Record
+	for _, r := range NewAssembler("inc").Apply(&e, old, "f") {
+		if r.Kind == KindCredential {
+			got = append(got, r)
+		}
+	}
+	want := Credential{KeyHash: "kh-9", KeyHint: "sk-ant…0009", AccountID: "acct-9", Source: "lookup", NS: 1794477600000000000}
+	if len(got) != 1 || *got[0].Credential != want || got[0].RoutingKey != "a:acct-9" {
+		t.Errorf("records %+v, want one with %+v", got, want)
 	}
 }

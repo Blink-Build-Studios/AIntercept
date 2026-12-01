@@ -663,13 +663,32 @@ func KeyHint(hdrs map[string]string, prefix, suffix int) string {
 	return key[:prefix] + "…" + key[len(key)-suffix:]
 }
 
-// Credential is who a credential belongs to (PhaseCredential rows).
+// Credential is what a pod learned about a credential (PhaseCredential
+// rows; internal/identity's Learned): who it belongs to, or why that isn't
+// known (handoff §11U). Rows from before the outcome name an account only.
 type Credential struct {
+	// AccountID is the person's account; "" when the outcome names none.
 	AccountID string `json:"account_id"`
 	// Source is how it was learned: "lookup" (the provider's account
-	// endpoint, asked with the credential) or "observed" (the provider's
-	// account response to a call made with it).
+	// endpoint, asked with the credential), "observed" (the provider's
+	// account response to a call made with it), or "" (no lookup).
 	Source string `json:"source"`
+	// Outcome is the lookup's (identity.Outcome*); HTTPStatus its error
+	// status; Attempts its failed lookups in a row; NextNS when it's looked
+	// up again.
+	Outcome    string `json:"outcome,omitempty"`
+	HTTPStatus int    `json:"http_status,omitempty"`
+	Attempts   int    `json:"attempts,omitempty"`
+	NextNS     int64  `json:"next_attempt_ns,omitempty"`
+	// Type is the credential's type (identity.Learned.Type), Provider the
+	// company serving Host, Client the User-Agent's product and version.
+	Type     string `json:"credential_type,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Client   string `json:"client,omitempty"`
+	// OrgID and Org are the owner's organization, on success only.
+	OrgID string `json:"org_id,omitempty"`
+	Org   string `json:"org,omitempty"`
 }
 
 // APIKey is the raw credential a request carries (the one key_hash hashes),
