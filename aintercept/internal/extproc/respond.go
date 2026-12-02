@@ -46,9 +46,6 @@ func (srv *Server) readRequest(st *streamState, body []byte) (convo.Request, boo
 func (srv *Server) respondHTTP(st *streamState, ci *interceptor.CallInfo, r convo.Request, ok bool, d interceptor.Decision) ([]*extprocv3.ProcessingResponse, []byte) {
 	switch {
 	case !ok:
-	case r.Signed: // a device-signed send: what it says can't change
-		srv.ic.NotApplied(st.correlationID, d, interceptor.ReasonSigned)
-		return nil, nil
 	case r.Chained:
 		if b, err := r.Rewrite(d.Text); err == nil {
 			srv.ic.Responded(st.correlationID, d, "rewritten")

@@ -83,7 +83,7 @@ func TestClaudeAIRPCSend(t *testing.T) {
 	if !ok {
 		t.Fatal("not ok")
 	}
-	if r.Format != FormatClaudeAIRPC || !r.Chained || r.Signed || r.Reply != replyMsgID || len(r.New) != 1 {
+	if r.Format != FormatClaudeAIRPC || !r.Chained || r.Reply != replyMsgID || len(r.New) != 1 {
 		t.Fatalf("request: %+v", r)
 	}
 	m := r.Messages[0]
@@ -133,12 +133,46 @@ func TestClaudeAIRPCSend(t *testing.T) {
 	}
 }
 
+// A device-signed send (the desktop app's first send after it opens a
+// conversation) is replaced like any: its signatures (fields 35 and 37) go
+// as sent. Checked live: the device-signing step and the next turn work.
 func TestClaudeAIRPCSignedSend(t *testing.T) {
 	sig := pbm(1, "55555555-5555-4555-8555-555555555555", 2, pbm(1, "key", 2, strings.Repeat("s", 64)))
-	r, ok := Parse("claude.ai", rpcPath, rpcSendBody("hi", 35, sig))
-	if !ok || !r.Signed {
-		t.Fatalf("signed send: ok %v signed %v", ok, r.Signed)
+	for _, body := range [][]byte{
+		rpcSendBody("hi there", 35, sig, 37, sig),
+		readCase(t, "rpc-send-signed"), // the real shape, anonymized
+	} {
+		r, ok := Parse("claude.ai", rpcPath, body)
+		if !ok || len(r.Messages) != 1 || r.Messages[0].Parts[0].Kind != KindText {
+			t.Fatalf("signed send: ok %v %+v", ok, r.Messages)
+		}
+		out, err := r.Apply([]Edit{{Message: 0, Part: 0, Content: "[redacted]"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r2, _ := Parse("claude.ai", rpcPath, out); r2.Messages[0].Parts[0].Text != "[redacted]" {
+			t.Fatalf("replaced: %q", r2.Messages[0].Parts[0].Text)
+		}
+		for _, f := range []int{1} {
+			if !bytes.Equal(mustGet(out, f), mustGet(body, f)) {
+				t.Fatal("the context changed")
+			}
+		}
+		for _, f := range []int{rpcSendSignedA, rpcSendSignedB} {
+			if !bytes.Equal(bytes.Join(pbAll(mustGet(out, rpcActionSend), f), nil), bytes.Join(pbAll(mustGet(body, rpcActionSend), f), nil)) {
+				t.Fatalf("signature field %d changed", f)
+			}
+		}
 	}
+}
+
+func readCase(t *testing.T, c string) []byte {
+	t.Helper()
+	b, err := os.ReadFile("../events/testdata/captures/anthropic/claude-desktop/" + c + "/request-body.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func TestClaudeAIRPCOtherActions(t *testing.T) {

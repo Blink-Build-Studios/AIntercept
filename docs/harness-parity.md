@@ -192,6 +192,6 @@ column below is the Interceptor's.
 | Reply text | deltas (`upd.2.2`) and full copies of the block (`ent.5.9`) | Anthropic events (unverified) | decided piece by piece; full copies and citations rewritten |
 | Thinking | summaries only (kind 1 blocks) | — | opaque |
 | Tool calls | tool blocks (kind 3: name, input key/values, result); control requests (approval, AskUserQuestion) | tool_use blocks; `pending_client_action`, `tool_approval` | advisory; the decision is a tool result (Replace to `deny`) |
-| Device signatures | agent-mode sends (2.35/2.37), event signatures (`PerformAction` 21) | — | Replace recorded with reason `signed` |
+| Device signatures | the desktop app's first send after it opens a conversation (2.35/2.37), then its signature of the new user message (`PerformAction` 21) | — | replaced like any send (checked live: signing and the next turn work) |
 | Errors | Connect: unary `{code, message, details}`; stream end-of-stream error | unverified | Error written as each |
 
