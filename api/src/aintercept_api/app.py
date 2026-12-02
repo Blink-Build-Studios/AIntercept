@@ -44,7 +44,7 @@ def pg_store_from_env(env: Mapping[str, str]) -> Any:
     """The Postgres read path (pgstore.py, docs/PIPELINE.md §6): the API login's DSN from
     AINTERCEPT_PG_DSN, or the file AINTERCEPT_PG_DSN_FILE names (the mounted Secret); the calls' raw
     members from the observers' raw files, in a local directory (AINTERCEPT_BUCKETS_DIR) or the bucket
-    (AINTERCEPT_S3_BUCKET, _REGION, _ENDPOINT, _PREFIX; AWS_* credentials)."""
+    (AINTERCEPT_S3_BUCKET, _REGION, _ENDPOINT, _PREFIX; credentials from the AWS SDK's chain)."""
     from aintercept_api.objects import LocalSource, S3Source, Source
     from aintercept_api.pgstore import PgStore
 

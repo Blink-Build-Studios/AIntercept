@@ -2,15 +2,15 @@
 files, in a local directory (`make up`, tests) or an S3-compatible bucket. One ranged GET per call.
 The MCP tools (mcp_server.py, docs/MCP.md) also list keys and read whole objects."""
 
-import datetime as dt
-import hashlib
-import hmac
-import os
 import pathlib
-import urllib.parse
-import urllib.request
-import xml.etree.ElementTree as ET
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol
+
+import boto3
+from botocore.config import Config
+
+if TYPE_CHECKING:
+    from types_boto3_s3 import S3Client
+    from types_boto3_s3.type_defs import ListObjectsV2RequestTypeDef
 
 
 class Source(Protocol):
@@ -58,9 +58,9 @@ class LocalSource:
 
 
 class S3Source:
-    """An S3-compatible bucket, read with SigV4-signed GETs (no SDK: one call, GetObject).
-    Credentials from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (or the arguments); endpoint for
-    S3-compatible stores (path style)."""
+    """An S3 bucket, or an S3-compatible store at endpoint (path style), read with boto3. Credentials
+    come from the AWS SDK's own chain (the environment, EKS Pod Identity, IRSA, ECS, instance
+    metadata, profiles), unless access_key is given."""
 
     def __init__(
         self,
@@ -73,52 +73,37 @@ class S3Source:
         session_token: str | None = None,
         timeout: float = 30.0,
     ) -> None:
-        self.bucket, self.region, self.timeout = bucket, region, timeout
-        self.endpoint = (endpoint or f"https://s3.{region}.amazonaws.com").rstrip("/")
-        self.access_key = access_key or os.environ.get("AWS_ACCESS_KEY_ID", "")
-        self.secret_key = secret_key or os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-        self.session_token = session_token or os.environ.get("AWS_SESSION_TOKEN")
+        self.bucket = bucket
+        self.client: S3Client = boto3.session.Session().client(
+            "s3",
+            region_name=region,
+            endpoint_url=endpoint or None,
+            aws_access_key_id=access_key or None,
+            aws_secret_access_key=secret_key if access_key else None,
+            aws_session_token=session_token if access_key else None,
+            config=Config(
+                connect_timeout=timeout,
+                read_timeout=timeout,
+                retries={"mode": "standard"},
+                s3={"addressing_style": "path"} if endpoint else None,
+            ),
+        )
 
     def get_range(self, key: str, offset: int, length: int) -> bytes:
-        # Range isn't signed (SigV4 signs host and the x-amz-* headers here), as S3 allows.
-        path = "/" + self.bucket + "/" + urllib.parse.quote(key, safe="/~")
-        return self._request(path, {}, {"Range": f"bytes={offset}-{offset + length - 1}"})
+        r = self.client.get_object(Bucket=self.bucket, Key=key, Range=f"bytes={offset}-{offset + length - 1}")
+        return r["Body"].read()
 
     def list_keys(self, prefix: str, after: str = "", limit: int = 1000) -> list[tuple[str, int]]:
         """ListObjectsV2, one page (at most 1000 keys)."""
-        query = {"list-type": "2", "prefix": prefix, "max-keys": str(min(max(limit, 1), 1000))}
+        req: ListObjectsV2RequestTypeDef = {
+            "Bucket": self.bucket,
+            "Prefix": prefix,
+            "MaxKeys": min(max(limit, 1), 1000),
+        }
         if after:
-            query["start-after"] = after
-        root = ET.fromstring(self._request("/" + self.bucket, query))  # noqa: S314 (the bucket's own listing)
-        ns = root.tag[: root.tag.index("}") + 1] if root.tag.startswith("{") else ""
-        return [(c.findtext(f"{ns}Key") or "", int(c.findtext(f"{ns}Size") or 0)) for c in root.iter(f"{ns}Contents")]
+            req["StartAfter"] = after
+        r = self.client.list_objects_v2(**req)
+        return [(o["Key"], o["Size"]) for o in r.get("Contents", [])]
 
     def get(self, key: str) -> bytes:
-        return self._request("/" + self.bucket + "/" + urllib.parse.quote(key, safe="/~"), {})
-
-    def _request(self, path: str, query: dict[str, str], extra: dict[str, str] | None = None) -> bytes:
-        now = dt.datetime.now(dt.UTC)
-        amz, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
-        host = urllib.parse.urlparse(self.endpoint).netloc
-        qs = "&".join(
-            f"{urllib.parse.quote(k, safe='~')}={urllib.parse.quote(v, safe='~')}" for k, v in sorted(query.items())
-        )
-        payload = hashlib.sha256(b"").hexdigest()
-        headers = {"host": host, "x-amz-content-sha256": payload, "x-amz-date": amz}
-        if self.session_token:
-            headers["x-amz-security-token"] = self.session_token
-        signed = ";".join(sorted(headers))
-        canonical = "\n".join(["GET", path, qs, *(f"{k}:{headers[k]}" for k in sorted(headers)), "", signed, payload])
-        scope = f"{day}/{self.region}/s3/aws4_request"
-        to_sign = "\n".join(["AWS4-HMAC-SHA256", amz, scope, hashlib.sha256(canonical.encode()).hexdigest()])
-        k = ("AWS4" + self.secret_key).encode()
-        for part in (day, self.region, "s3", "aws4_request"):
-            k = hmac.new(k, part.encode(), hashlib.sha256).digest()
-        sig = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
-        auth = f"AWS4-HMAC-SHA256 Credential={self.access_key}/{scope}, SignedHeaders={signed}, Signature={sig}"
-        url = self.endpoint + path + ("?" + qs if qs else "")
-        if not url.startswith(("https://", "http://")):
-            raise ValueError(f"S3 endpoint {self.endpoint!r}: use an http(s) URL")
-        req = urllib.request.Request(url, headers={**headers, **(extra or {}), "Authorization": auth})  # noqa: S310 (checked above)
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:  # noqa: S310
-            return cast(bytes, r.read())
+        return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()

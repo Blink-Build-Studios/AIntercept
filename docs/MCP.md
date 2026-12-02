@@ -113,6 +113,18 @@ role then needs `s3:ListBucket` on the bucket for the `raw/` and
 `schema-samples/` prefixes, and `s3:GetObject` on `schema-samples/` as well as
 `raw/`.
 
+**The API's AWS credentials** come from the AWS SDK's own chain (boto3): the
+environment, EKS Pod Identity, IRSA, ECS, instance metadata or a profile. The
+UI's raw view (a call's raw member) reads the store the same way. An
+S3-compatible store (`AINTERCEPT_S3_ENDPOINT`) is read path style, with keys in
+`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.
+
+**A failed tool call says why:** a Postgres error's SQLSTATE and message, the
+object store's HTTP status and error code (e.g. `HTTP 403 AccessDenied`), which
+credential source failed, or the argument that's wrong. It never includes a
+credential or result data. An unexpected failure stays generic, with the
+details in the API's log.
+
 ## Notes
 
 - Results can name people and, with body capture on, carry what they wrote.
