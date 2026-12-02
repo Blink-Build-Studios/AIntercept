@@ -9,6 +9,7 @@
 //     bytes are observable end-to-end)
 //   - /v1/messages, /ws     the Interceptor end-to-end test's routes
 //     (interceptor.go)
+//   - POST /grpc.health.v1.Health/Check   a gRPC call (grpc.go)
 //
 // The MARKER lets the smoke test assert that the exact decrypted bytes the
 // fixture produced showed up in the observer's output.
@@ -64,6 +65,7 @@ func main() {
 
 	interceptorRoutes(mux)
 	claudeAIRoutes(mux)
+	grpcRoutes(mux)
 
 	// Plain HTTP as well, when asked (the Interceptor end-to-end test puts
 	// Envoy in front without TLS).
