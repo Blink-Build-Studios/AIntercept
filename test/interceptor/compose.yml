@@ -12,6 +12,9 @@ services:
     environment:
       FIXTURE_PLAIN_LISTEN: "0.0.0.0:8080"
       FIXTURE_TLS: "off"
+      # The fake claude.ai replays the corpus's anonymized cases.
+      FIXTURE_CAPTURES: /captures
+    volumes: ["../../aintercept/internal/events/testdata/captures:/captures:ro"]
   moto:
     # S3 emulator for the no-drop tests. They simulate an outage by pausing it,
     # which keeps its in-memory objects.

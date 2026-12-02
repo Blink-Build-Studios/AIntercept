@@ -5,7 +5,8 @@
 # fixture. The filters are configured as in the Helm chart.
 #
 # A second observer (observer-v2, with the suite's own Interceptor) takes the
-# model hosts convo reads, api.anthropic.com, chatgpt.com and api.openai.com,
+# model hosts convo reads, api.anthropic.com, chatgpt.com, api.openai.com and
+# claude.ai (the fixture's fake),
 # through its enforcing filter, or its observing one with the header
 # x-e2e-mode: observe. With x-e2e-observer: main they go to the main
 # observer's filters instead (the example redact's tests, and the identity
@@ -29,7 +30,7 @@ static_resources:
                         - match: { prefix: "/" }
                           route: { cluster: fixture, timeout: 0s }
                     - name: v2
-                      domains: ["api.anthropic.com", "chatgpt.com", "api.openai.com"]
+                      domains: ["api.anthropic.com", "chatgpt.com", "api.openai.com", "claude.ai"]
                       routes:
                         # x-e2e-observer: main sends a model host's call to the main observer instead.
                         - match: { prefix: "/", headers: [{ name: x-e2e-observer, string_match: { exact: main } }, { name: x-e2e-mode, string_match: { exact: observe } }] }
