@@ -1208,6 +1208,294 @@
         "title": "CoverageWindow",
         "type": "object"
       },
+      "CredentialDay": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "t": {
+            "format": "date-time",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "calls",
+          "modelCalls"
+        ],
+        "title": "CredentialDay",
+        "type": "object"
+      },
+      "CredentialDetail": {
+        "additionalProperties": false,
+        "description": "The credential drawer (handoff \u00a711V): the list's row, its calls by UTC day over the range, and its lookups.",
+        "properties": {
+          "attribution": {
+            "enum": [
+              "org_only",
+              "none"
+            ],
+            "title": "Attribution",
+            "type": "string"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "callsByDay": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialDay"
+            },
+            "title": "Callsbyday",
+            "type": "array"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientInfo"
+          },
+          "credentialId": {
+            "title": "Credentialid",
+            "type": "string"
+          },
+          "credentialType": {
+            "enum": [
+              "claude_code_sign_in",
+              "inference_only_token",
+              "api_key",
+              "claude_ai_session",
+              "cloud_session_worker",
+              "chatgpt_sign_in",
+              "openai_api_key",
+              "other"
+            ],
+            "title": "Credentialtype",
+            "type": "string"
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "title": "Firstseen",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "keyHint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyhint"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "title": "Lastseen",
+            "type": "string"
+          },
+          "lookups": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialLookup"
+            },
+            "title": "Lookups",
+            "type": "array"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "org": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrgName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "otherKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_credential",
+                  "unrecognized",
+                  "not_recorded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otherkind"
+          },
+          "provider": {
+            "enum": [
+              "anthropic",
+              "openai",
+              "google"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "no_lookup",
+              "refused",
+              "invalid",
+              "unreachable",
+              "unexpected",
+              "pending"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "reasonDetail": {
+            "$ref": "#/components/schemas/ReasonDetail"
+          },
+          "serviceAccount": {
+            "title": "Serviceaccount",
+            "type": "boolean"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credentialId",
+          "keyHint",
+          "provider",
+          "host",
+          "credentialType",
+          "client",
+          "firstSeen",
+          "lastSeen",
+          "calls",
+          "modelCalls",
+          "sessions",
+          "org",
+          "attribution",
+          "reason",
+          "reasonDetail",
+          "serviceAccount",
+          "otherKind",
+          "callsByDay",
+          "lookups"
+        ],
+        "title": "CredentialDetail",
+        "type": "object"
+      },
+      "CredentialDetailResponse": {
+        "additionalProperties": false,
+        "description": "One credential without a person (handoff \u00a711V, endpoint #20).",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CredentialDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "CredentialDetailResponse",
+        "type": "object"
+      },
+      "CredentialFilter": {
+        "additionalProperties": false,
+        "description": "The credential a person view is filtered to (`?credential=`): its chip's `credential sk-ant\u2026a3f9 \u00b7 API key`.",
+        "properties": {
+          "credentialId": {
+            "title": "Credentialid",
+            "type": "string"
+          },
+          "credentialType": {
+            "enum": [
+              "claude_code_sign_in",
+              "inference_only_token",
+              "api_key",
+              "claude_ai_session",
+              "cloud_session_worker",
+              "chatgpt_sign_in",
+              "openai_api_key",
+              "other"
+            ],
+            "title": "Credentialtype",
+            "type": "string"
+          },
+          "keyHint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyhint"
+          }
+        },
+        "required": [
+          "credentialId",
+          "keyHint",
+          "credentialType"
+        ],
+        "title": "CredentialFilter",
+        "type": "object"
+      },
+      "CredentialLookup": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "httpStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpstatus"
+          },
+          "outcome": {
+            "enum": [
+              "person",
+              "org_only",
+              "refused",
+              "challenged",
+              "invalid",
+              "unreachable",
+              "no_lookup"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "outcome"
+        ],
+        "title": "CredentialLookup",
+        "type": "object"
+      },
       "CredentialTypeCounts": {
         "additionalProperties": false,
         "properties": {
@@ -3358,7 +3646,7 @@
             "type": "object"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ScopedMeta"
           }
         },
         "required": [
@@ -3397,7 +3685,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ScopedMeta"
           }
         },
         "required": [
@@ -3761,7 +4049,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ScopedMeta"
           }
         },
         "required": [
@@ -5496,6 +5784,122 @@
           "cost"
         ],
         "title": "Ribbon",
+        "type": "object"
+      },
+      "ScopeFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "title": "ScopeFilter",
+        "type": "object"
+      },
+      "ScopedMeta": {
+        "additionalProperties": false,
+        "description": "A person view's meta, with the filter the URL set that the page shows as a chip.",
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "title": "Asof",
+            "type": "string"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "lastDataAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastdataat"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "pageSize": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagesize"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "asOf",
+          "lastDataAt"
+        ],
+        "title": "ScopedMeta",
         "type": "object"
       },
       "SessionFacts": {
@@ -8858,8 +9262,15 @@
             "type": "string"
           },
           "keyHint": {
-            "title": "Keyhint",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyhint"
           },
           "lastSeen": {
             "format": "date-time",
@@ -8879,6 +9290,22 @@
                 "type": "null"
               }
             ]
+          },
+          "otherKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_credential",
+                  "unrecognized",
+                  "not_recorded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otherkind"
           },
           "provider": {
             "enum": [
@@ -8904,6 +9331,10 @@
           "reasonDetail": {
             "$ref": "#/components/schemas/ReasonDetail"
           },
+          "serviceAccount": {
+            "title": "Serviceaccount",
+            "type": "boolean"
+          },
           "sessions": {
             "title": "Sessions",
             "type": "integer"
@@ -8924,7 +9355,9 @@
           "org",
           "attribution",
           "reason",
-          "reasonDetail"
+          "reasonDetail",
+          "serviceAccount",
+          "otherKind"
         ],
         "title": "UnresolvedCredential",
         "type": "object"
@@ -9239,7 +9672,7 @@
   "paths": {
     "/api/v1/attribution": {
       "get": {
-        "description": "Who is behind each model call (handoff \u00a711U): the share attributed to a person, by provider and credential\ntype and over time, and the credentials without a person. The filters, sort and page apply to the\ncredentials' list; the counts are the range's.",
+        "description": "Who is behind each model call (handoff \u00a711U, \u00a711V): the share attributed to a person, by provider and\ncredential type and over time, and the credentials without a person, in a fixed order (most model calls first,\nthen the latest seen; no sort). The filters and page apply to the credentials' list; the counts are the\nrange's.",
         "operationId": "get_attribution",
         "parameters": [
           {
@@ -9377,28 +9810,6 @@
           },
           {
             "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "modelCalls",
-              "pattern": "^(modelCalls|firstSeen|lastSeen)$",
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "order",
-            "required": false,
-            "schema": {
-              "default": "desc",
-              "pattern": "^(asc|desc)$",
-              "title": "Order",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -9454,6 +9865,104 @@
           }
         },
         "summary": "Get Attribution"
+      }
+    },
+    "/api/v1/attribution/credentials/{credentialId}": {
+      "get": {
+        "description": "The credential drawer (handoff \u00a711V, endpoint #20): the list's row for one credential (`none` for the calls\nwith no credential), its calls by UTC day over the range, and its latest five lookups. A 404 for one that isn't\nin the list: no model calls in the range, or a person.",
+        "operationId": "get_attribution_credential",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "credentialId",
+            "required": true,
+            "schema": {
+              "title": "Credentialid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Range start (RFC 3339), snapped to its minute's start. Default: unbounded / the person's first activity.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Range start (RFC 3339), snapped to its minute's start. Default: unbounded / the person's first activity.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No credential without a person in the range"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Query failed"
+          }
+        },
+        "summary": "Get Attribution Credential"
       }
     },
     "/api/v1/overview": {
@@ -9942,7 +10451,7 @@
             }
           },
           {
-            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
             "in": "query",
             "name": "credential",
             "required": false,
@@ -9955,7 +10464,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
               "title": "Credential"
             }
           }
@@ -10097,7 +10606,7 @@
             }
           },
           {
-            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
             "in": "query",
             "name": "credential",
             "required": false,
@@ -10110,7 +10619,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
               "title": "Credential"
             }
           }
@@ -10397,7 +10906,7 @@
             }
           },
           {
-            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+            "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
             "in": "query",
             "name": "credential",
             "required": false,
@@ -10410,7 +10919,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U): the sessions it made calls in, and its calls, with a session or none.",
+              "description": "Only this credential's (its credentialId, from /attribution: handoff \u00a711U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
               "title": "Credential"
             }
           }

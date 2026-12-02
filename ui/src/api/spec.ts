@@ -13,11 +13,34 @@ export interface paths {
         };
         /**
          * Get Attribution
-         * @description Who is behind each model call (handoff §11U): the share attributed to a person, by provider and credential
-         *     type and over time, and the credentials without a person. The filters, sort and page apply to the
-         *     credentials' list; the counts are the range's.
+         * @description Who is behind each model call (handoff §11U, §11V): the share attributed to a person, by provider and
+         *     credential type and over time, and the credentials without a person, in a fixed order (most model calls first,
+         *     then the latest seen; no sort). The filters and page apply to the credentials' list; the counts are the
+         *     range's.
          */
         get: operations["get_attribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attribution/credentials/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attribution Credential
+         * @description The credential drawer (handoff §11V, endpoint #20): the list's row for one credential (`none` for the calls
+         *     with no credential), its calls by UTC day over the range, and its latest five lookups. A 404 for one that isn't
+         *     in the list: no model calls in the range, or a person.
+         */
+        get: operations["get_attribution_credential"];
         put?: never;
         post?: never;
         delete?: never;
@@ -746,6 +769,115 @@ export interface components {
              */
             to: string;
         };
+        /** CredentialDay */
+        CredentialDay: {
+            /** Calls */
+            calls: number;
+            /** Modelcalls */
+            modelCalls: number;
+            /**
+             * T
+             * Format: date-time
+             */
+            t: string;
+        };
+        /**
+         * CredentialDetail
+         * @description The credential drawer (handoff §11V): the list's row, its calls by UTC day over the range, and its lookups.
+         */
+        CredentialDetail: {
+            /**
+             * Attribution
+             * @enum {string}
+             */
+            attribution: "org_only" | "none";
+            /** Calls */
+            calls: number;
+            /** Callsbyday */
+            callsByDay: components["schemas"]["CredentialDay"][];
+            client: components["schemas"]["ClientInfo"];
+            /** Credentialid */
+            credentialId: string;
+            /**
+             * Credentialtype
+             * @enum {string}
+             */
+            credentialType: "claude_code_sign_in" | "inference_only_token" | "api_key" | "claude_ai_session" | "cloud_session_worker" | "chatgpt_sign_in" | "openai_api_key" | "other";
+            /**
+             * Firstseen
+             * Format: date-time
+             */
+            firstSeen: string;
+            /** Host */
+            host: string;
+            /** Keyhint */
+            keyHint: string | null;
+            /**
+             * Lastseen
+             * Format: date-time
+             */
+            lastSeen: string;
+            /** Lookups */
+            lookups: components["schemas"]["CredentialLookup"][];
+            /** Modelcalls */
+            modelCalls: number;
+            org: components["schemas"]["OrgName"] | null;
+            /** Otherkind */
+            otherKind: ("no_credential" | "unrecognized" | "not_recorded") | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "google";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_lookup" | "refused" | "invalid" | "unreachable" | "unexpected" | "pending";
+            reasonDetail: components["schemas"]["ReasonDetail"];
+            /** Serviceaccount */
+            serviceAccount: boolean;
+            /** Sessions */
+            sessions: number;
+        };
+        /**
+         * CredentialDetailResponse
+         * @description One credential without a person (handoff §11V, endpoint #20).
+         */
+        CredentialDetailResponse: {
+            data: components["schemas"]["CredentialDetail"];
+            meta: components["schemas"]["Meta"];
+        };
+        /**
+         * CredentialFilter
+         * @description The credential a person view is filtered to (`?credential=`): its chip's `credential sk-ant…a3f9 · API key`.
+         */
+        CredentialFilter: {
+            /** Credentialid */
+            credentialId: string;
+            /**
+             * Credentialtype
+             * @enum {string}
+             */
+            credentialType: "claude_code_sign_in" | "inference_only_token" | "api_key" | "claude_ai_session" | "cloud_session_worker" | "chatgpt_sign_in" | "openai_api_key" | "other";
+            /** Keyhint */
+            keyHint: string | null;
+        };
+        /** CredentialLookup */
+        CredentialLookup: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Httpstatus */
+            httpStatus?: number | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "person" | "org_only" | "refused" | "challenged" | "invalid" | "unreachable" | "no_lookup";
+        };
         /** CredentialTypeCounts */
         CredentialTypeCounts: {
             /** Attributedtoorgonly */
@@ -1351,7 +1483,7 @@ export interface components {
             kindCounts: {
                 [key: string]: number;
             };
-            meta: components["schemas"]["Meta"];
+            meta: components["schemas"]["ScopedMeta"];
         };
         /** PersonResponse */
         PersonResponse: {
@@ -1365,7 +1497,7 @@ export interface components {
         PersonSessionsResponse: {
             /** Data */
             data: components["schemas"]["SessionRow"][];
-            meta: components["schemas"]["Meta"];
+            meta: components["schemas"]["ScopedMeta"];
         };
         /** PersonSummary */
         PersonSummary: {
@@ -1470,7 +1602,7 @@ export interface components {
         PersonWorkResponse: {
             /** Data */
             data: components["schemas"]["RepoGroup"][];
-            meta: components["schemas"]["Meta"];
+            meta: components["schemas"]["ScopedMeta"];
         };
         /**
          * PersonWorkStats
@@ -1917,6 +2049,34 @@ export interface components {
             tokens: components["schemas"]["TokenCount"];
             /** Toolsreachable */
             toolsReachable: number | null;
+        };
+        /** ScopeFilter */
+        ScopeFilter: {
+            credential: components["schemas"]["CredentialFilter"] | null;
+        };
+        /**
+         * ScopedMeta
+         * @description A person view's meta, with the filter the URL set that the page shows as a chip.
+         */
+        ScopedMeta: {
+            /**
+             * Asof
+             * Format: date-time
+             */
+            asOf: string;
+            filter?: components["schemas"]["ScopeFilter"] | null;
+            /** From */
+            from?: string | null;
+            /** Lastdataat */
+            lastDataAt: string | null;
+            /** Page */
+            page?: number | null;
+            /** Pagesize */
+            pageSize?: number | null;
+            /** To */
+            to?: string | null;
+            /** Total */
+            total?: number | null;
         };
         /**
          * SessionFacts
@@ -2842,7 +3002,7 @@ export interface components {
             /** Host */
             host: string;
             /** Keyhint */
-            keyHint: string;
+            keyHint: string | null;
             /**
              * Lastseen
              * Format: date-time
@@ -2851,6 +3011,8 @@ export interface components {
             /** Modelcalls */
             modelCalls: number;
             org: components["schemas"]["OrgName"] | null;
+            /** Otherkind */
+            otherKind: ("no_credential" | "unrecognized" | "not_recorded") | null;
             /**
              * Provider
              * @enum {string}
@@ -2862,6 +3024,8 @@ export interface components {
              */
             reason: "no_lookup" | "refused" | "invalid" | "unreachable" | "unexpected" | "pending";
             reasonDetail: components["schemas"]["ReasonDetail"];
+            /** Serviceaccount */
+            serviceAccount: boolean;
             /** Sessions */
             sessions: number;
         };
@@ -2983,8 +3147,6 @@ export interface operations {
                 type?: ("claude_code_sign_in" | "inference_only_token" | "api_key" | "claude_ai_session" | "cloud_session_worker" | "chatgpt_sign_in" | "openai_api_key" | "other") | null;
                 /** @description Substring of the key hint or the client (case-insensitive). */
                 q?: string | null;
-                sort?: string;
-                order?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -3001,6 +3163,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttributionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Query failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_attribution_credential: {
+        parameters: {
+            query?: {
+                /** @description Range start (RFC 3339), snapped to its minute's start. Default: unbounded / the person's first activity. */
+                from?: string | null;
+                /** @description Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now. */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialDetailResponse"];
+                };
+            };
+            /** @description No credential without a person in the range */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3176,7 +3392,7 @@ export interface operations {
                 agent?: ("claude-code" | "codex" | "chatgpt" | "claude-ai")[] | null;
                 /** @description Include the calls the user never sees (Codex prewarm, title). */
                 hidden?: boolean;
-                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made calls in, and its calls, with a session or none. */
+                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter. */
                 credential?: string | null;
             };
             header?: never;
@@ -3227,7 +3443,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Repeatable; only these agents' (handoff §11M 3.3). Default all. */
                 agent?: ("claude-code" | "codex" | "chatgpt" | "claude-ai")[] | null;
-                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made calls in, and its calls, with a session or none. */
+                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter. */
                 credential?: string | null;
             };
             header?: never;
@@ -3366,7 +3582,7 @@ export interface operations {
                 from?: string | null;
                 /** @description Range end (RFC 3339), snapped to its minute's end. Default: unbounded / now. */
                 to?: string | null;
-                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made calls in, and its calls, with a session or none. */
+                /** @description Only this credential's (its credentialId, from /attribution: handoff §11U; `none`: the calls with no credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter. */
                 credential?: string | null;
             };
             header?: never;

@@ -205,3 +205,45 @@ func TestCredentialFromBeforeOutcomesIsAPerson(t *testing.T) {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
 }
+
+// Every credential record is one lookup in its log (handoff §11V: the drawer's
+// latest lookups), whatever it says: its time, outcome and status, once
+// however often it's loaded or which pod's flush carries it.
+func TestCredentialLookupLog(t *testing.T) {
+	db := fresh(t)
+	recs := []records.Record{
+		outcome("kh-1", "unreachable", t0, 503),
+		outcome("kh-1", "refused", t0+minute, 403),
+		outcome("kh-1", "person", t0+2*minute, 0),
+		credential("kh-2", "acct2", "lookup", t0), // from before outcomes: a person's
+	}
+	write(t, db, recs...)
+	write(t, db, recs[1], recs[0]) // again, in another flush
+	rows, err := db.Query(ctx(t), `SELECT concat_ws(' ', key_hash, (ns - $1) / $2, outcome, coalesce(http_status::text, '-'))
+		FROM credential_lookups ORDER BY key_hash, ns`, t0, minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"kh-1 0 unreachable 503", "kh-1 1 refused 403", "kh-1 2 person -", "kh-2 0 person -"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("lookups\n got %v\nwant %v", got, want)
+	}
+}
+
+// A service-account key is a status value (handoff §11V.8): the newest record's.
+func TestCredentialServiceAccount(t *testing.T) {
+	db := fresh(t)
+	svc := outcome("kh-s", "no_lookup", t0, 0)
+	svc.Credential.ServiceAccount = true
+	write(t, db, svc, outcome("kh-p", "no_lookup", t0, 0))
+	for kh, want := range map[string]bool{"kh-s": true, "kh-p": false} {
+		var got bool
+		if err := db.QueryRow(ctx(t), "SELECT coalesce(service_account, false) FROM credentials WHERE key_hash = $1", kh).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: service_account %v (%v), want %v", kh, got, err, want)
+		}
+	}
+}

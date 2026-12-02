@@ -76,6 +76,9 @@ type Learned struct {
 	// serves the host (events.ProviderOf), Host the host without its port,
 	// Client the User-Agent's first token (its product and version).
 	Type, Provider, Host, Client string
+	// ServiceAccount marks a key that belongs to a service, not a person
+	// (an OpenAI service-account key): no lookup is made for it (handoff §11V).
+	ServiceAccount bool
 }
 
 // A lookup's outcome (Learned.Outcome), as the credentials table keeps it.
@@ -270,7 +273,8 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 	}
 	var r Resolver
 	var token string
-	if c.cfg.Lookup {
+	service := serviceAccount(host, hdrs)
+	if c.cfg.Lookup && !service {
 		if r, token = c.resolver(host, hdrs); r == nil {
 			c.noResolver(host, hdrs)
 		}
@@ -281,7 +285,7 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 			c.creds.put(keyHash, noLookup, now.Add(c.cfg.NegativeTTL))
 			l = &Learned{KeyHash: keyHash, KeyHint: keyHint, NS: now.UnixNano(), Outcome: OutcomeNoLookup,
 				NextNS: now.Add(c.cfg.NegativeTTL).UnixNano(), Type: c.typeOf(host, hdrs), Provider: provider,
-				Host: hostOf(host), Client: requestOf(hdrs).Client}
+				Host: hostOf(host), Client: requestOf(hdrs).Client, ServiceAccount: service}
 		}
 		c.mu.Unlock()
 		if l != nil {
@@ -309,6 +313,14 @@ func (c *Cache) noResolver(host string, hdrs map[string]string) {
 		req := requestOf(hdrs)
 		c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: tokenKind(tok), Client: req.Client, Route: req.Route})
 	}
+}
+
+// serviceAccount is whether the request's credential is a key that belongs to
+// a service, not a person, by its provider and the key itself (never its
+// hint): an OpenAI service-account key (`sk-svcacct-…`). No account endpoint
+// names a person for one, so it isn't looked up.
+func serviceAccount(host string, hdrs map[string]string) bool {
+	return events.ProviderOf(host) == events.ProviderOpenAI && strings.HasPrefix(events.APIKey(hdrs), "sk-svcacct-")
 }
 
 // typeOf is the type of a credential no lookup is made for: the name of a

@@ -5,6 +5,7 @@ from pydantic import AwareDatetime
 
 from aintercept_api import claude_code as cc
 from aintercept_api import pages, ranges
+from aintercept_api.models.attribution import ScopedMeta
 from aintercept_api.models.common import Agent, Meta, RequestKind
 from aintercept_api.models.people import (
     OverviewResponse,
@@ -23,8 +24,8 @@ router = APIRouter()
 AGENT = Query(None, description="Repeatable; only these agents' (handoff §11M 3.3). Default all.")
 CREDENTIAL = Query(
     None,
-    description="Only this credential's (its credentialId, from /attribution: handoff §11U): the sessions it made"
-    " calls in, and its calls, with a session or none.",
+    description="Only this credential's (its credentialId, from /attribution: handoff §11U; `none`: the calls with no"
+    " credential): the sessions it made calls in, and its calls, with a session or none. Echoed in meta.filter.",
 )
 
 FROM = Query(
@@ -56,7 +57,9 @@ def get_person_sessions(
     lo, hi = ranges.given(from_, to)
     with pages.read(request, "person/sessions") as reader:
         total, last, rows = reader.person_sessions(personId, now, lo, hi, page, pageSize, agent, credential)
-    meta = Meta(
+        scoped = reader.credential_filter(credential) if credential else None
+    meta = ScopedMeta(
+        filter=scoped,
         asOf=now_dt,
         lastDataAt=ns_to_dt(last),
         from_=ns_to_dt(lo),
@@ -82,7 +85,9 @@ def get_person_work(
     lo, hi = ranges.given(from_, to)
     with pages.read(request, "person/work") as reader:
         groups, last = reader.person_work(personId, now, lo, hi, credential)
-    meta = Meta(
+        scoped = reader.credential_filter(credential) if credential else None
+    meta = ScopedMeta(
+        filter=scoped,
         asOf=now_dt,
         lastDataAt=ns_to_dt(last),
         from_=ns_to_dt(lo),
@@ -213,7 +218,9 @@ def get_person_requests(
         got = reader.person_requests(
             personId, lo, hi, kind, q, captured, page, pageSize, order, agent, hidden, credential
         )
-    meta = Meta(
+        scoped = reader.credential_filter(credential) if credential else None
+    meta = ScopedMeta(
+        filter=scoped,
         asOf=now_dt,
         lastDataAt=ns_to_dt(got.last_ns),
         from_=ns_to_dt(lo),

@@ -34,6 +34,7 @@ type Rows struct {
 	Dirty              []Dirty
 	Verdicts           []Verdict
 	Credentials        []Credential
+	Lookups            []Lookup
 	// Counted are the calls to counted endpoints (events.StatusCounted), by
 	// endpoint, credential and day: they get no calls row (§3.5).
 	Counted []Counted
@@ -130,6 +131,14 @@ type Credential struct {
 	KeyHint, Outcome                               string
 	HTTPStatus, Attempts, LastAttempt, NextAttempt int64
 	Type, Provider, Host, Client                   string
+	ServiceAccount                                 bool
+}
+
+// Lookup is a credential_lookups row: one record of a credential (handoff
+// §11V: the credential drawer's latest lookups).
+type Lookup struct {
+	KeyHash, Outcome string
+	NS, HTTPStatus   int64
 }
 
 // The outcomes that name an owner (identity.OutcomePerson, OutcomeOrgOnly).
@@ -160,7 +169,14 @@ func (c *Credential) newerStatus(s *records.Credential) bool {
 	return c.LastAttempt == 0 || cmp.Or(cmp.Compare(s.NS, c.LastAttempt), cmp.Compare(outcomeOf(s), c.Outcome),
 		cmp.Compare(s.HTTPStatus, c.HTTPStatus), cmp.Compare(s.Attempts, c.Attempts), cmp.Compare(s.NextNS, c.NextAttempt),
 		cmp.Compare(s.Type, c.Type), cmp.Compare(s.Provider, c.Provider), cmp.Compare(s.Host, c.Host), cmp.Compare(s.Client, c.Client),
-		cmp.Compare(s.KeyHint, c.KeyHint)) > 0
+		cmp.Compare(s.KeyHint, c.KeyHint), cmp.Compare(boolInt(s.ServiceAccount), boolInt(c.ServiceAccount))) > 0
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Dirty is a rollup row to recompute (§5.3).
@@ -179,6 +195,7 @@ func Collapse(recs []records.Record) Rows {
 	resultIDs := map[string]bool{}
 	verdicts := map[string]*Verdict{}
 	creds := map[string]*Credential{}
+	lookups := map[Lookup]int64{}          // its status, the greatest of the same lookup's
 	counted := map[string]*canon.Request{} // a counted endpoint's calls with an end, by call id
 	var last int64
 
@@ -243,8 +260,9 @@ func Collapse(recs []records.Record) Rows {
 			}
 			if c.newerStatus(s) {
 				c.KeyHint, c.Outcome, c.HTTPStatus, c.Attempts, c.LastAttempt, c.NextAttempt = s.KeyHint, o, s.HTTPStatus, s.Attempts, s.NS, s.NextNS
-				c.Type, c.Provider, c.Host, c.Client = s.Type, s.Provider, s.Host, s.Client
+				c.Type, c.Provider, c.Host, c.Client, c.ServiceAccount = s.Type, s.Provider, s.Host, s.Client, s.ServiceAccount
 			}
+			lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}] = max(lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}], s.HTTPStatus)
 			c.First = min(c.First, s.NS)
 			last = max(last, s.NS)
 
@@ -335,6 +353,13 @@ func Collapse(recs []records.Record) Rows {
 	out.Devices = sortedBy(devs, func(d *Device) string { return d.Account + "\x00" + d.Device })
 	out.Parents = sortedBy(parents, func(p *Parent) string { return p.Child + "\x00" + p.Parent })
 	out.Credentials = sortedBy(creds, func(c *Credential) string { return c.KeyHash })
+	for l, status := range lookups {
+		l.HTTPStatus = status
+		out.Lookups = append(out.Lookups, l)
+	}
+	slices.SortFunc(out.Lookups, func(a, b Lookup) int {
+		return cmp.Or(cmp.Compare(a.KeyHash, b.KeyHash), cmp.Compare(a.NS, b.NS), cmp.Compare(a.Outcome, b.Outcome))
+	})
 	out.Verdicts = sortedBy(verdicts, func(v *Verdict) string { return fmt.Sprintf("%s\x00%020d", v.CallID, v.V.Seq) })
 	for d := range dirty {
 		out.Dirty = append(out.Dirty, d)

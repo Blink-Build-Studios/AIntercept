@@ -188,19 +188,37 @@ def partial(ds: Dataset) -> None:
         http_status=403,
         attempts=1,
     )
-    calls(
-        ds,
-        1,
+    ds.model_call(
+        at("2026-11-01", 100),
         "kh-chal",
         "sk-pro…c4a1",
-        ["2026-11-01"],
         host="api.openai.com",
         path="/v1/chat/completions",
         user_agent="curl/8.7.1",
     )
+    # An OpenAI service-account key (handoff §11V): no lookup, and the record says why.
+    ds.credential(
+        at("2026-11-02", 0),
+        "kh-svc",
+        "sk-svcacct…c7d0",
+        "no_lookup",
+        credential_type="openai-key",
+        provider="openai",
+        host="api.openai.com",
+        client="openai-node/4.73.0",
+        service_account=True,
+    )
+    ds.model_call(
+        at("2026-11-02", 300),
+        "kh-svc",
+        "sk-svcacct…c7d0",
+        host="api.openai.com",
+        path="/v1/responses",
+        user_agent="openai-node/4.73.0",
+    )
     # Seen today, its lookup not recorded yet; and a model call with no credential at all.
     ds.model_call(f"{NOW_DAY}T12:00:00", "kh-new", "sk-ant…e3w7", user_agent=AGENT_SDK)
-    ds.model_call(at("2026-11-01"), None, None, user_agent="curl/8.7.1")
+    ds.model_call(at("2026-11-01", 200), None, None, user_agent="curl/8.7.1")
 
 
 def get(client, **params):
@@ -217,19 +235,19 @@ def test_attribution_partial(dataset, pg_client_for, write_sample):
     r = get(client)
     write_sample(client, r, "partial")
     d = r.json()["data"]
-    assert d["headline"] == {"modelCalls": 196, "attributedToPerson": 180, "attributedToOrgOnly": 7, "unattributed": 9}
+    assert d["headline"] == {"modelCalls": 197, "attributedToPerson": 180, "attributedToOrgOnly": 7, "unattributed": 10}
     prev = d["previous"]
     assert (prev["modelCalls"], prev["attributedToPerson"], prev["attributedToOrgOnly"]) == (41, 40, 1)
     # The range is 14 days and 6 minutes (to now's minute's end); the previous one ends where it starts.
     assert (prev["from"], prev["to"]) == ("2026-10-07T17:54:00Z", "2026-10-21T17:59:59.999999Z")
     assert d["bin"] == "day" and len(d["trend"]) == 15 and d["trend"][0]["t"] == "2026-10-21T00:00:00Z"
-    assert sum(b["modelCalls"] for b in d["trend"]) == 196
+    assert sum(b["modelCalls"] for b in d["trend"]) == 197
     assert sum(b["attributedToPerson"] for b in d["trend"]) == 180
     assert d["directories"] == [{"provider": "anthropic", "configured": True, "lastSyncAt": None}]
 
     by = {p["provider"]: p for p in d["byProvider"]}
     assert [p["provider"] for p in d["byProvider"]] == ["anthropic", "openai"]
-    assert by["openai"]["modelCalls"] == 35 and by["anthropic"]["modelCalls"] == 161
+    assert by["openai"]["modelCalls"] == 36 and by["anthropic"]["modelCalls"] == 161
     types = {t["credentialType"]: t for t in by["anthropic"]["credentialTypes"]}
     assert list(types) == [
         "claude_code_sign_in",
@@ -250,33 +268,33 @@ def test_attribution_partial(dataset, pg_client_for, write_sample):
         types["inference_only_token"]["attributedToOrgOnly"],
         types["inference_only_token"]["unresolvedCredentials"],
     ) == (4, 1)
-    assert (types["other"]["unattributed"], types["other"]["unresolvedCredentials"]) == (
-        2,
-        1,
-    )  # kh-new, and no credential
+    # kh-new, and the calls with no credential: one row each (handoff §11V.9).
+    assert (types["other"]["unattributed"], types["other"]["unresolvedCredentials"]) == (2, 2)
     oai = {t["credentialType"]: t for t in by["openai"]["credentialTypes"]}
-    assert (oai["chatgpt_sign_in"]["attributedToPerson"], oai["openai_api_key"]["unresolvedCredentials"]) == (30, 1)
+    assert (oai["chatgpt_sign_in"]["attributedToPerson"], oai["openai_api_key"]["unresolvedCredentials"]) == (30, 2)
 
     u = d["unresolved"]
-    assert u["total"] == 8 and r.json()["meta"]["total"] == 8
+    assert u["total"] == 10 and r.json()["meta"]["total"] == 10
     assert u["byReason"] == {
-        "no_lookup": 2,
+        "no_lookup": 4,
         "refused": 1,
         "invalid": 1,
         "unreachable": 2,
         "unexpected": 1,
         "pending": 1,
     }
-    # Most model calls first, then by credential id.
-    assert [x["keyHint"] for x in u["rows"]] == [
-        "sk-ant…5dk3",
-        "sk-ant…a3f9",
-        "sk-ant…d0a2",
-        "sk-ant…wrk1",
-        "sk-pro…c4a1",
-        "sk-ant…90e1",
-        "sk-ant…e3w7",
-        "sk-ant…0dd5",
+    # A fixed order (handoff §11V.7): most model calls first, then the latest seen.
+    assert [x["credentialId"] for x in u["rows"]] == [
+        "kh-sdk",
+        "kh-key1",
+        "kh-down",
+        "kh-wrk",
+        "kh-new",
+        "kh-svc",
+        "none",
+        "kh-chal",
+        "kh-gone",
+        "kh-odd",
     ]
     rows = {x["credentialId"]: x for x in u["rows"]}
     sdk = rows["kh-sdk"]
@@ -308,7 +326,28 @@ def test_attribution_partial(dataset, pg_client_for, write_sample):
         {"name": "claude-cli", "version": "2.1.308"},
     )
     assert new["firstSeen"] == "2026-11-04T12:00:00Z" and new["reasonDetail"] == _no_detail()
-    assert "" not in rows  # a call with no credential is counted, never listed
+    # The type `other` names what kind it is (handoff §11V.9); only `other` has one.
+    assert (new["otherKind"], rows["kh-wrk"]["otherKind"]) == ("not_recorded", None)
+    none = rows["none"]  # the calls with no credential: no hint, nothing to look up
+    assert (none["keyHint"], none["credentialType"], none["otherKind"], none["reason"], none["attribution"]) == (
+        None,
+        "other",
+        "no_credential",
+        "no_lookup",
+        "none",
+    )
+    assert (none["provider"], none["host"], none["client"], none["sessions"]) == (
+        "anthropic",
+        "api.anthropic.com",
+        {"name": "curl", "version": "8.7.1"},
+        0,
+    )
+    # A service account's key, from the observer (never the hint): it picks the service-account line.
+    assert (rows["kh-svc"]["serviceAccount"], rows["kh-svc"]["reason"], rows["kh-key1"]["serviceAccount"]) == (
+        True,
+        "no_lookup",
+        False,
+    )
 
 
 def _no_detail() -> dict:
@@ -316,7 +355,7 @@ def _no_detail() -> dict:
 
 
 def test_attribution_long(dataset, pg_client_for, write_sample):
-    """1,204 credentials without a person: the first page of 20, sorted by model calls."""
+    """1,204 credentials without a person: the first page of 20, most model calls first."""
     person(dataset, "kh-ada", "sk-ant…ada1", 30, DAYS, who="ada", user_agent=CLAUDE_CODE)
     for i in range(1204):
         kh, hint = f"kh-k{i:04d}", f"sk-ant…{i:04x}"
@@ -487,22 +526,25 @@ def test_attribution_reason_inputs(dataset, pg_client_for):
     partial(dataset)
     client = pg_client_for(dataset)
     rows = get(client, pageSize=200).json()["data"]["unresolved"]["rows"]
-    assert len(rows) == 8
+    assert len(rows) == 10
     for x in rows:
         assert x["provider"] in {"anthropic", "openai", "google"} and x["credentialType"] in TYPES
-        assert x["reason"] in REASONS and x["keyHint"] and x["client"]["name"] and x["host"]
+        assert x["reason"] in REASONS and x["client"]["name"] and x["host"]
+        # A hint, but for the calls with no credential; `otherKind` exactly for the type `other` (§11V.9).
+        assert (x["keyHint"] is None) == (x["otherKind"] == "no_credential")
+        assert (x["otherKind"] is not None) == (x["credentialType"] == "other")
         detail = x["reasonDetail"]
         if x["reason"] == "invalid":
             assert detail["httpStatus"] == 401
         if x["reason"] == "unreachable":
             assert detail["attempts"] and detail["nextAttemptAt"] and detail["lastAttemptAt"]
-        if x["reason"] != "pending":
+        if x["reason"] != "pending" and x["otherKind"] != "no_credential":
             assert detail["lastAttemptAt"]
         else:
             assert detail == _no_detail()
 
 
-def test_attribution_filters_sort_and_page(dataset, pg_client_for):
+def test_attribution_filters_and_page(dataset, pg_client_for):
     partial(dataset)
     client = pg_client_for(dataset)
 
@@ -510,16 +552,17 @@ def test_attribution_filters_sort_and_page(dataset, pg_client_for):
         return [x["credentialId"] for x in get(client, **params).json()["data"]["unresolved"]["rows"]]
 
     assert ids(reason="unreachable") == ["kh-down", "kh-chal"]
-    assert ids(provider="openai") == ["kh-chal"]
+    assert ids(provider="openai") == ["kh-svc", "kh-chal"]
     assert ids(provider="anthropic", type="api_key") == ["kh-key1"]
     assert ids(q="WRK1") == ["kh-wrk"]
     assert ids(q="anthropic-sdk") == ["kh-key1"]  # the client
-    assert ids(sort="lastSeen", pageSize=3) == ["kh-new", "kh-down", "kh-sdk"]
-    assert ids(sort="firstSeen", order="asc", pageSize=2) == ["kh-key1", "kh-odd"]
+    assert ids(type="other") == ["kh-new", "none"]
+    assert ids(pageSize=3, page=2) == ["kh-wrk", "kh-new", "kh-svc"]
     got = get(client, reason="refused", provider="anthropic").json()["data"]["unresolved"]
     # The reason chips count under the other filters, never the reason's own.
-    assert got["total"] == 1 and got["byReason"]["unreachable"] == 1 and got["byReason"]["no_lookup"] == 2
-    assert get(client, sort="nope").status_code == 422 and get(client, pageSize=201).status_code == 422
+    assert got["total"] == 1 and got["byReason"]["unreachable"] == 1 and got["byReason"]["no_lookup"] == 3
+    # No sort (handoff §11V.7): the order is fixed, and a sort param changes nothing.
+    assert ids(sort="lastSeen") == ids() and get(client, pageSize=201).status_code == 422
 
 
 def test_attribution_hour_bins(dataset, pg_client_for):
@@ -538,9 +581,9 @@ def test_overview_attribution(dataset, pg_client_for):
     partial(dataset)
     client = pg_client_for(dataset)
     a = client.get("/api/v1/overview", params={"from": FROM}).json()["data"]["attribution"]
-    assert a == {"share": 100 * 180 / 196, "previousShare": 100 * 40 / 41, "unresolvedCredentials": 8}
+    assert a == {"share": 100 * 180 / 197, "previousShare": 100 * 40 / 41, "unresolvedCredentials": 10}
     everything = client.get("/api/v1/overview").json()["data"]["attribution"]
-    assert everything["previousShare"] is None and everything["share"] == 100 * 220 / 237
+    assert everything["previousShare"] is None and everything["share"] == 100 * 220 / 238
 
 
 def test_unattributed_by_credential(dataset, pg_client_for):
@@ -563,6 +606,19 @@ def test_unattributed_by_credential(dataset, pg_client_for):
     assert (total("sessions", credential="kh-unknown"), total("requests", credential="kh-unknown")) == (0, 0)
     # The Work tab (the row's link opens it): the credential's sessions, grouped by repo.
     assert (total("work"), total("work", credential="kh-sdk"), total("work", credential="kh-unknown")) == (3, 2, 0)
+
+    # The chip's credential, echoed (handoff §11V.13): its id, hint and type; none without the filter.
+    for tab in ("sessions", "work", "requests"):
+        meta = client.get(f"{base}/{tab}", params={"credential": "kh-sdk"}).json()["meta"]
+        assert meta["filter"] == {
+            "credential": {"credentialId": "kh-sdk", "keyHint": "sk-ant…5dk3", "credentialType": "inference_only_token"}
+        }
+        assert client.get(f"{base}/{tab}").json()["meta"]["filter"] is None
+    # Never seen: its id alone.
+    unknown = client.get(f"{base}/sessions", params={"credential": "kh-unknown"}).json()["meta"]["filter"]
+    assert unknown == {"credential": {"credentialId": "kh-unknown", "keyHint": None, "credentialType": "other"}}
+    # The calls with no credential (the `none` row): their requests.
+    assert total("requests", credential="none") == 1
 
 
 # --- scale ---------------------------------------------------------------------------------------------------
@@ -623,7 +679,7 @@ def test_attribution_at_scale(dataset, pg_client_for):
 
     month, d = timed(**{"from": "2026-10-05T18:00:00Z"})
     assert d["data"]["headline"]["modelCalls"] > 0 and d["data"]["unresolved"]["total"] == SCALE_CREDENTIALS // 4
-    filtered, _ = timed(**{"from": "2026-10-05T18:00:00Z", "reason": "refused", "q": "sk-ant", "sort": "lastSeen"})
+    filtered, _ = timed(**{"from": "2026-10-05T18:00:00Z", "reason": "refused", "q": "sk-ant"})
     fortnight, _ = timed(**{"from": FROM})
     print(
         f"\n/attribution at {SCALE_CREDENTIALS:,} credentials × {SCALE_DAYS} days: 30-day range "

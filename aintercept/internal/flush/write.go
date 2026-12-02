@@ -228,14 +228,18 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(creds, crs, "provider", "text", func(c *Credential) *string { return str(c.Provider) })
 	col(creds, crs, "host", "text", func(c *Credential) *string { return str(c.Host) })
 	col(creds, crs, "client", "text", func(c *Credential) *string { return str(c.Client) })
+	col(creds, crs, "service_account", "boolean", func(c *Credential) bool { return c.ServiceAccount })
 	tuple := func(t string, cols ...string) string {
 		out := make([]string, len(cols))
 		for i, c := range cols {
 			out[i] = t + "." + c
 			if c != "verified_ns" && c != "last_attempt_ns" && c != "outcome" && c != "key_hint" {
 				zero := "''"
-				if c == "http_status" || c == "attempts" || c == "next_attempt_ns" {
+				switch c {
+				case "http_status", "attempts", "next_attempt_ns":
 					zero = "0"
+				case "service_account":
+					zero = "false"
 				}
 				out[i] = "coalesce(" + out[i] + ", " + zero + ")"
 			}
@@ -244,7 +248,7 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	}
 	ownerCols := []string{"verified_ns", "account_id", "org_id", "org_name", "source"}
 	statusCols := []string{"last_attempt_ns", "outcome", "http_status", "attempts", "next_attempt_ns", "credential_type", "provider",
-		"host", "client", "key_hint"}
+		"host", "client", "key_hint", "service_account"}
 	newerOwner := "excluded.verified_ns IS NOT NULL AND (credentials.verified_ns IS NULL OR " +
 		tuple("excluded", ownerCols...) + " > " + tuple("credentials", ownerCols...) + ")"
 	newerStatus := "(credentials.last_attempt_ns IS NULL OR " + tuple("excluded", statusCols...) + " > " + tuple("credentials", statusCols...) + ")"
@@ -258,6 +262,15 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	creds.conflict = "ON CONFLICT (key_hash) DO UPDATE SET " + strings.Join(set, ", ") +
 		", verified_ns = greatest(credentials.verified_ns, excluded.verified_ns), first_ns = least(credentials.first_ns, excluded.first_ns)"
 	stmts = append(stmts, creds)
+
+	// Every credential record, as its lookup log (handoff §11V): written once.
+	lk := &insert{table: "credential_lookups"}
+	col(lk, r.Lookups, "key_hash", "text", func(l *Lookup) string { return l.KeyHash })
+	col(lk, r.Lookups, "ns", "bigint", func(l *Lookup) int64 { return l.NS })
+	col(lk, r.Lookups, "outcome", "text", func(l *Lookup) string { return l.Outcome })
+	col(lk, r.Lookups, "http_status", "bigint", func(l *Lookup) *int64 { return num(l.HTTPStatus) })
+	lk.conflict = "ON CONFLICT (key_hash, ns, outcome) DO UPDATE SET http_status = greatest(credential_lookups.http_status, excluded.http_status)"
+	stmts = append(stmts, lk)
 
 	// Interceptor verdicts: a verdict is written once and never changes.
 	vs := &insert{table: "verdicts"}
@@ -429,7 +442,7 @@ func num(n int64) *int64 {
 }
 
 // Tables are the tables a flush writes facts to, and the dirty list.
-var Tables = []string{"calls", "accounts", "credentials", "session_accounts", "session_credentials", "account_devices", "session_edges", "dirty"}
+var Tables = []string{"calls", "accounts", "credentials", "credential_lookups", "session_accounts", "session_credentials", "account_devices", "session_edges", "dirty"}
 
 // Summary is a table's row count, a checksum of its rows (independent of their
 // order: the sum of a hash of each row's text; dirty's of its kind and key

@@ -28,12 +28,13 @@ describe("UnresolvedRow (handoff §11U Unresolved rows, Secrets)", () => {
 
   it("shows the key hint exactly as sent and nothing else of the credential, in text, attributes or the link", () => {
     for (const row of ROWS) {
+      const hint = row.keyHint ?? "";
       const c = draw(<UnresolvedRow row={row} directoryConfigured now={NOW} />);
       const html = c.innerHTML;
-      expect(c.textContent).toContain(row.keyHint);
+      expect(c.textContent).toContain(hint);
       // The hint appears once, as text; never in an attribute (the link, a label, a tooltip).
-      expect(html.split(row.keyHint)).toHaveLength(2);
-      expect(c.querySelector("a")?.getAttribute("href")).not.toContain(row.keyHint.split("…")[0]);
+      expect(html.split(hint)).toHaveLength(2);
+      expect(c.querySelector("a")?.getAttribute("href")).not.toContain(hint.split("…")[0]);
       c.remove();
     }
   });

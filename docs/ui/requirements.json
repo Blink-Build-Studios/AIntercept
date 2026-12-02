@@ -229,6 +229,19 @@
         "error"
       ],
       "demo": false
+    },
+    {
+      "path": "/api/v1/attribution/credentials/{credentialId}",
+      "operationId": "get_attribution_credential",
+      "scenarios": [
+        "withSessions",
+        "noSessions",
+        "noCredential",
+        "unrecognized",
+        "notRecorded",
+        "error"
+      ],
+      "demo": false
     }
   ],
   "components": [

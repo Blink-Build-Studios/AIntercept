@@ -137,14 +137,15 @@ export function deltaLine(current: number | null, previous: number | null, range
 export type Segment = string | { code: string };
 /** Why a credential has no name, and what the admin can do (null: nothing to say, §11U "—"). */
 export type ReasonLine = { why: Segment[]; action: string | null };
-export type ReasonInput = Pick<UnresolvedCredential, "reason" | "provider" | "credentialType" | "keyHint" | "reasonDetail">;
+export type ReasonInput = Pick<UnresolvedCredential, "reason" | "provider" | "credentialType" | "reasonDetail" | "serviceAccount" | "otherKind">;
 
 export const plainText = (segments: Segment[]): string => segments.map((s) => (typeof s === "string" ? s : s.code)).join("");
 
 /** `(403)`, or nothing: the status in brackets when there is one (§11U Voice). */
 const status = (d: ReasonDetail) => (d.httpStatus ? ` (${d.httpStatus})` : "");
 /** OpenAI's service-account keys start `sk-svcacct` (their documented prefix); the hint keeps it. */
-const isServiceAccountKey = (r: ReasonInput) => r.provider === "openai" && r.keyHint.startsWith("sk-svcacct");
+/** A service account's key: the API says so (handoff §11V.8); the hint is never read for it. */
+const isServiceAccountKey = (r: ReasonInput) => r.serviceAccount;
 const NOTHING_YET = "Nothing to do yet. Named automatically once a lookup exists.";
 
 /**

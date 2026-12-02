@@ -184,7 +184,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
     "from": "2026-10-21T18:00:00Z",
-    "lastDataAt": "2026-11-04T13:25:00Z",
+    "lastDataAt": "2026-11-04T13:23:00Z",
     "page": 1,
     "pageSize": 20,
     "to": null,

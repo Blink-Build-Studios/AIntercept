@@ -806,6 +806,11 @@ func TestRetainAgesACredentialByItsNewestRecord(t *testing.T) {
 	if want := []string{"kh-recent-failure", "kh-verified-old-tried-since", "kh-verified-recently"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("credentials kept %v, want %v", got, want)
 	}
+	// The lookup log goes by its own times (handoff §11V).
+	var lookups int
+	if err := db.QueryRow(ctx(t), "SELECT count(*) FROM credential_lookups").Scan(&lookups); err != nil || lookups != 3 {
+		t.Errorf("credential_lookups: %d after retention (%v), want the 3 recent", lookups, err)
+	}
 }
 
 func TestLagCoversDirtyRows(t *testing.T) {

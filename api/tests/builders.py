@@ -100,6 +100,7 @@ class Dataset:
         attempts: int | None = None,
         retry_s: int = 3600,
         source: str = "lookup",
+        service_account: bool = False,
     ) -> None:
         """What the observer learned about a credential (a credential row, handoff §11U): a lookup's outcome
         (person, org_only, refused, challenged, invalid, unreachable, no_lookup) with its type and status, and
@@ -118,6 +119,7 @@ class Dataset:
             **({"attempts": attempts} if attempts else {}),
             **({"org_id": org_id} if org_id else {}),
             **({"org": org} if org else {}),
+            **({"service_account": True} if service_account else {}),
         }
         row = {
             "correlation_id": f"credential-{next(self._ids)}",

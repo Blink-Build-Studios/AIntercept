@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from aintercept_api.models.common import Envelope, Model
+from aintercept_api.models.common import Envelope, Meta, Model
 
 Provider = Literal["anthropic", "openai", "google"]
 """The company that serves a credential's calls (its host's), in the breakdown's fixed order."""
@@ -99,11 +99,23 @@ class ReasonDetail(Model):
     """Not reported yet: always None."""
 
 
+OtherKind = Literal["no_credential", "unrecognized", "not_recorded"]
+"""What an `other` credential is (handoff §11V.9): calls that carry no credential, a kind of credential no lookup
+knows, or one whose lookup isn't recorded yet. It picks the row's reason line, whatever its reason."""
+
+LookupOutcome = Literal["person", "org_only", "refused", "challenged", "invalid", "unreachable", "no_lookup"]
+"""A lookup's outcome as the observer records it: the provider named a person, only the organization; it refused
+the lookup (401 or 403), a bot challenge answered it, it answered in a shape AIntercept doesn't know (or named no
+one), it didn't answer; or no lookup was made."""
+
+
 class UnresolvedCredential(Model):
     credentialId: str
-    """Opaque and stable (the salted hash, never the credential): the row's link and filter key."""
-    keyHint: str
-    """The credential's hint exactly as shown (`sk-ant…a3f9`); nothing more of it, anywhere."""
+    """Opaque and stable (the salted hash, never the credential; `none` for the calls with no credential): the
+    drawer's and the filter's key."""
+    keyHint: str | None
+    """The credential's hint exactly as shown (`sk-ant…a3f9`); nothing more of it, anywhere. None for the calls
+    with no credential."""
     provider: Provider
     host: str
     credentialType: CredentialType
@@ -120,6 +132,11 @@ class UnresolvedCredential(Model):
     """org_only: its organization is known, its person isn't."""
     reason: Reason
     reasonDetail: ReasonDetail
+    serviceAccount: bool
+    """The key belongs to a service, not a person (an OpenAI service-account key), from its provider and the key
+    itself: it picks the service-account `no_lookup` line. The UI never reads the hint for it."""
+    otherKind: OtherKind | None
+    """Set exactly when `credentialType` is `other`."""
 
 
 class ReasonCounts(Model):
@@ -156,6 +173,53 @@ class Attribution(Model):
 
 class AttributionResponse(Envelope[Attribution]):
     """The Attribution page (handoff §11U, endpoint #19)."""
+
+
+class CredentialDay(Model):
+    t: datetime
+    """The UTC day's start."""
+    calls: int
+    modelCalls: int
+
+
+class CredentialLookup(Model):
+    at: datetime
+    outcome: LookupOutcome
+    httpStatus: int | None = None
+    """The provider's error status, when it answered with one."""
+
+
+class CredentialDetail(UnresolvedCredential):
+    """The credential drawer (handoff §11V): the list's row, its calls by UTC day over the range, and its lookups."""
+
+    callsByDay: list[CredentialDay]
+    """Every UTC day of the range, oldest first."""
+    lookups: list[CredentialLookup]
+    """The latest five, newest first; none for the calls with no credential, or before any is recorded."""
+
+
+class CredentialDetailResponse(Envelope[CredentialDetail]):
+    """One credential without a person (handoff §11V, endpoint #20)."""
+
+
+class CredentialFilter(Model):
+    """The credential a person view is filtered to (`?credential=`): its chip's `credential sk-ant…a3f9 · API key`."""
+
+    credentialId: str
+    keyHint: str | None
+    """None for the calls with no credential, or one never seen."""
+    credentialType: CredentialType
+
+
+class ScopeFilter(Model):
+    credential: CredentialFilter | None
+
+
+class ScopedMeta(Meta):
+    """A person view's meta, with the filter the URL set that the page shows as a chip."""
+
+    filter: ScopeFilter | None = None
+    """`credential`: the view is one credential's (`?credential=`, handoff §11V.13). None without a filter."""
 
 
 class OverviewAttribution(Model):

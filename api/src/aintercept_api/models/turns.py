@@ -4,6 +4,7 @@ model call. The Session page's Turns tab and the Person page's Work tab."""
 from datetime import datetime
 from typing import Literal
 
+from aintercept_api.models.attribution import ScopedMeta
 from aintercept_api.models.common import Agent, Envelope, Model
 from aintercept_api.models.people import Friction, PromptText, SessionLabel
 from aintercept_api.models.sessions import StepData
@@ -147,3 +148,5 @@ class RepoGroup(Model):
 
 class PersonWorkResponse(Envelope[list[RepoGroup]]):
     """The person's sessions that overlap [from, to], grouped by repo; repos by most recent activity."""
+
+    meta: ScopedMeta

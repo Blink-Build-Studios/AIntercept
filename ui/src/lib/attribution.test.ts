@@ -28,7 +28,8 @@ const row = (over: Partial<ReasonInput> & { detail?: ReasonDetail } = {}): Reaso
   reason: "no_lookup",
   provider: "anthropic",
   credentialType: "claude_code_sign_in",
-  keyHint: "sk-ant-oat…7c21",
+  serviceAccount: false,
+  otherKind: null,
   reasonDetail: over.detail ?? {},
   ...over,
 });
@@ -91,22 +92,22 @@ describe("reasonLine (handoff §11U Reason lines, CompAttribution)", () => {
   });
 
   it("no_lookup · API key · directory not configured", () => {
-    const r = row({ credentialType: "api_key", keyHint: "sk-ant-api…b812" });
+    const r = row({ credentialType: "api_key" });
     expect(why(r, false)).toBe("API keys name only their organization until an Anthropic admin key is added.");
     expect(action(r, false)).toBe("Add an Anthropic admin key to name the person behind each API key.");
-    const o = row({ provider: "openai", credentialType: "openai_api_key", keyHint: "sk-proj…e8d2" });
+    const o = row({ provider: "openai", credentialType: "openai_api_key" });
     expect(why(o, false)).toBe("API keys name only their organization until an OpenAI admin key is added.");
     expect(action(o, false)).toBe("Add an OpenAI admin key to name the person behind each API key.");
   });
 
   it("no_lookup · API key · directory configured", () => {
-    const r = row({ credentialType: "api_key", keyHint: "sk-ant-api…a3f9" });
+    const r = row({ credentialType: "api_key" });
     expect(why(r, true)).toBe("The admin directory lists no person for this key: it belongs to a service account or a removed user.");
     expect(action(r, true)).toBe("Check the key’s owner in the Anthropic console.");
   });
 
   it("no_lookup · OpenAI service-account key", () => {
-    const r = row({ provider: "openai", credentialType: "openai_api_key", keyHint: "sk-svcacct…c7d0" });
+    const r = row({ provider: "openai", credentialType: "openai_api_key", serviceAccount: true });
     expect(why(r, true)).toBe("The OpenAI admin directory lists no person for this key: it is a service-account key.");
     expect(action(r, true)).toBe("Nothing to do if a service owns it; to name a person, use a project key that belongs to a user.");
     // Without the directory, the not-configured line comes first: the directory hasn't been asked.
@@ -114,7 +115,7 @@ describe("reasonLine (handoff §11U Reason lines, CompAttribution)", () => {
   });
 
   it("no_lookup · cloud-session worker", () => {
-    const r = row({ credentialType: "cloud_session_worker", keyHint: "cs-wkr…41b0" });
+    const r = row({ credentialType: "cloud_session_worker" });
     expect(why(r)).toBe("No Anthropic endpoint names the owner of a cloud-session worker token yet. Its organization is known.");
     expect(action(r)).toBe("Nothing to do yet. Named automatically once a lookup exists.");
   });

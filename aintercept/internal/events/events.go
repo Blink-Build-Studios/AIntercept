@@ -689,6 +689,8 @@ type Credential struct {
 	// OrgID and Org are the owner's organization, on success only.
 	OrgID string `json:"org_id,omitempty"`
 	Org   string `json:"org,omitempty"`
+	// ServiceAccount marks a key that belongs to a service, not a person.
+	ServiceAccount bool `json:"service_account,omitempty"`
 }
 
 // APIKey is the raw credential a request carries (the one key_hash hashes),

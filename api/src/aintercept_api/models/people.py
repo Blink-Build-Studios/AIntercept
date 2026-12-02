@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from aintercept_api.models.attribution import OverviewAttribution
+from aintercept_api.models.attribution import OverviewAttribution, ScopedMeta
 from aintercept_api.models.common import (
     Agent,
     AgentLimits,
@@ -96,6 +96,8 @@ class SessionRow(Model):
 
 class PersonSessionsResponse(Envelope[list[SessionRow]]):
     """Newest first. Range-filtered by overlap with [from, to]; paged."""
+
+    meta: ScopedMeta
 
 
 class TimelineSession(Model):
@@ -516,6 +518,8 @@ class RequestRow(Model):
 
 class PersonRequestsResponse(Envelope[list[RequestRow]]):
     """Includes account calls with no session, and reported-but-not-captured model calls."""
+
+    meta: ScopedMeta
 
     kindCounts: dict[RequestKind, int] = {}
     """Rows of each kind matching every other filter (range, text, captured): the kind chips' counts."""

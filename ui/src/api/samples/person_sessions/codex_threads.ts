@@ -151,6 +151,7 @@ const sample: components["schemas"]["PersonSessionsResponse"] = {
   ],
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
+    "filter": null,
     "from": null,
     "lastDataAt": "2026-11-04T16:10:00Z",
     "page": 1,

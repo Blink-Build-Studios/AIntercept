@@ -196,8 +196,11 @@ no one, `unreachable` for a timeout, a transport failure or another status,
 it's looked up again, its type (the resolver's `Name`; `anthropic-oauth-inference`
 when the profile's refusal fell back to the org; for a credential no resolver
 takes `anthropic-worker` for a cloud-session worker's `sk-ant-si…`, else `other`),
-its provider, host and client, and on success its owner. A lookup the rate
-limit skips records nothing. A new resolver needs no more than its `Name`; one
+its provider, host and client, and on success its owner. An OpenAI service-account key (`sk-svcacct-…`) belongs to a service, not a
+person: it isn't looked up, and its `no_lookup` record says it's a service
+account (from the provider and the key, never the hint; handoff §11V). Every
+record is also a row in the credential's lookup log (`credential_lookups`).
+A lookup the rate limit skips records nothing. A new resolver needs no more than its `Name`; one
 whose lookup can name a narrower type implements `Type(owner)`.
 
 Tests (`identity/resolvers_test.go`, `identity/outcome_test.go`): for each lookup, success, 401, 403, an

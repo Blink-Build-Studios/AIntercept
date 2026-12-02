@@ -16,6 +16,7 @@ _API_READERS = (
     "sessionpages.py",
     "personpages.py",
     "directorypages.py",
+    "attributionpages.py",
     "tools.py",
 )
 _WORKERS = ("ingest", "flush", "refresh")
@@ -33,9 +34,6 @@ def test_every_table_has_a_reader() -> None:
         for t in _tables()
         # v0.6.2's schema hash: kept so v0.6.2's API pods stay ready through the upgrade to migrations.
         if t != "schema_version"
-        # Who each credential belongs to (issue #106): written now so its history is there when the
-        # person page's credentials (the follow-up) read it.
-        and t != "credentials"
         # Counted endpoints' counts (docs/COUNTED_ENDPOINTS.md): written now, read when the UI shows
         # them (issue #131).
         and t != "counted_calls"

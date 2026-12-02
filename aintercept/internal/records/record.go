@@ -95,6 +95,8 @@ type Credential struct {
 	Client   string `parquet:"client,optional"`
 	OrgID    string `parquet:"org_id,optional"`
 	OrgName  string `parquet:"org_name,optional"`
+	// ServiceAccount: a key that belongs to a service, not a person (handoff §11V).
+	ServiceAccount bool `parquet:"service_account,optional"`
 }
 
 // Verdict is one Interceptor verdict (events.Verdict), as the verdicts table

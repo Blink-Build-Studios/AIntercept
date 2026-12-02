@@ -93,11 +93,14 @@ export const DIRECTORIES_ANTHROPIC_OFF: Directory[] = [
   { provider: "openai", configured: true, lastSyncAt: dec1(10, 30) },
 ];
 
-type RowSeed = Omit<UnresolvedCredential, "host" | "calls" | "sessions"> & { host?: string };
+type RowSeed = Omit<UnresolvedCredential, "host" | "calls" | "sessions" | "serviceAccount" | "otherKind"> &
+  Partial<Pick<UnresolvedCredential, "host" | "sessions" | "serviceAccount" | "otherKind">>;
 const cred = (r: RowSeed): UnresolvedCredential => ({
   host: r.provider === "openai" ? (r.credentialType === "chatgpt_sign_in" ? "chatgpt.com" : "api.openai.com") : "api.anthropic.com",
   calls: r.modelCalls,
   sessions: Math.max(1, Math.round(r.modelCalls / 40)),
+  serviceAccount: false,
+  otherKind: null,
   ...r,
 });
 
@@ -160,6 +163,7 @@ export const ROW_UNEXPECTED = cred({
 export const ROW_NO_LOOKUP_SERVICE_KEY = cred({
   credentialId: "cred_05_service",
   keyHint: "sk-svcacct…c7d0",
+  serviceAccount: true,
   provider: "openai",
   credentialType: "openai_api_key",
   client: { name: "openai-node", version: "4.73.0" },
@@ -239,5 +243,5 @@ export const LONG_BY_REASON: Record<Reason, number> = { refused: 154, no_lookup:
 export const LONG_PAGE: UnresolvedCredential[] = Array.from({ length: 20 }, (_, i) => {
   const base = ROWS[i % ROWS.length] ?? ROW_REFUSED;
   const hex = (0x1a00 + i * 37).toString(16);
-  return { ...base, credentialId: `cred_long_${i}`, keyHint: `${base.keyHint.split("…")[0] ?? "sk"}…${hex}`, modelCalls: 2_400 - i * 97 };
+  return { ...base, credentialId: `cred_long_${i}`, keyHint: `${(base.keyHint ?? "sk").split("…")[0] ?? "sk"}…${hex}`, modelCalls: 2_400 - i * 97 };
 });

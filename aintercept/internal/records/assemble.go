@@ -461,6 +461,7 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 				KeyHash: e.KeyHash, KeyHint: e.KeyHint, AccountID: c.AccountID, Source: c.Source, NS: e.TimestampNS,
 				Outcome: c.Outcome, HTTPStatus: int64(c.HTTPStatus), Attempts: int64(c.Attempts), NextNS: c.NextNS,
 				Type: c.Type, Provider: c.Provider, Host: c.Host, Client: c.Client, OrgID: c.OrgID, OrgName: c.Org,
+				ServiceAccount: c.ServiceAccount,
 			}}, e.ObserverInstance))
 		}
 	default:
