@@ -141,9 +141,21 @@ CREATE TABLE credentials (
     http_status bigint,
     attempts bigint,
     last_attempt_ns bigint,
-    next_attempt_ns bigint
+    next_attempt_ns bigint,
+    -- A key that belongs to a service, not a person (handoff §11V): the newest record's.
+    service_account boolean
 );
 CREATE INDEX ON credentials (account_id);
+
+-- Every credential record, as its lookup log (handoff §11V: the credential drawer's latest lookups),
+-- by its primary key's (key_hash, ns). Written by ingest; retention by ns.
+CREATE TABLE credential_lookups (
+    key_hash text NOT NULL,
+    ns bigint NOT NULL,
+    outcome text NOT NULL,
+    http_status bigint,
+    PRIMARY KEY (key_hash, ns, outcome)
+);
 
 CREATE TABLE session_accounts (
     session_id text NOT NULL,

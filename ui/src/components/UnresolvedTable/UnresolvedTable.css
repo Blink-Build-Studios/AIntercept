@@ -81,6 +81,10 @@
     padding: 0 3px;
     font-family: var(--font-mono);
   }
+  /* The calls with no credential (§11V.9): `no credential` in the hint's place, muted and regular. */
+  .unresolved-no-credential {
+    font-weight: 400;
+  }
   /* Loading rows (CompAttribution UnresolvedTable/loading): bars, not on the columns. */
   .dt-row.unresolved-skeleton {
     padding-block: 10px;

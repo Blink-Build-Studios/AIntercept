@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { allAttributedBody, unresolvedNoMatchBody } from "../../lib/attribution";
+import { allAttributedBody, unresolvedNoMatchTitle } from "../../lib/attribution";
 import { Button } from "../Button/Button";
 import { Chip } from "../Chip/Chip";
 import { FilterChip } from "../FilterChip/FilterChip";
@@ -48,7 +48,7 @@ export const NoFilterMatches: Story = {
 export const AllAttributed: Story = { args: { title: "Every credential has a name", body: allAttributedBody(48_210) } };
 /** Attribution: the list's filters match nothing. */
 export const UnresolvedNoMatch: Story = {
-  args: { title: "No credentials match", body: unresolvedNoMatchBody({ q: "b812", reason: "refused" }), actions: <Button>Clear filters</Button> },
+  args: { title: unresolvedNoMatchTitle({ q: "b812", reason: "refused" }), actions: <Button>Clear filters</Button> },
 };
 /** Attribution: no model calls in the range. */
 export const NoTrafficAttribution: Story = {

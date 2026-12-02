@@ -6,7 +6,8 @@ import error from "../../api/samples/attribution/error";
 import long from "../../api/samples/attribution/long";
 import noDirectory from "../../api/samples/attribution/noDirectory";
 import partial from "../../api/samples/attribution/partial";
-import { credentialHref } from "../../lib/attribution";
+import credentialWithSessions from "../../api/samples/attribution_credential/withSessions";
+import filtered from "../../api/samples/attribution/filtered";
 import { readyRegion } from "../../lib/region";
 import { AttributionScreen, type AttributionScreenProps } from "./AttributionScreen";
 
@@ -17,14 +18,15 @@ const base: AttributionScreenProps = {
   updated: { at: new Date(Date.parse(now) - 4_000).toISOString(), now },
   data: readyRegion(partial),
   onRetry: fn(),
-  filters: { reason: null, provider: null, type: null, q: "", sort: "modelCalls" },
+  filters: { reason: null, provider: null, type: null, q: "" },
   onReason: fn(),
   onQuery: fn(),
+  onScope: fn(),
   onClearScope: fn(),
   onClearFilters: fn(),
   onPage: fn(),
   scopeHref: (provider, type) => `/attribution?provider=${provider}${type ? `&type=${type}` : ""}#unresolved`,
-  credentialHref: (r) => (r.sessions > 0 ? credentialHref(r.credentialId) : null),
+  onOpenCredential: fn(),
   onShowAllTime: fn(),
   directoryHelpHref: "#",
   peopleHref: "/people",
@@ -59,7 +61,13 @@ export const RefreshFailed: Story = {
 /** The list filtered to a reason that nothing matches. */
 export const NoMatch: Story = {
   args: {
-    filters: { reason: "refused", provider: "openai", type: null, q: "b812", sort: "modelCalls" },
+    filters: { reason: "refused", provider: "openai", type: null, q: "b812" },
     data: readyRegion({ ...partial, data: { ...partial.data, unresolved: { ...partial.data.unresolved, total: 0, rows: [] } } }),
   },
 };
+/** A row's credential drawer open (AttributionDrawer, §11V.1): the refused inference-only token, two sessions. */
+export const Drawer: Story = {
+  args: { drawer: { row: credentialWithSessions.data, detail: readyRegion(credentialWithSessions), onRetry: fn(), onClose: fn() } },
+};
+/** The list filtered to a provider and type (AttributionFiltered, §11V.7): the Type menu's choice as a chip, `1 of 10`. */
+export const Filtered: Story = { args: { data: readyRegion(filtered), filters: { reason: null, provider: "anthropic", type: "api_key", q: "" } } };

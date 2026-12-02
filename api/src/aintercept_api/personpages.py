@@ -209,7 +209,8 @@ GROUP BY 1, 2, 3, 4, 5 ORDER BY 1"""
 # --- the request log ---------------------------------------------------------------------------------------
 
 _CALL_ROWS = f"""SELECT {sp._ROW_COLUMNS} FROM calls c
-WHERE c.key_hash = ANY(%(creds)s) AND (c.start_ns >= %(a)s AND c.start_ns < %(b)s
+WHERE (c.key_hash = ANY(%(creds)s) OR '' = ANY(%(creds)s) AND c.key_hash IS NULL)
+  AND (c.start_ns >= %(a)s AND c.start_ns < %(b)s
     OR c.start_ns IS NULL AND c.end_ns >= %(a)s AND c.end_ns < %(b)s)
   AND {sp._TRANSACTION} AND (%(hidden)s OR c.hidden_kind IS NULL) AND (%(any_kind)s OR c.kind = ANY(%(kinds)s))"""  # noqa: S608
 _PROMPT_INDEXES = """SELECT prompt_id, prompt_index FROM prompt_items
@@ -296,7 +297,9 @@ class PersonReads:
                         "credential_sessions", _SESSIONS_OF_CREDENTIAL, {"credential": credential}
                     )
                 }
-                scope = Scope(pid, accounts, [r for r in rows if r["session_id"] in mine], creds=[credential])
+                # `none` (the calls with no credential, handoff §11V): key_hash '' in the rollups, no sessions.
+                key = "" if credential == "none" else credential
+                scope = Scope(pid, accounts, [r for r in rows if r["session_id"] in mine], creds=[key])
             self._scopes[key] = scope
         return self._scopes[key]
 

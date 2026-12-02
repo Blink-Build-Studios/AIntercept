@@ -13,6 +13,8 @@ export type FilterChipProps = {
    * (the attribution list's provider and type, §11U), where --danger is reserved for the delta.
    */
   tone?: "danger" | "neutral";
+  /** Micro caps (the default); false keeps the label's case (a provider and type: `Anthropic · API key`, §11V.7). */
+  caps?: boolean;
   /** Pins the remove button's hover or focus state for stories. */
   "data-force"?: "hover" | "focus";
 };
@@ -24,10 +26,10 @@ const TONE = { danger: "border-danger text-danger", neutral: "border-line-strong
  * timeline's hatch), shown after the filter input until it's removed (handoff
  * §11E.2). Danger tone for calls the proxy didn't capture; neutral for the rest.
  */
-export function FilterChip({ label, onRemove, removeLabel, tone = "danger", ...rest }: FilterChipProps) {
+export function FilterChip({ label, onRemove, removeLabel, tone = "danger", caps = true, ...rest }: FilterChipProps) {
   return (
     <span className={`chip filter-chip rounded-sm border bg-surface-raised ${TONE[tone]} ${onRemove ? "filter-chip-removable" : ""}`}>
-      {label.toUpperCase()}
+      {caps ? label.toUpperCase() : label}
       {onRemove && (
         <button type="button" className="filter-chip-remove text-ink" aria-label={removeLabel ?? `Remove filter: ${label}`} onClick={onRemove} data-force={rest["data-force"]}>
           ×

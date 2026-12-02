@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { plainText, reasonLine } from "../../lib/attribution";
-import { NOW, ROWS, ROW_NO_DIRECTORY, ROW_PENDING, ROW_REFUSED, ROW_UNEXPECTED } from "../AttributionHeadline/specimens";
+import { NOW, ROWS, ROW_NO_DIRECTORY, ROW_OTHER_NO_CREDENTIAL, ROW_PENDING, ROW_REFUSED, ROW_UNEXPECTED } from "../AttributionHeadline/specimens";
 import { TooltipProvider } from "../Tooltip/Tooltip";
 import { UnresolvedRow } from "./UnresolvedRow";
 
@@ -14,26 +14,41 @@ const draw = (ui: React.ReactElement) =>
     </TooltipProvider>,
   ).container;
 
-describe("UnresolvedRow (handoff §11U Unresolved rows, Secrets)", () => {
-  it("links to the credential's traffic by its opaque id, on the Sessions tab", () => {
-    draw(<UnresolvedRow row={ROW_REFUSED} directoryConfigured now={NOW} />);
-    expect(screen.getByRole("row").getAttribute("href")).toBe("/people/unattributed?credential=cred_01_refused&tab=sessions");
+describe("UnresolvedRow (handoff §11U Unresolved rows, Secrets; §11V)", () => {
+  it("opens the credential drawer: a click, or Enter on the focused row (§11V.1)", () => {
+    const opened: string[] = [];
+    draw(<UnresolvedRow row={ROW_REFUSED} directoryConfigured now={NOW} onOpen={(r) => opened.push(r.credentialId)} />);
+    const row = screen.getByRole("row");
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: "Enter" });
+    fireEvent.keyDown(row, { key: " " });
+    expect(opened).toEqual(["cred_01_refused", "cred_01_refused"]);
+    expect(row.getAttribute("href")).toBeNull();
   });
 
-  it("a credential with no session to show (null href) is a row, not a link, and has no ›", () => {
-    const c = draw(<UnresolvedRow row={ROW_PENDING} directoryConfigured now={NOW} href={null} />);
-    expect(c.querySelector("a")).toBeNull();
-    expect(screen.getByRole("row").textContent).not.toContain("›");
+  it("the open one is selected", () => {
+    draw(<UnresolvedRow row={ROW_REFUSED} directoryConfigured now={NOW} selected />);
+    expect(screen.getByRole("row").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("the calls with no credential: `no credential`, muted, in the hint's place; an unknown client is —", () => {
+    const c = draw(<UnresolvedRow row={ROW_OTHER_NO_CREDENTIAL} directoryConfigured now={NOW} />);
+    const hint = c.querySelector(".unresolved-hint");
+    expect(hint?.textContent).toBe("no credential");
+    expect(hint?.querySelector(".text-ink-muted")).not.toBeNull();
+    expect(c.querySelector(".unresolved-client")?.textContent).toBe("—");
+    expect(c.textContent).toContain("These calls carry no credential, so there is nothing to look up.");
   });
 
   it("shows the key hint exactly as sent and nothing else of the credential, in text, attributes or the link", () => {
     for (const row of ROWS) {
+      const hint = row.keyHint ?? "";
       const c = draw(<UnresolvedRow row={row} directoryConfigured now={NOW} />);
       const html = c.innerHTML;
-      expect(c.textContent).toContain(row.keyHint);
+      expect(c.textContent).toContain(hint);
       // The hint appears once, as text; never in an attribute (the link, a label, a tooltip).
-      expect(html.split(row.keyHint)).toHaveLength(2);
-      expect(c.querySelector("a")?.getAttribute("href")).not.toContain(row.keyHint.split("…")[0]);
+      expect(html.split(hint)).toHaveLength(2);
+      expect(c.querySelector("[href]")).toBeNull();
       c.remove();
     }
   });

@@ -15,13 +15,19 @@ export type BreakdownProviderRowProps = {
 
 /**
  * A provider's totals (handoff §11U Breakdown): a --surface-raised row at 600, its credential
- * types under it. A provider with no traffic is one muted line, `Google · no traffic in this range`.
+ * types under it. A provider with no traffic (§11V.5, `BreakdownProviderRow/noTraffic`) is a raised
+ * row too: its name (600) in the first cell, and one muted cell `no traffic in this range` spanning the rest.
  */
 export function BreakdownProviderRow({ label, counts, unresolvedCredentials, href }: BreakdownProviderRowProps) {
   if (counts.modelCalls <= 0) {
     return (
-      <div role="row" className="dt-row breakdown-none type-data text-ink-muted">
-        <span role="cell">{`${label} · no traffic in this range`}</span>
+      <div role="row" className="dt-row breakdown-none bg-surface-raised type-data text-ink">
+        <span role="cell" className="type-data-strong">
+          {label}
+        </span>
+        <span role="cell" className="breakdown-none-note text-ink-muted">
+          no traffic in this range
+        </span>
       </div>
     );
   }

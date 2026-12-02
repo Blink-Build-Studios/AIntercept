@@ -138,6 +138,7 @@ const sample: components["schemas"]["PersonWorkResponse"] = {
   ],
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
+    "filter": null,
     "from": null,
     "lastDataAt": "2026-11-04T10:20:20Z",
     "page": null,

@@ -1,17 +1,17 @@
 import { aboutProducts, aboutState } from "../../api/hooks/aboutState";
 import { useAttributionPage } from "../../api/hooks/useAttributionPage";
+import { useCredentialDrawer } from "../../api/hooks/useCredentialDrawer";
 import { delayedSince } from "../../api/hooks/useLive";
-import { CREDENTIAL_TYPE_ORDER, PROVIDER_ORDER, REASONS, credentialHref, type AttributionProvider, type CredentialType, type Reason, type UnresolvedSort } from "../../lib/attribution";
+import { CREDENTIAL_TYPE_ORDER, PROVIDER_ORDER, REASONS, type AttributionProvider, type CredentialType, type Reason } from "../../lib/attribution";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { AttributionScreen } from "../../screens/AttributionScreen/AttributionScreen";
 import { useUrlState } from "../useUrlState";
 
-const SORTS: readonly UnresolvedSort[] = ["modelCalls", "firstSeen", "lastSeen"];
 const pick = <T extends string>(v: string | undefined, of: readonly T[]): T | null => (v && (of as readonly string[]).includes(v) ? (v as T) : null);
 /** How to add an admin key: the setup docs (handoff §11U open question 1: no settings page yet). */
 const DIRECTORY_HELP = "https://github.com/Blink-Build-Studios/aintercept/blob/main/docs/PROVIDERS.md#3-identity-aintercept-internal-identity";
 
-/** `/attribution` (handoff §11U): the window, the list's filters, sort and page in the URL; polled live. */
+/** `/attribution` (handoff §11U, §11V): the window, the list's filters and page, and the open drawer in the URL; polled live. */
 export function AttributionPage() {
   const [url, set] = useUrlState();
   useDocumentTitle("Attribution");
@@ -21,9 +21,9 @@ export function AttributionPage() {
     provider: pick<AttributionProvider>(url.provider, PROVIDER_ORDER),
     type: pick<CredentialType>(url.type, CREDENTIAL_TYPE_ORDER),
     q: url.q ?? "",
-    sort: pick<UnresolvedSort>(url.sort, SORTS) ?? "modelCalls",
   };
-  const d = useAttributionPage({ win, reason: filters.reason ?? undefined, provider: filters.provider ?? undefined, type: filters.type ?? undefined, q: filters.q, sort: url.sort, order: url.order, page: url.page });
+  const d = useAttributionPage({ win, reason: filters.reason ?? undefined, provider: filters.provider ?? undefined, type: filters.type ?? undefined, q: filters.q, page: url.page });
+  const drawer = useCredentialDrawer(url.cred, d.range);
   const now = d.meta?.asOf ?? new Date().toISOString();
   const delayed = delayedSince(d.meta, false);
   const banner = d.refresh.failed
@@ -39,6 +39,8 @@ export function AttributionPage() {
     p.delete("page");
     return `/attribution?${p.toString()}#unresolved`;
   };
+  // The drawer opens on the list's row, or on its own detail after a reload (the row may be on another page).
+  const row = d.data.data?.data.unresolved.rows.find((r) => r.credentialId === url.cred) ?? drawer.detail.data?.data;
   return (
     <AttributionScreen
       window={{ value: win, onChange: (w) => set({ win: w === "14d" ? undefined : w }), pending: d.data.status === "refetching" ? win : null }}
@@ -49,12 +51,13 @@ export function AttributionPage() {
       filters={filters}
       onReason={(reason) => set({ reason: reason ?? undefined })}
       onQuery={(q) => set({ q }, { replace: true })}
+      onScope={(provider, type) => set({ provider, type })}
       onClearScope={() => set({ provider: undefined, type: undefined })}
       onClearFilters={() => set({ reason: undefined, provider: undefined, type: undefined, q: undefined })}
       onPage={(page) => set({ page })}
       scopeHref={scope}
-      // A credential with no session has nothing on the person page to show yet (a Design question).
-      credentialHref={(r) => (r.sessions > 0 ? credentialHref(r.credentialId) : null)}
+      onOpenCredential={(r) => set({ cred: r.credentialId })}
+      drawer={url.cred && row ? { row, detail: drawer.detail, onRetry: drawer.retry, onClose: () => set({ cred: undefined }) } : null}
       onShowAllTime={() => set({ win: "all" })}
       directoryHelpHref={DIRECTORY_HELP}
       peopleHref={`/people${win === "14d" ? "" : `?win=${win}`}`}

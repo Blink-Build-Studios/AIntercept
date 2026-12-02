@@ -1,7 +1,7 @@
 // Parity specimens: the canvas's own content for each EmptyState data-spec
 // (CompStates.dc.html; the attribution ones CompAttribution.dc.html), measured by `make parity`.
 import type { Meta, StoryObj } from "@storybook/react";
-import { allAttributedBody, unresolvedNoMatchBody } from "../../lib/attribution";
+import { allAttributedBody, unresolvedNoMatchTitle } from "../../lib/attribution";
 import type { ReactNode } from "react";
 import { Button } from "../Button/Button";
 import { Chip } from "../Chip/Chip";
@@ -36,13 +36,14 @@ export const Canvas: StoryObj = {
         <EmptyState compact title="No requests match “status=529”" actions={<Button>Clear filter</Button>} />
       </P>
       <P spec="EmptyState/allAttributed" width={1344}>
-        <EmptyState title="Every credential has a name" body={allAttributedBody(48_210)} />
+        <EmptyState compact title="Every credential has a name" body={allAttributedBody(48_210)} />
       </P>
       <P spec="EmptyState/unresolvedNoMatch" width={1344}>
-        <EmptyState title="No credentials match" body={unresolvedNoMatchBody({ q: "b812", reason: "refused" })} actions={<Button>Clear filters</Button>} />
+        <EmptyState compact title={unresolvedNoMatchTitle({ q: "b812", reason: "refused" })} actions={<Button>Clear filters</Button>} />
       </P>
       <P spec="EmptyState/noTrafficAttribution" width={1344}>
         <EmptyState
+          compact
           title="No model calls in this range"
           body="Attribution starts with the first model call through the proxy. Try a longer range."
           actions={<Button>Show all time</Button>}

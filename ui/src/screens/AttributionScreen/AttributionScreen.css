@@ -30,3 +30,21 @@
     }
   }
 }
+/* The open credential drawer (AttributionDrawer board, §11V.1): the 560px panel on the right, full height,
+   over the dimmed page. */
+@layer components {
+  .attribution-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 11;
+    display: flex;
+    max-width: 100%;
+  }
+  .attribution-drawer > .credential-drawer {
+    height: 100%;
+    overflow-y: auto;
+    border-width: 0 0 0 1px;
+  }
+}

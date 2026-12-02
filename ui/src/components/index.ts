@@ -93,5 +93,6 @@ export * from "./ReasonChip/ReasonChip";
 export * from "./UnresolvedTable/UnresolvedTable";
 export * from "./UnresolvedTable/UnresolvedRow";
 export * from "./UnresolvedFilters/UnresolvedFilters";
+export * from "./CredentialDrawer/CredentialDrawer";
 export * from "./AttributionNotice/AttributionNotice";
 export * from "./DirectoryNotice/DirectoryNotice";

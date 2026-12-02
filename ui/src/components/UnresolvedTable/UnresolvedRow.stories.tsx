@@ -11,6 +11,9 @@ import {
   ROW_REFUSED,
   ROW_UNEXPECTED,
   ROW_UNREACHABLE,
+  ROW_OTHER_NO_CREDENTIAL,
+  ROW_OTHER_NOT_RECORDED,
+  ROW_OTHER_UNRECOGNIZED,
 } from "../AttributionHeadline/specimens";
 import { columnVars } from "../DataTable/DataTable";
 import { UNRESOLVED_COLUMNS, UNRESOLVED_MIN_WIDTH } from "./UnresolvedTable";
@@ -42,11 +45,17 @@ export const Unreachable: Story = { args: { row: ROW_UNREACHABLE } };
 export const Invalid: Story = { args: { row: ROW_INVALID } };
 /** First seen a few minutes ago: NEW. */
 export const Pending: Story = { args: { row: ROW_PENDING } };
-/** The whole row is the link: --surface-raised under the pointer. */
+/** The whole row opens the drawer: --surface-raised under the pointer. */
 export const Hover: Story = { args: { row: ROW_REFUSED, "data-force": "hover" } };
 /** Keyboard focus: the inset ring. */
 export const Focus: Story = { args: { row: ROW_REFUSED, "data-force": "focus" } };
 /** An Anthropic API key while the admin directory isn't configured. */
 export const NoDirectory: Story = { args: { row: ROW_NO_DIRECTORY, directoryConfigured: false } };
-/** A credential with no session to show: a row, not a link (handoff §11U; its target is a Design question). */
-export const NoLink: Story = { args: { row: ROW_PENDING, href: null } };
+/** The type `other` (§11V.9): the calls with no credential (`no credential`, an unknown client)… */
+export const OtherNoCredential: Story = { args: { row: ROW_OTHER_NO_CREDENTIAL } };
+/** …a kind of credential no lookup knows… */
+export const OtherUnrecognized: Story = { args: { row: ROW_OTHER_UNRECOGNIZED } };
+/** …and one whose lookup isn't recorded yet. */
+export const OtherNotRecorded: Story = { args: { row: ROW_OTHER_NOT_RECORDED } };
+/** Its drawer is open. */
+export const Selected: Story = { args: { row: ROW_REFUSED, selected: true } };

@@ -146,7 +146,9 @@ export function usePersonPage(personId: string): PersonScreenProps {
     about: aboutState(url.about, setUrl, status?.data, aboutProducts),
     onRetry: (r) => void { person: personQ, summary: summaryQ, timeline: timelineQ, work: workQ, requests: requestsQ }[r].refetch(),
     peopleHref: "/people",
-    credential: credential ? { onClear: () => setUrl({ credential: undefined }) } : null,
+    credential: credential
+      ? { filter: (workQ.data?.meta.filter ?? requestsQ.data?.meta.filter)?.credential ?? null, onClear: () => setUrl({ credential: undefined }) }
+      : null,
     sessionHref: (id) => `/sessions/${encodeURIComponent(id)}`,
     onOpenRequest: (row) => {
       setSeed(row);

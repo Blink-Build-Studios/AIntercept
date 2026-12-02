@@ -33,7 +33,7 @@ export const CREDENTIAL_TYPE_NAME: Record<CredentialType, string> = {
   cloud_session_worker: "Cloud-session worker",
   chatgpt_sign_in: "ChatGPT sign-in",
   openai_api_key: "OpenAI API key",
-  other: "Other credential",
+  other: "Other or unknown",
 };
 /** A type mid-sentence, with its article (§11U: lower case, proper nouns kept): `an inference-only token`. */
 const CREDENTIAL_TYPE_PHRASE: Record<CredentialType, string> = {
@@ -92,9 +92,6 @@ export type UnresolvedCredential = Schemas["UnresolvedCredential"];
 /** Whether a provider's admin directory is set up (the API's `directories[]`). */
 export type Directory = Schemas["Directory"];
 
-export type UnresolvedSort = "modelCalls" | "firstSeen" | "lastSeen";
-export const SORT_LABEL: Record<UnresolvedSort, string> = { modelCalls: "model calls", firstSeen: "first seen", lastSeen: "last seen" };
-
 // --- shares -----------------------------------------------------------------------------------
 
 /** A part of model calls as a percentage; null without traffic. */
@@ -137,14 +134,15 @@ export function deltaLine(current: number | null, previous: number | null, range
 export type Segment = string | { code: string };
 /** Why a credential has no name, and what the admin can do (null: nothing to say, §11U "—"). */
 export type ReasonLine = { why: Segment[]; action: string | null };
-export type ReasonInput = Pick<UnresolvedCredential, "reason" | "provider" | "credentialType" | "keyHint" | "reasonDetail">;
+export type ReasonInput = Pick<UnresolvedCredential, "reason" | "provider" | "credentialType" | "reasonDetail" | "serviceAccount" | "otherKind">;
 
 export const plainText = (segments: Segment[]): string => segments.map((s) => (typeof s === "string" ? s : s.code)).join("");
 
 /** `(403)`, or nothing: the status in brackets when there is one (§11U Voice). */
 const status = (d: ReasonDetail) => (d.httpStatus ? ` (${d.httpStatus})` : "");
 /** OpenAI's service-account keys start `sk-svcacct` (their documented prefix); the hint keeps it. */
-const isServiceAccountKey = (r: ReasonInput) => r.provider === "openai" && r.keyHint.startsWith("sk-svcacct");
+/** A service account's key: the API says so (handoff §11V.8); the hint is never read for it. */
+const isServiceAccountKey = (r: ReasonInput) => r.serviceAccount;
 const NOTHING_YET = "Nothing to do yet. Named automatically once a lookup exists.";
 
 /**
@@ -152,7 +150,18 @@ const NOTHING_YET = "Nothing to do yet. Named automatically once a lookup exists
  * type and whether the provider's admin directory is configured pick the line. A missing variable
  * drops its clause; no slot is ever printed empty. Times are §3.3's, against `now`.
  */
+/** An `other` credential's line, whatever its reason (handoff §11V.9). */
+const OTHER_LINE: Record<NonNullable<ReasonInput["otherKind"]>, ReasonLine> = {
+  no_credential: { why: ["These calls carry no credential, so there is nothing to look up."], action: "Open its traffic to see what sends them." },
+  unrecognized: {
+    why: ["AIntercept doesn’t recognize this kind of credential, so it has no lookup for it."],
+    action: "Nothing to do here; report the client if its calls should be named.",
+  },
+  not_recorded: { why: ["No lookup has been recorded for this credential yet."], action: "Nothing to do; it is looked up on its next call." },
+};
+
 export function reasonLine(r: ReasonInput, directoryConfigured: boolean, now: Date = new Date()): ReasonLine {
+  if (r.credentialType === "other" && r.otherKind) return OTHER_LINE[r.otherKind];
   const p = PROVIDER_NAME[r.provider];
   const d = r.reasonDetail;
   switch (r.reason) {
@@ -256,14 +265,32 @@ export function trendTip(b: AttributionBin, bin: TrendBin): string {
 // --- the unresolved list ----------------------------------------------------------------------
 
 /** A credential's traffic (§11U): keyed by its opaque id, never by any part of the credential. */
-export const credentialHref = (credentialId: string): string => `/people/unattributed?credential=${encodeURIComponent(credentialId)}&tab=sessions`;
+export const credentialHref = (credentialId: string, tab: "work" | "requests" = "work"): string =>
+  `/people/unattributed?credential=${encodeURIComponent(credentialId)}&tab=${tab}`;
 
 const DAY_MS = 24 * 3_600_000;
 /** First seen in the last 24 h: the row's NEW chip. */
-export const isNew = (firstSeen: string, now: Date = new Date()): boolean => now.getTime() - Date.parse(firstSeen) < DAY_MS;
+export const isNew = (firstSeen: string, now: Date = new Date()): boolean => Date.parse(firstSeen) >= now.getTime() - DAY_MS;
 
 /** `Agent SDK 0.4.2`, or the name alone without a version. */
 export const clientLabel = (c: { name: string; version: string | null }): string => (c.version ? `${c.name} ${c.version}` : c.name);
+/** The API names no client (`unknown`): shown as `—` with this reason (§11V.9, the unknown-value rule). */
+export const clientUnknown = (c: { name: string }): boolean => c.name === "unknown";
+export const CLIENT_UNKNOWN_REASON = "no call names its client";
+
+/** A lookup's outcome in the credential drawer's Lookups (handoff §11V): `refused · 403`. */
+export function lookupLine(l: Schemas["CredentialLookup"], type: CredentialType): string {
+  const words: Record<Schemas["CredentialLookup"]["outcome"], string> = {
+    person: "named a person",
+    org_only: type === "api_key" || type === "openai_api_key" ? "no person in the admin directory" : "organization only",
+    refused: "refused",
+    challenged: "challenged",
+    invalid: "unexpected answer",
+    unreachable: "unreachable",
+    no_lookup: "no lookup",
+  };
+  return l.httpStatus ? `${words[l.outcome]} · ${l.httpStatus}` : words[l.outcome];
+}
 
 /** `Anthropic · Inference-only token` (the row's second line). */
 export const providerTypeLabel = (provider: AttributionProvider, type: CredentialType): string => `${PROVIDER_NAME[provider]} · ${CREDENTIAL_TYPE_NAME[type]}`;
@@ -271,12 +298,12 @@ export const providerTypeLabel = (provider: AttributionProvider, type: Credentia
 /** EmptyState/allAttributed's body. */
 export const allAttributedBody = (modelCalls: number): string => `All ${formatCount(modelCalls)} model calls in this range are attributed to a person.`;
 
-/** EmptyState/unresolvedNoMatch's body: the active filters, joined: `Nothing without a name matches “b812” and REFUSED.` */
-export function unresolvedNoMatchBody({ q, reason, provider, type }: { q?: string; reason?: Reason | null; provider?: AttributionProvider | null; type?: CredentialType | null }): string {
+/** EmptyState/unresolvedNoMatch's title (§11V): the active filters, joined: `No credentials match “b812” and REFUSED`. */
+export function unresolvedNoMatchTitle({ q, reason, provider, type }: { q?: string; reason?: Reason | null; provider?: AttributionProvider | null; type?: CredentialType | null }): string {
   const parts = [
     q ? `“${q}”` : "",
     reason ? REASON_LABEL[reason].toUpperCase() : "",
     provider ? (type ? providerTypeLabel(provider, type) : PROVIDER_NAME[provider]) : "",
   ].filter(Boolean);
-  return parts.length ? `Nothing without a name matches ${parts.join(" and ")}.` : "Nothing without a name matches these filters.";
+  return parts.length ? `No credentials match ${parts.join(" and ")}` : "No credentials match these filters";
 }

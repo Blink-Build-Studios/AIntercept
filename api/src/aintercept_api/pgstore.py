@@ -21,7 +21,7 @@ import psycopg
 from aintercept_api import attributionpages, directorypages, drawer, pages, personpages, sessionpages, turnpages
 from aintercept_api import request_detail as rd
 from aintercept_api.claude_code import to_ns as cc_ns
-from aintercept_api.models.attribution import Attribution
+from aintercept_api.models.attribution import Attribution, CredentialDetail, ScopeFilter
 from aintercept_api.models.people import Overview, PersonHeader, PersonSummary, SessionRow, Timeline
 from aintercept_api.models.requests import RequestDetail, RequestDetails, RequestRaw
 from aintercept_api.models.sessions import BetweenItem, PromptItem, SessionState, SessionTimeline
@@ -252,6 +252,12 @@ class PgPages:
 
     def attribution(
         self, now: int, lo: int | None, hi: int | None, configured: Collection[str], reason: str | None,
-        provider: str | None, ctype: str | None, q: str | None, sort: str, order: str, page: int, size: int,
+        provider: str | None, ctype: str | None, q: str | None, page: int, size: int,
     ) -> tuple[Attribution, int | None]:  # fmt: skip
-        return self._attribution.page(now, lo, hi, configured, reason, provider, ctype, q, sort, order, page, size)
+        return self._attribution.page(now, lo, hi, configured, reason, provider, ctype, q, page, size)
+
+    def attribution_credential(self, now: int, lo: int | None, hi: int | None, cid: str) -> CredentialDetail | None:
+        return self._attribution.credential(now, lo, hi, cid)
+
+    def credential_filter(self, cid: str) -> ScopeFilter:
+        return self._attribution.filter_of(cid)

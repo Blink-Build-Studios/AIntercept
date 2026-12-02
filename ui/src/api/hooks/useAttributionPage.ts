@@ -20,21 +20,19 @@ export type AttributionQuery = {
   provider?: string;
   type?: string;
   q: string;
-  sort?: string;
-  order?: string;
   page: number;
 };
 
 /**
  * The Attribution page's query (handoff §11U, endpoint #19): the window's range, as the People page's,
- * and the list's filters, sort and page; polled with the page's live state. A poll keeps the page it
+ * and the list's filters and page; polled with the page's live state. A poll keeps the page it
  * shows (`page` is in the key), so polling never reorders it.
  */
 export function useAttributionPage(a: AttributionQuery) {
   const typedQ = useDebounced(a.q, TYPING_MS);
   const live = useLive();
   const range = windowRange(a.win, Date.now());
-  const params = { ...range, reason: a.reason, provider: a.provider, type: a.type, q: typedQ.trim(), sort: a.sort, order: a.order, page: a.page };
+  const params = { ...range, reason: a.reason, provider: a.provider, type: a.type, q: typedQ.trim(), page: a.page };
   const query = useQuery({
     queryKey: ["attribution", params],
     queryFn: ({ signal }) => getJson<Schemas["AttributionResponse"]>(`/attribution${qs(params)}`, signal),

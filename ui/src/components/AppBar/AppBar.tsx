@@ -12,7 +12,7 @@ export type { Crumb };
 export type AppBarProps = {
   breadcrumb: Crumb[];
   window?: SegmentedControlProps;
-  /** Names the window control (§11G.C1: "Active in the last"), which it labels. */
+  /** Names the window control (§11V.11: "Range" on every page), which it labels. */
   windowLabel?: string;
   /** In place of LIVE (the People page, §11G.C1). */
   updated?: ReactNode;

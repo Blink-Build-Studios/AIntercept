@@ -55,7 +55,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "credentialType": "other",
             "modelCalls": 2,
             "unattributed": 2,
-            "unresolvedCredentials": 1
+            "unresolvedCredentials": 2
           }
         ],
         "modelCalls": 161,
@@ -78,14 +78,14 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "attributedToOrgOnly": 0,
             "attributedToPerson": 4,
             "credentialType": "openai_api_key",
-            "modelCalls": 5,
-            "unattributed": 1,
-            "unresolvedCredentials": 1
+            "modelCalls": 6,
+            "unattributed": 2,
+            "unresolvedCredentials": 2
           }
         ],
-        "modelCalls": 35,
+        "modelCalls": 36,
         "provider": "openai",
-        "unattributed": 1
+        "unattributed": 2
       }
     ],
     "directories": [
@@ -98,8 +98,8 @@ const sample: components["schemas"]["AttributionResponse"] = {
     "headline": {
       "attributedToOrgOnly": 7,
       "attributedToPerson": 180,
-      "modelCalls": 196,
-      "unattributed": 9
+      "modelCalls": 197,
+      "unattributed": 10
     },
     "previous": {
       "attributedToOrgOnly": 1,
@@ -197,9 +197,9 @@ const sample: components["schemas"]["AttributionResponse"] = {
       {
         "attributedToOrgOnly": 4,
         "attributedToPerson": 14,
-        "modelCalls": 18,
+        "modelCalls": 19,
         "t": "2026-11-02T00:00:00Z",
-        "unattributed": 0
+        "unattributed": 1
       },
       {
         "attributedToOrgOnly": 0,
@@ -219,7 +219,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
     "unresolved": {
       "byReason": {
         "invalid": 1,
-        "no_lookup": 2,
+        "no_lookup": 4,
         "pending": 1,
         "refused": 1,
         "unexpected": 1,
@@ -243,6 +243,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "org": {
             "name": "Northwind Labs"
           },
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "refused",
           "reasonDetail": {
@@ -252,6 +253,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": "2026-11-02T09:00:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
           "sessions": 2
         },
         {
@@ -271,6 +273,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "org": {
             "name": "Northwind Labs"
           },
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "no_lookup",
           "reasonDetail": {
@@ -280,6 +283,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": "2026-10-28T09:00:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
           "sessions": 0
         },
         {
@@ -297,6 +301,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "lastSeen": "2026-11-03T11:52:00Z",
           "modelCalls": 2,
           "org": null,
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "unreachable",
           "reasonDetail": {
@@ -306,6 +311,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": "2026-11-04T08:02:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
           "sessions": 0
         },
         {
@@ -323,6 +329,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "lastSeen": "2026-11-01T11:55:00Z",
           "modelCalls": 2,
           "org": null,
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "no_lookup",
           "reasonDetail": {
@@ -332,58 +339,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": "2026-11-01T09:00:00Z",
             "timeoutS": null
           },
-          "sessions": 0
-        },
-        {
-          "attribution": "none",
-          "calls": 1,
-          "client": {
-            "name": "curl",
-            "version": "8.7.1"
-          },
-          "credentialId": "kh-chal",
-          "credentialType": "openai_api_key",
-          "firstSeen": "2026-11-01T08:00:00Z",
-          "host": "api.openai.com",
-          "keyHint": "sk-pro\u2026c4a1",
-          "lastSeen": "2026-11-01T11:56:00Z",
-          "modelCalls": 1,
-          "org": null,
-          "provider": "openai",
-          "reason": "unreachable",
-          "reasonDetail": {
-            "attempts": 1,
-            "httpStatus": 403,
-            "lastAttemptAt": "2026-11-01T08:00:00Z",
-            "nextAttemptAt": "2026-11-01T09:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "none",
-          "calls": 1,
-          "client": {
-            "name": "claude-cli",
-            "version": "2.1.308"
-          },
-          "credentialId": "kh-gone",
-          "credentialType": "claude_code_sign_in",
-          "firstSeen": "2026-10-30T08:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u202690e1",
-          "lastSeen": "2026-10-30T11:50:00Z",
-          "modelCalls": 1,
-          "org": null,
-          "provider": "anthropic",
-          "reason": "invalid",
-          "reasonDetail": {
-            "attempts": 1,
-            "httpStatus": 401,
-            "lastAttemptAt": "2026-10-30T08:00:00Z",
-            "nextAttemptAt": "2026-10-30T09:00:00Z",
-            "timeoutS": null
-          },
+          "serviceAccount": false,
           "sessions": 0
         },
         {
@@ -401,6 +357,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "lastSeen": "2026-11-04T12:00:00Z",
           "modelCalls": 1,
           "org": null,
+          "otherKind": "not_recorded",
           "provider": "anthropic",
           "reason": "pending",
           "reasonDetail": {
@@ -410,6 +367,119 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": null,
             "timeoutS": null
           },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "none",
+          "calls": 1,
+          "client": {
+            "name": "openai-node",
+            "version": "4.73.0"
+          },
+          "credentialId": "kh-svc",
+          "credentialType": "openai_api_key",
+          "firstSeen": "2026-11-02T08:00:00Z",
+          "host": "api.openai.com",
+          "keyHint": "sk-svcacct\u2026c7d0",
+          "lastSeen": "2026-11-02T13:00:00Z",
+          "modelCalls": 1,
+          "org": null,
+          "otherKind": null,
+          "provider": "openai",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-02T08:00:00Z",
+            "nextAttemptAt": "2026-11-02T09:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": true,
+          "sessions": 0
+        },
+        {
+          "attribution": "none",
+          "calls": 1,
+          "client": {
+            "name": "curl",
+            "version": "8.7.1"
+          },
+          "credentialId": "none",
+          "credentialType": "other",
+          "firstSeen": "2026-11-01T11:20:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": null,
+          "lastSeen": "2026-11-01T11:20:00Z",
+          "modelCalls": 1,
+          "org": null,
+          "otherKind": "no_credential",
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": null,
+            "nextAttemptAt": null,
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "none",
+          "calls": 1,
+          "client": {
+            "name": "curl",
+            "version": "8.7.1"
+          },
+          "credentialId": "kh-chal",
+          "credentialType": "openai_api_key",
+          "firstSeen": "2026-11-01T08:00:00Z",
+          "host": "api.openai.com",
+          "keyHint": "sk-pro\u2026c4a1",
+          "lastSeen": "2026-11-01T09:40:00Z",
+          "modelCalls": 1,
+          "org": null,
+          "otherKind": null,
+          "provider": "openai",
+          "reason": "unreachable",
+          "reasonDetail": {
+            "attempts": 1,
+            "httpStatus": 403,
+            "lastAttemptAt": "2026-11-01T08:00:00Z",
+            "nextAttemptAt": "2026-11-01T09:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "none",
+          "calls": 1,
+          "client": {
+            "name": "claude-cli",
+            "version": "2.1.308"
+          },
+          "credentialId": "kh-gone",
+          "credentialType": "claude_code_sign_in",
+          "firstSeen": "2026-10-30T08:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202690e1",
+          "lastSeen": "2026-10-30T11:50:00Z",
+          "modelCalls": 1,
+          "org": null,
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "invalid",
+          "reasonDetail": {
+            "attempts": 1,
+            "httpStatus": 401,
+            "lastAttemptAt": "2026-10-30T08:00:00Z",
+            "nextAttemptAt": "2026-10-30T09:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
           "sessions": 0
         },
         {
@@ -427,6 +497,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "lastSeen": "2026-10-29T11:53:00Z",
           "modelCalls": 1,
           "org": null,
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "unexpected",
           "reasonDetail": {
@@ -436,10 +507,11 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": "2026-10-29T09:00:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
           "sessions": 0
         }
       ],
-      "total": 8
+      "total": 10
     }
   },
   "meta": {
@@ -449,7 +521,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
     "page": 1,
     "pageSize": 20,
     "to": null,
-    "total": 8
+    "total": 10
   }
 };
 

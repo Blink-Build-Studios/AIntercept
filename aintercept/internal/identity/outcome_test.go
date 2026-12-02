@@ -290,3 +290,35 @@ func observedProfile(kh string) *events.Event {
 		Client: map[string]string{"user-agent": "claude-cli/2.1.308 (external, cli)"},
 		Auth:   &events.AuthIdentity{AccountID: "acc-1", Email: "a@example.com", Name: "Ada", OrgID: "org-1"}}
 }
+
+// An OpenAI service-account key (`sk-svcacct-…`) belongs to a service, not a
+// person (handoff §11V.8): no lookup is made, and its no_lookup record says
+// it's a service account, from the provider and the key here (the UI never
+// parses the hint). Any other OpenAI key is looked up.
+func TestServiceAccountKeyIsNoLookup(t *testing.T) {
+	asked := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked++; w.WriteHeader(401) }))
+	defer s.Close()
+	rec := &records{}
+	clk := &clock{t: time.Unix(1e9, 0)}
+	c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client(), Now: clk.now, Learned: rec.add})
+	svc := map[string]string{"authorization": "Bearer sk-svcacct-FAKEserviceKEY0001", "user-agent": "openai-node/4.73.0"}
+	if c.Begin("kh-svc", "sk-svcacct…0001", "api.openai.com", svc) != nil || asked != 0 {
+		t.Fatalf("a service-account key was looked up (%d requests)", asked)
+	}
+	got := rec.all()
+	if len(got) != 1 || !got[0].ServiceAccount {
+		t.Fatalf("records %+v, want one service account", got)
+	}
+	want := outcome{Outcome: "no_lookup", Type: "openai-key", Provider: "openai", Host: "api.openai.com", Client: "openai-node/4.73.0", Next: time.Hour}
+	if stated(got[0]) != want {
+		t.Errorf("record\n got %+v\nwant %+v", stated(got[0]), want)
+	}
+	user := map[string]string{"authorization": "Bearer " + openaiKey}
+	if p := c.Begin("kh-user", "sk-proj…0001", "api.openai.com", user); p == nil || !p.Wait(2*time.Second) {
+		t.Fatal("a project key wasn't looked up")
+	}
+	if got := rec.all(); len(got) != 2 || got[1].ServiceAccount {
+		t.Errorf("records %+v: a project key isn't a service account", got)
+	}
+}

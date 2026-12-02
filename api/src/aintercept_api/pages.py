@@ -15,7 +15,7 @@ from typing import Any, Protocol
 
 from fastapi import Request
 
-from aintercept_api.models.attribution import Attribution
+from aintercept_api.models.attribution import Attribution, CredentialDetail, ScopeFilter
 from aintercept_api.models.people import (
     Overview,
     PersonHeader,
@@ -118,8 +118,10 @@ class Pages(Protocol):
     def overview(self, now_dt: datetime, lo: int | None, hi: int | None) -> tuple[Overview, datetime | None]: ...
     def attribution(
         self, now: int, lo: int | None, hi: int | None, configured: Collection[str], reason: str | None,
-        provider: str | None, ctype: str | None, q: str | None, sort: str, order: str, page: int, size: int,
+        provider: str | None, ctype: str | None, q: str | None, page: int, size: int,
     ) -> tuple[Attribution, int | None]: ...  # fmt: skip
+    def attribution_credential(self, now: int, lo: int | None, hi: int | None, cid: str) -> CredentialDetail | None: ...
+    def credential_filter(self, cid: str) -> ScopeFilter: ...
 
 
 class PageStore(Protocol):
@@ -147,6 +149,7 @@ _ROUTES = [
     ("people", r"/people"),
     ("overview", r"/overview"),
     ("attribution", r"/attribution"),
+    ("attribution/credential", r"/attribution/credentials/[^/]+"),
     ("person", r"/people/[^/]+"),
     ("person/sessions", r"/people/[^/]+/sessions"),
     ("person/timeline", r"/people/[^/]+/timeline"),

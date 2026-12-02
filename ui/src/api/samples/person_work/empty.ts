@@ -5,6 +5,7 @@ const sample: components["schemas"]["PersonWorkResponse"] = {
   "data": [],
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
+    "filter": null,
     "from": null,
     "lastDataAt": null,
     "page": null,

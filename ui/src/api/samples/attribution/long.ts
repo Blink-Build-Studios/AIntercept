@@ -169,482 +169,6 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "name": "anthropic-sdk-python",
             "version": "0.40.1"
           },
-          "credentialId": "kh-k0000",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-01T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260000",
-          "lastSeen": "2026-11-01T10:00:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-01T09:00:00Z",
-            "nextAttemptAt": "2026-11-01T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0003",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-04T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260003",
-          "lastSeen": "2026-11-04T10:03:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-04T09:00:00Z",
-            "nextAttemptAt": "2026-11-04T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0006",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-03T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260006",
-          "lastSeen": "2026-11-03T10:06:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-03T09:00:00Z",
-            "nextAttemptAt": "2026-11-03T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0009",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-02T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260009",
-          "lastSeen": "2026-11-02T10:09:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-02T09:00:00Z",
-            "nextAttemptAt": "2026-11-02T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0012",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-01T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u2026000c",
-          "lastSeen": "2026-11-01T10:12:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-01T09:00:00Z",
-            "nextAttemptAt": "2026-11-01T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0015",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-04T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u2026000f",
-          "lastSeen": "2026-11-04T10:15:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-04T09:00:00Z",
-            "nextAttemptAt": "2026-11-04T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0018",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-03T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260012",
-          "lastSeen": "2026-11-03T10:18:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-03T09:00:00Z",
-            "nextAttemptAt": "2026-11-03T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0021",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-02T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260015",
-          "lastSeen": "2026-11-02T10:21:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-02T09:00:00Z",
-            "nextAttemptAt": "2026-11-02T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0024",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-01T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260018",
-          "lastSeen": "2026-11-01T10:24:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-01T09:00:00Z",
-            "nextAttemptAt": "2026-11-01T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0027",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-04T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u2026001b",
-          "lastSeen": "2026-11-04T10:27:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-04T09:00:00Z",
-            "nextAttemptAt": "2026-11-04T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0030",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-03T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u2026001e",
-          "lastSeen": "2026-11-03T10:30:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-03T09:00:00Z",
-            "nextAttemptAt": "2026-11-03T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0033",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-02T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260021",
-          "lastSeen": "2026-11-02T10:33:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-02T09:00:00Z",
-            "nextAttemptAt": "2026-11-02T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0036",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-01T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260024",
-          "lastSeen": "2026-11-01T10:36:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-01T09:00:00Z",
-            "nextAttemptAt": "2026-11-01T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0039",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-04T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260027",
-          "lastSeen": "2026-11-04T10:39:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-04T09:00:00Z",
-            "nextAttemptAt": "2026-11-04T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0042",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-03T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u2026002a",
-          "lastSeen": "2026-11-03T10:42:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-03T09:00:00Z",
-            "nextAttemptAt": "2026-11-03T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0045",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-02T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u2026002d",
-          "lastSeen": "2026-11-02T10:45:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-02T09:00:00Z",
-            "nextAttemptAt": "2026-11-02T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
-          "credentialId": "kh-k0048",
-          "credentialType": "api_key",
-          "firstSeen": "2026-11-01T09:00:00Z",
-          "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260030",
-          "lastSeen": "2026-11-01T10:48:01Z",
-          "modelCalls": 2,
-          "org": {
-            "name": "Northwind Labs"
-          },
-          "provider": "anthropic",
-          "reason": "no_lookup",
-          "reasonDetail": {
-            "attempts": null,
-            "httpStatus": null,
-            "lastAttemptAt": "2026-11-01T09:00:00Z",
-            "nextAttemptAt": "2026-11-01T10:00:00Z",
-            "timeoutS": null
-          },
-          "sessions": 0
-        },
-        {
-          "attribution": "org_only",
-          "calls": 2,
-          "client": {
-            "name": "anthropic-sdk-python",
-            "version": "0.40.1"
-          },
           "credentialId": "kh-k0051",
           "credentialType": "api_key",
           "firstSeen": "2026-11-04T09:00:00Z",
@@ -655,6 +179,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "org": {
             "name": "Northwind Labs"
           },
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "no_lookup",
           "reasonDetail": {
@@ -664,6 +189,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "nextAttemptAt": "2026-11-04T10:00:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
           "sessions": 0
         },
         {
@@ -673,25 +199,27 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "name": "anthropic-sdk-python",
             "version": "0.40.1"
           },
-          "credentialId": "kh-k0054",
+          "credentialId": "kh-k0111",
           "credentialType": "api_key",
-          "firstSeen": "2026-11-03T09:00:00Z",
+          "firstSeen": "2026-11-04T09:00:00Z",
           "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260036",
-          "lastSeen": "2026-11-03T10:54:01Z",
+          "keyHint": "sk-ant\u2026006f",
+          "lastSeen": "2026-11-04T10:51:01Z",
           "modelCalls": 2,
           "org": {
             "name": "Northwind Labs"
           },
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "no_lookup",
           "reasonDetail": {
             "attempts": null,
             "httpStatus": null,
-            "lastAttemptAt": "2026-11-03T09:00:00Z",
-            "nextAttemptAt": "2026-11-03T10:00:00Z",
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
           "sessions": 0
         },
         {
@@ -701,25 +229,537 @@ const sample: components["schemas"]["AttributionResponse"] = {
             "name": "anthropic-sdk-python",
             "version": "0.40.1"
           },
-          "credentialId": "kh-k0057",
+          "credentialId": "kh-k0171",
           "credentialType": "api_key",
-          "firstSeen": "2026-11-02T09:00:00Z",
+          "firstSeen": "2026-11-04T09:00:00Z",
           "host": "api.anthropic.com",
-          "keyHint": "sk-ant\u20260039",
-          "lastSeen": "2026-11-02T10:57:01Z",
+          "keyHint": "sk-ant\u202600ab",
+          "lastSeen": "2026-11-04T10:51:01Z",
           "modelCalls": 2,
           "org": {
             "name": "Northwind Labs"
           },
+          "otherKind": null,
           "provider": "anthropic",
           "reason": "no_lookup",
           "reasonDetail": {
             "attempts": null,
             "httpStatus": null,
-            "lastAttemptAt": "2026-11-02T09:00:00Z",
-            "nextAttemptAt": "2026-11-02T10:00:00Z",
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
             "timeoutS": null
           },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0231",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202600e7",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0291",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u20260123",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0351",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026015f",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0411",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026019b",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0471",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202601d7",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0531",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u20260213",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0591",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026024f",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0651",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026028b",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0711",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202602c7",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0771",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u20260303",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0831",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026033f",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0891",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026037b",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k0951",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202603b7",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k1011",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202603f3",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k1071",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026042f",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k1131",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u2026046b",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
+          "sessions": 0
+        },
+        {
+          "attribution": "org_only",
+          "calls": 2,
+          "client": {
+            "name": "anthropic-sdk-python",
+            "version": "0.40.1"
+          },
+          "credentialId": "kh-k1191",
+          "credentialType": "api_key",
+          "firstSeen": "2026-11-04T09:00:00Z",
+          "host": "api.anthropic.com",
+          "keyHint": "sk-ant\u202604a7",
+          "lastSeen": "2026-11-04T10:51:01Z",
+          "modelCalls": 2,
+          "org": {
+            "name": "Northwind Labs"
+          },
+          "otherKind": null,
+          "provider": "anthropic",
+          "reason": "no_lookup",
+          "reasonDetail": {
+            "attempts": null,
+            "httpStatus": null,
+            "lastAttemptAt": "2026-11-04T09:00:00Z",
+            "nextAttemptAt": "2026-11-04T10:00:00Z",
+            "timeoutS": null
+          },
+          "serviceAccount": false,
           "sessions": 0
         }
       ],
@@ -729,7 +769,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
     "from": "2026-10-21T18:00:00Z",
-    "lastDataAt": "2026-11-04T12:19:00Z",
+    "lastDataAt": "2026-11-04T12:17:00Z",
     "page": 1,
     "pageSize": 20,
     "to": null,
