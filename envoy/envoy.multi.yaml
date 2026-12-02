@@ -42,6 +42,10 @@ static_resources:
           typed_config:
             "@type": type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector
       filter_chains:
+        # (The chart's copy, deploy/helm/aintercept/files/envoy.multi.yaml,
+        # generates server_names and the SDS secrets from interception.allowlist
+        # and adds a catch-all for hosts without a route below; this local copy
+        # lists docker-compose.multi.yml's CERT_ALLOWLIST by hand.)
         # One filter chain matches all intercepted providers. Envoy selects the
         # right leaf by SNI across the three SDS secret configs (each named for a
         # hostname); the cert service mints each on demand. Routing to the right

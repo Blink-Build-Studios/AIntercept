@@ -808,8 +808,12 @@ interceptor:
   `OBSERVER_IDENTITY_CACHE_MAX_ENTRIES`, `OBSERVER_IDENTITY_CACHE_TTL`,
   `OBSERVER_IDENTITY_CACHE_NEGATIVE_TTL`, `OBSERVER_IDENTITY_CACHE_ERROR_TTL`,
   `OBSERVER_IDENTITY_ANTHROPIC_ADMIN_KEY` and `OBSERVER_IDENTITY_DIRECTORY_INTERVAL`.
-- **Enforce scopes need an Envoy route:** the hosts in `interceptor.enforce`
-  must be in `interception.allowlist`, and the chart checks this.
+- **Enforce scopes need a dedicated Envoy route:** the hosts in
+  `interceptor.enforce` must be in `interception.allowlist` and have a
+  virtual host of their own in the chart's Envoy config. A host only in the
+  allowlist goes through the catch-all, which is observe only
+  (`docs/PROVIDERS.md`, "Adding a domain without code"). The chart checks
+  both.
 - **Where enforce scopes take effect:** they're applied by the Helm chart's
   Envoy config. The local compose stack is observe only;
   `scripts/test-interceptor.sh` runs both modes.

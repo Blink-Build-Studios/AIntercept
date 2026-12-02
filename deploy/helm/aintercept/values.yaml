@@ -119,9 +119,13 @@ imagePullSecret: ""
 
 # ── Interception ──────────────────────────────────────────────────────────────
 interception:
-  # Hostnames Envoy will intercept + mint leaf certs for. The Envoy config
-  # shipped in this chart (templates/envoy-config.yaml) must have matching
-  # filter chains / upstream clusters.
+  # Hostnames Envoy will intercept + mint leaf certs for: a hostname, or
+  # "*.<domain>" for every host one label under it. Envoy's filter chain is
+  # generated from this list. A host with a dedicated route in
+  # files/envoy.multi.yaml goes to its own clusters; any other goes through the
+  # catch-all to the dynamic forward proxy, observe only (docs/PROVIDERS.md,
+  # "Adding a domain without code"). The steps for a new domain, including the
+  # intermediate's name constraints, are there.
   allowlist: "api.anthropic.com,api.openai.com,generativelanguage.googleapis.com,chatgpt.com,ab.chatgpt.com,ws.chatgpt.com,*.oaiusercontent.com,bzr.openai.com,claude.ai,a.claude.ai,cloudflare-ech.com"
   # Leaf cert lifetime. certsvc mints short-lived leaves and PROACTIVELY renews
   # them (background scan every renewScanInterval, re-minting any leaf within

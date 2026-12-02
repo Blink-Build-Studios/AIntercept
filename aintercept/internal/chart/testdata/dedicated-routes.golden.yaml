@@ -1,0 +1,2128 @@
+clusters:
+    - connect_timeout: 2s
+      load_assignment:
+        cluster_name: certsvc
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: certsvc
+                            port_value: 18000
+      name: certsvc
+      type: STRICT_DNS
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            explicit_http_config:
+                http2_protocol_options:
+                    connection_keepalive:
+                        interval: 30s
+                        timeout: 10s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 2s
+      load_assignment:
+        cluster_name: observer
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: 127.0.0.1
+                            port_value: 9000
+      name: observer
+      type: STATIC
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            explicit_http_config:
+                http2_protocol_options: {}
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_anthropic
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: api.anthropic.com
+                            port_value: 443
+      name: upstream_anthropic
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: api.anthropic.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: api.anthropic.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_openai
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: api.openai.com
+                            port_value: 443
+      name: upstream_openai
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: api.openai.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: api.openai.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_chatgpt
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: chatgpt.com
+                            port_value: 443
+      name: upstream_chatgpt
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: chatgpt.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: chatgpt.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_chatgpt_ab
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: ab.chatgpt.com
+                            port_value: 443
+      name: upstream_chatgpt_ab
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: ab.chatgpt.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: ab.chatgpt.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_ech_public_name
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: cloudflare-ech.com
+                            port_value: 443
+      name: upstream_ech_public_name
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: cloudflare-ech.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: cloudflare-ech.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_openai_bzr
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: bzr.openai.com
+                            port_value: 443
+      name: upstream_openai_bzr
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: bzr.openai.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: bzr.openai.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_claude_analytics
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: a.claude.ai
+                            port_value: 443
+      name: upstream_claude_analytics
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: a.claude.ai
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: a.claude.ai
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_chatgpt_wshost
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: ws.chatgpt.com
+                            port_value: 443
+      name: upstream_chatgpt_wshost
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: ws.chatgpt.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: ws.chatgpt.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_claude_web
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: claude.ai
+                            port_value: 443
+      name: upstream_claude_web
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: claude.ai
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: claude.ai
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - cluster_type:
+        name: envoy.clusters.dynamic_forward_proxy
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.clusters.dynamic_forward_proxy.v3.ClusterConfig
+            dns_cache_config:
+                dns_lookup_family: V4_PREFERRED
+                name: dfp_cache
+                typed_dns_resolver_config:
+                    name: envoy.network.dns_resolver.cares
+                    typed_config:
+                        '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+                        dns_resolver_options:
+                            use_tcp_for_dns_lookups: false
+                        resolvers:
+                            - socket_address:
+                                address: 1.1.1.1
+                                port_value: 53
+                            - socket_address:
+                                address: 8.8.8.8
+                                port_value: 53
+                        use_resolvers_as_fallback: false
+      connect_timeout: 5s
+      lb_policy: CLUSTER_PROVIDED
+      name: upstream_dynamic
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options: {}
+            common_http_protocol_options:
+                idle_timeout: 60s
+            upstream_http_protocol_options:
+                auto_san_validation: true
+                auto_sni: true
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_gemini
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: generativelanguage.googleapis.com
+                            port_value: 443
+      name: upstream_gemini
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - h2
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: generativelanguage.googleapis.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: generativelanguage.googleapis.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            auto_config:
+                http_protocol_options: {}
+                http2_protocol_options:
+                    allow_connect: true
+                    hpack_table_size: 65536
+                    initial_connection_window_size: 15728640
+                    initial_stream_window_size: 6291456
+            common_http_protocol_options:
+                idle_timeout: 60s
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_anthropic_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: api.anthropic.com
+                            port_value: 443
+      name: upstream_anthropic_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: api.anthropic.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: api.anthropic.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_openai_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: api.openai.com
+                            port_value: 443
+      name: upstream_openai_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: api.openai.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: api.openai.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_chatgpt_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: chatgpt.com
+                            port_value: 443
+      name: upstream_chatgpt_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: chatgpt.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: chatgpt.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_chatgpt_ab_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: ab.chatgpt.com
+                            port_value: 443
+      name: upstream_chatgpt_ab_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: ab.chatgpt.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: ab.chatgpt.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_ech_public_name_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: cloudflare-ech.com
+                            port_value: 443
+      name: upstream_ech_public_name_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: cloudflare-ech.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: cloudflare-ech.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_openai_bzr_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: bzr.openai.com
+                            port_value: 443
+      name: upstream_openai_bzr_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: bzr.openai.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: bzr.openai.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_claude_analytics_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: a.claude.ai
+                            port_value: 443
+      name: upstream_claude_analytics_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: a.claude.ai
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: a.claude.ai
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_chatgpt_wshost_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: ws.chatgpt.com
+                            port_value: 443
+      name: upstream_chatgpt_wshost_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: ws.chatgpt.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: ws.chatgpt.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_claude_web_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: claude.ai
+                            port_value: 443
+      name: upstream_claude_web_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: claude.ai
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: claude.ai
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+    - connect_timeout: 5s
+      dns_lookup_family: V4_PREFERRED
+      load_assignment:
+        cluster_name: upstream_gemini_ws
+        endpoints:
+            - lb_endpoints:
+                - endpoint:
+                    address:
+                        socket_address:
+                            address: generativelanguage.googleapis.com
+                            port_value: 443
+      name: upstream_gemini_ws
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+            common_tls_context:
+                alpn_protocols:
+                    - http/1.1
+                tls_params:
+                    cipher_suites:
+                        - ECDHE-ECDSA-AES128-GCM-SHA256
+                        - ECDHE-RSA-AES128-GCM-SHA256
+                        - ECDHE-ECDSA-AES256-GCM-SHA384
+                        - ECDHE-RSA-AES256-GCM-SHA384
+                        - ECDHE-ECDSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-CHACHA20-POLY1305
+                        - ECDHE-RSA-AES128-SHA
+                        - ECDHE-RSA-AES256-SHA
+                        - AES128-GCM-SHA256
+                        - AES256-GCM-SHA384
+                        - AES128-SHA
+                        - AES256-SHA
+                    ecdh_curves:
+                        - X25519MLKEM768
+                        - X25519
+                        - P-256
+                        - P-384
+                    signature_algorithms:
+                        - ecdsa_secp256r1_sha256
+                        - rsa_pss_rsae_sha256
+                        - rsa_pkcs1_sha256
+                        - ecdsa_secp384r1_sha384
+                        - rsa_pss_rsae_sha384
+                        - rsa_pkcs1_sha384
+                        - rsa_pss_rsae_sha512
+                        - rsa_pkcs1_sha512
+                    tls_maximum_protocol_version: TLSv1_3
+                    tls_minimum_protocol_version: TLSv1_2
+                validation_context:
+                    match_typed_subject_alt_names:
+                        - matcher:
+                            exact: generativelanguage.googleapis.com
+                          san_type: DNS
+                    trusted_ca:
+                        filename: /etc/ssl/certs/ca-certificates.crt
+            sni: generativelanguage.googleapis.com
+      type: LOGICAL_DNS
+      typed_dns_resolver_config:
+        name: envoy.network.dns_resolver.cares
+        typed_config:
+            '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+            dns_resolver_options:
+                use_tcp_for_dns_lookups: false
+            resolvers:
+                - socket_address:
+                    address: 1.1.1.1
+                    port_value: 53
+                - socket_address:
+                    address: 8.8.8.8
+                    port_value: 53
+            use_resolvers_as_fallback: false
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+            '@type': type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+            common_http_protocol_options:
+                idle_timeout: 60s
+            explicit_http_config:
+                http_protocol_options: {}
+      upstream_connection_options:
+        tcp_keepalive:
+            keepalive_interval: 20
+            keepalive_probes: 3
+            keepalive_time: 60
+http_filters:
+    - name: envoy.filters.http.ext_proc
+      typed_config:
+        '@type': type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+        failure_mode_allow: true
+        grpc_service:
+            envoy_grpc:
+                cluster_name: observer
+            timeout: 1s
+        observability_mode: true
+        processing_mode:
+            request_body_mode: STREAMED
+            request_header_mode: SEND
+            request_trailer_mode: SKIP
+            response_body_mode: STREAMED
+            response_header_mode: SEND
+            response_trailer_mode: SKIP
+        request_attributes:
+            - source.address
+    - name: envoy.filters.http.dynamic_forward_proxy
+      typed_config:
+        '@type': type.googleapis.com/envoy.extensions.filters.http.dynamic_forward_proxy.v3.FilterConfig
+        dns_cache_config:
+            dns_lookup_family: V4_PREFERRED
+            name: dfp_cache
+            typed_dns_resolver_config:
+                name: envoy.network.dns_resolver.cares
+                typed_config:
+                    '@type': type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
+                    dns_resolver_options:
+                        use_tcp_for_dns_lookups: false
+                    resolvers:
+                        - socket_address:
+                            address: 1.1.1.1
+                            port_value: 53
+                        - socket_address:
+                            address: 8.8.8.8
+                            port_value: 53
+                    use_resolvers_as_fallback: false
+    - name: envoy.filters.http.router
+      typed_config:
+        '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+        suppress_envoy_headers: true
+virtual_hosts:
+    - domains:
+        - api.anthropic.com
+      name: anthropic
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_anthropic_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_anthropic
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - api.openai.com
+      name: openai
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_openai_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_openai
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - chatgpt.com
+      name: chatgpt
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_chatgpt_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_chatgpt
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - ab.chatgpt.com
+      name: chatgpt_ab
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_chatgpt_ab_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_chatgpt_ab
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - cloudflare-ech.com
+      name: ech_public_name
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_ech_public_name_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_ech_public_name
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - bzr.openai.com
+      name: openai_bzr
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_openai_bzr_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_openai_bzr
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - a.claude.ai
+      name: claude_analytics
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_claude_analytics_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_claude_analytics
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - ws.chatgpt.com
+      name: chatgpt_wshost
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_chatgpt_wshost_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_chatgpt_wshost
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - claude.ai
+      name: claude_web
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_claude_web_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_claude_web
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - '*.oaiusercontent.com'
+      name: wildcard_oaiusercontent_com
+      routes:
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_dynamic
+            idle_timeout: 300s
+            timeout: 0s
+    - domains:
+        - generativelanguage.googleapis.com
+      name: gemini
+      routes:
+        - match:
+            headers:
+                - name: upgrade
+                  string_match:
+                    exact: websocket
+                    ignore_case: true
+            prefix: /
+          route:
+            cluster: upstream_gemini_ws
+            idle_timeout: 300s
+            timeout: 0s
+        - match:
+            prefix: /
+          route:
+            cluster: upstream_gemini
+            idle_timeout: 300s
+            timeout: 0s

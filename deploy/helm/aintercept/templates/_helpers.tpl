@@ -95,27 +95,126 @@ Secret's new DSNs. Empty when there are none.
 {{- end -}}
 
 {{/*
-Fail the render when interception.allowlist and the hosts Envoy serves differ.
-Envoy waits for every host's certificate before it goes ready, so a host Envoy
-serves but certsvc won't mint would keep every Envoy pod unready.
+interception.allowlist as a JSON list: each entry trimmed and lowercased,
+blanks and repeats dropped, in order. Envoy's filter chain serves exactly these
+and certsvc mints for them. Fails on an entry that isn't a hostname, or "*."
+and a hostname of two labels or more: never "*", a partial wildcard, a port or
+a URL, so the proxy never serves more than it lists.
+*/}}
+{{- define "aintercept.allowlist" -}}
+{{- $out := list -}}
+{{- range splitList "," .Values.interception.allowlist -}}
+{{- $h := trim . | lower -}}
+{{- if and $h (not (has $h $out)) -}}
+{{- if not (regexMatch "^(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $h) -}}
+{{- fail (printf "interception.allowlist: %q isn't a hostname or *.<domain> (a wildcard matches one label under a domain of two labels or more)" $h) -}}
+{{- end -}}
+{{- $out = append $out $h -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end -}}
+
+{{/*
+The hosts with a dedicated route in files/envoy.multi.yaml, as JSON
+{host: {cluster, ws}}, read from each virtual host's enforceRoutes include,
+which names its host and clusters. Every other allowlisted host goes to the
+catch-all.
+*/}}
+{{- define "aintercept.dedicatedUpstreams" -}}
+{{- $m := dict -}}
+{{- range regexFindAll "\"aintercept.enforceRoutes\" \\(dict \"host\" \"[^\"]+\" \"cluster\" \"[^\"]+\" \"ws\" \"[^\"]*\"" (.Files.Get "files/envoy.multi.yaml") -1 -}}
+{{- $f := regexFindAll "\"[^\"]*\"" . -1 -}}
+{{- $_ := set $m (index $f 2 | trimAll "\"") (dict "cluster" (index $f 4 | trimAll "\"") "ws" (index $f 6 | trimAll "\"")) -}}
+{{- end -}}
+{{- toJson $m -}}
+{{- end -}}
+
+{{/*
+The allowlisted hosts without a dedicated route, as a JSON list: the catch-all
+virtual host's domains.
+*/}}
+{{- define "aintercept.catchallHosts" -}}
+{{- $dedicated := include "aintercept.dedicatedUpstreams" . | fromJson -}}
+{{- $out := list -}}
+{{- range include "aintercept.allowlist" . | fromJsonArray -}}
+{{- if not (hasKey $dedicated .) -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end -}}
+
+{{/*
+The clusters that carry a host's traffic, as JSON {cluster, ws}: its dedicated
+route's, else the catch-all's (the dynamic forward proxy, which connects to the
+host the request names). For anything that sends an allowlisted host's
+requests on to its upstream. Takes (dict "root" $ "host" <host>).
+*/}}
+{{- define "aintercept.upstreamFor" -}}
+{{- $dedicated := include "aintercept.dedicatedUpstreams" .root | fromJson -}}
+{{- toJson (get $dedicated .host | default (dict "cluster" "upstream_dynamic" "ws" "upstream_dynamic_ws")) -}}
+{{- end -}}
+
+{{/*
+A virtual host's routes to one upstream ({cluster, ws}): WebSocket upgrades to
+the ws cluster (HTTP/1.1 upstream; none when ws is empty), everything else to
+cluster, streaming (no timeout, 300 s idle), as the dedicated routes do.
+*/}}
+{{- define "aintercept.upstreamRoutes" -}}
+{{- if .ws }}
+- match:
+    prefix: "/"
+    headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
+  route: { cluster: {{ .ws }}, timeout: 0s, idle_timeout: 300s }
+{{- end }}
+- match: { prefix: "/" }
+  route: { cluster: {{ .cluster }}, timeout: 0s, idle_timeout: 300s }
+{{- end -}}
+
+{{/*
+The catch-all's :authority check (Lua; on only for the catchall virtual host).
+The catch-all forwards to whatever host a request names, so a request is
+refused with 421 Misdirected Request unless its :authority is the connection's
+SNI and one of the catch-all's hosts: an exact entry, or one label under a
+wildcard entry's domain (the leaf certsvc mints for "*.<domain>" covers no
+more). A client that coalesced connections retries on a new one.
+*/}}
+{{- define "aintercept.authorityCheck" -}}
+local exact = {
+{{- range include "aintercept.catchallHosts" . | fromJsonArray }}
+{{- if not (hasPrefix "*." .) }}
+  [{{ . | quote }}] = true,
+{{- end }}
+{{- end }}
+}
+local wildcard = {
+{{- range include "aintercept.catchallHosts" . | fromJsonArray }}
+{{- if hasPrefix "*." . }}
+  [{{ trimPrefix "*." . | quote }}] = true,
+{{- end }}
+{{- end }}
+}
+function envoy_on_request(handle)
+  local host = string.lower(handle:headers():get(":authority") or "")
+  local sni = string.lower(handle:streamInfo():requestedServerName() or "")
+  local domain = string.match(host, "^[^.]+%.(.+)$")
+  if host == "" or host ~= sni or not (exact[host] or (domain and wildcard[domain])) then
+    handle:respond({[":status"] = "421", ["content-type"] = "text/plain"}, "misdirected request\n")
+  end
+end
+{{- end -}}
+
+{{/*
+Fail the render when a host with a dedicated route isn't allowlisted: Envoy
+serves only the allowlist, so its route would be dead. (An allowlisted host
+without one goes to the catch-all.)
 */}}
 {{- define "aintercept.checkAllowlist" -}}
-{{- $envoy := list -}}
-{{- range regexFindAll "- name: \"[^\"]+\"\\s+sds_config" (.Files.Get "files/envoy.multi.yaml") -1 -}}
-{{- $envoy = append $envoy (regexReplaceAll "- name: \"([^\"]+)\"[\\s\\S]*" . "${1}") -}}
-{{- end -}}
-{{- $allow := list -}}
-{{- range splitList "," .Values.interception.allowlist -}}
-{{- $allow = append $allow (trim . | lower) -}}
-{{- end -}}
-{{- range $envoy -}}
-{{- if not (has . $allow) -}}
-{{- fail (printf "interception.allowlist is missing %q, which Envoy serves (files/envoy.multi.yaml): Envoy would wait for its certificate forever" .) -}}
-{{- end -}}
-{{- end -}}
-{{- range $allow -}}
-{{- if not (has . $envoy) -}}
-{{- fail (printf "interception.allowlist has %q, which Envoy doesn't serve: add it to files/envoy.multi.yaml (filter chain, SDS secret, virtual host, clusters)" .) -}}
+{{- $allow := include "aintercept.allowlist" . | fromJsonArray -}}
+{{- range $host, $_ := include "aintercept.dedicatedUpstreams" . | fromJson -}}
+{{- if not (has $host $allow) -}}
+{{- fail (printf "interception.allowlist is missing %q, which has a dedicated route in files/envoy.multi.yaml: add it back, or remove its virtual host and clusters" $host) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -175,9 +274,14 @@ runtime failure in-cluster.
 {{- if and $sat.enabled (lt (int ($sat.expirationSeconds | default 600)) 600) -}}
 {{- fail "interceptor.serviceAccountToken.expirationSeconds must be at least 600 (Kubernetes' minimum)" -}}
 {{- end -}}
+{{- $allow := include "aintercept.allowlist" $ | fromJsonArray -}}
+{{- $dedicated := include "aintercept.dedicatedUpstreams" $ | fromJson -}}
 {{- range .enforce -}}
-{{- if not (has .host (splitList "," (nospace $.Values.interception.allowlist))) -}}
+{{- if not (has .host $allow) -}}
 {{- fail (printf "interceptor.enforce host %q isn't in interception.allowlist" .host) -}}
+{{- end -}}
+{{- if not (hasKey $dedicated .host) -}}
+{{- fail (printf "interceptor.enforce host %q has no dedicated route: the catch-all, which serves it, is observe only. Enforcing it needs its own virtual host and clusters in files/envoy.multi.yaml (docs/PROVIDERS.md)" .host) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

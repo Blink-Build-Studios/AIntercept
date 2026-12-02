@@ -3,7 +3,13 @@
 # Downstream: terminates TLS on :443. The leaf certificate for each allowlisted
 # SNI hostname is fetched from the Go cert service over SDS, which mints it on
 # demand. Per-SNI selection is done with filter_chain_match.server_names, the
-# stock-Envoy mechanism for choosing a cert by SNI at handshake time.
+# stock-Envoy mechanism for choosing a cert by SNI at handshake time. Both are
+# generated from interception.allowlist.
+#
+# Routing: a host with a virtual host below (a dedicated route) goes to its own
+# clusters. Every other allowlisted host goes through the catch-all virtual
+# host to the dynamic forward proxy, observe only: a new domain is
+# configuration, not code (docs/PROVIDERS.md, "Adding a domain without code").
 #
 # Telemetry: an ext_proc filter in observability mode streams request/response
 # headers and body chunks to the Go observer without waiting on it ("send and
@@ -23,6 +29,9 @@
 # client's /etc/hosts override can never contaminate Envoy's upstream
 # resolution or create a loop. Upstream TLS is verified against the system
 # public root bundle shipped in the Envoy image.
+
+{{- $allow := include "aintercept.allowlist" . | fromJsonArray }}
+{{- $catchall := include "aintercept.catchallHosts" . | fromJsonArray }}
 
 node:
   id: aintercept
@@ -56,23 +65,16 @@ static_resources:
           typed_config:
             "@type": type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector
       filter_chains:
-        # One filter chain matches all intercepted providers. Envoy selects the
-        # right leaf by SNI across the three SDS secret configs (each named for a
-        # hostname); the cert service mints each on demand. Routing to the right
-        # upstream is by :authority (see virtual_hosts below).
+        # One filter chain matches every intercepted host: interception.allowlist,
+        # generated. Envoy selects the right leaf by SNI across the SDS secret
+        # configs (each named for a host); the cert service mints each on
+        # demand. Routing to the right upstream is by :authority (see
+        # virtual_hosts below).
         - filter_chain_match:
             server_names:
-              - "api.anthropic.com"
-              - "api.openai.com"
-              - "generativelanguage.googleapis.com"
-              - "chatgpt.com"
-              - "ab.chatgpt.com"
-              - "cloudflare-ech.com"
-              - "bzr.openai.com"
-              - "a.claude.ai"
-              - "ws.chatgpt.com"
-              - "claude.ai"
-              - "*.oaiusercontent.com"
+{{- range $allow }}
+              - {{ . | quote }}
+{{- end }}
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:
@@ -81,7 +83,9 @@ static_resources:
                 alpn_protocols: ["h2", "http/1.1"]
                 # Multiple SDS secrets; Envoy picks by SNI. Secret name == host.
                 tls_certificate_sds_secret_configs:
-                  - name: "api.anthropic.com"
+{{- range $i, $host := $allow }}
+                  - name: {{ $host | quote }}
+{{- if not $i }}
                     sds_config: &sds
                       # Wait for every host's leaf before the listener goes
                       # live (/ready stays NOT ready). With the default 15s
@@ -95,26 +99,10 @@ static_resources:
                         grpc_services:
                           - envoy_grpc:
                               cluster_name: certsvc
-                  - name: "api.openai.com"
+{{- else }}
                     sds_config: *sds
-                  - name: "generativelanguage.googleapis.com"
-                    sds_config: *sds
-                  - name: "chatgpt.com"
-                    sds_config: *sds
-                  - name: "ab.chatgpt.com"
-                    sds_config: *sds
-                  - name: "cloudflare-ech.com"
-                    sds_config: *sds
-                  - name: "bzr.openai.com"
-                    sds_config: *sds
-                  - name: "a.claude.ai"
-                    sds_config: *sds
-                  - name: "ws.chatgpt.com"
-                    sds_config: *sds
-                  - name: "claude.ai"
-                    sds_config: *sds
-                  - name: "*.oaiusercontent.com"
-                    sds_config: *sds
+{{- end }}
+{{- end }}
           filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
@@ -146,6 +134,21 @@ static_resources:
                         text_format_source:
                           inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %PATH(WQ:ORIG_OR_PATH)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% %RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)% \"%REQ(X-FORWARDED-FOR)%\" \"%REQ(USER-AGENT)%\" \"%REQ(X-REQUEST-ID)%\" \"%REQ(:AUTHORITY)%\" \"%UPSTREAM_HOST%\"\n"
                 http_filters:
+{{- if $catchall }}
+                  # The catch-all's :authority check, off except on the catchall
+                  # virtual host: a request whose :authority isn't its SNI (or
+                  # isn't one of the catch-all's hosts) gets 421 Misdirected
+                  # Request, so the dynamic forward proxy never goes anywhere
+                  # the allowlist doesn't name.
+                  - name: aintercept.authority
+                    disabled: true
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      source_codes:
+                        authority:
+                          inline_string: |
+                            {{- include "aintercept.authorityCheck" . | nindent 28 }}
+{{- end }}
                   # ext_proc tees decrypted traffic to the Go observer.
                   - name: envoy.filters.http.ext_proc
                     typed_config:
@@ -202,7 +205,8 @@ static_resources:
                           cluster_name: observer
 {{- end }}
                   # Resolves the upstream for wildcard hosts (e.g. per-region file-upload
-                  # hosts) from :authority; a no-op for routes to the fixed clusters.
+                  # hosts) and the catch-all from :authority; a no-op for routes to
+                  # the fixed clusters.
                   - name: envoy.filters.http.dynamic_forward_proxy
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.dynamic_forward_proxy.v3.FilterConfig
@@ -353,6 +357,26 @@ static_resources:
                           route: { cluster: upstream_gemini_ws, timeout: 0s, idle_timeout: 300s }
                         - match: { prefix: "/" }
                           route: { cluster: upstream_gemini, timeout: 0s, idle_timeout: 300s }
+{{- if $catchall }}
+                    # The catch-all: every allowlisted host with no virtual host
+                    # above, listed (generated from interception.allowlist; never
+                    # "*"), to the dynamic forward proxy, which resolves the host
+                    # the request names through envoy.upstreamDnsResolvers and
+                    # verifies its certificate against that name. Observe only:
+                    # interceptor.enforce needs a dedicated route. Its own
+                    # virtual hosts above take precedence for every other host.
+                    - name: catchall
+                      domains:
+{{- range $catchall }}
+                        - {{ . | quote }}
+{{- end }}
+                      typed_per_filter_config:
+                        aintercept.authority:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.LuaPerRoute
+                          name: authority
+                      routes:
+                        {{- include "aintercept.upstreamRoutes" (include "aintercept.upstreamFor" (dict "root" . "host" (first $catchall)) | fromJson) | trim | nindent 24 }}
+{{- end }}
 
   clusters:
     # The Go SDS cert service (gRPC, HTTP/2).
@@ -699,10 +723,11 @@ static_resources:
                 - san_type: DNS
                   matcher: { exact: claude.ai }
 
-    # Wildcard hosts: one dynamic forward-proxy cluster. The upstream SNI and the
-    # SAN check both come from the request's :authority (auto_sni /
-    # auto_san_validation), so the provider's cert must match the host the client
-    # asked for; only hosts matching a wildcard vhost ever reach it.
+    # Wildcard hosts and the catch-all: one dynamic forward-proxy cluster. The
+    # upstream SNI and the SAN check both come from the request's :authority
+    # (auto_sni / auto_san_validation), so the provider's cert must match the
+    # host the client asked for; only hosts matching a wildcard vhost or the
+    # catch-all's list ever reach it.
     - name: upstream_dynamic
       connect_timeout: 5s
       upstream_connection_options: *upstream_tcp_keepalive
@@ -733,6 +758,38 @@ static_resources:
             tls_params: *upstream_tls_params
             validation_context:
               trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
+{{- if $catchall }}
+
+    # The catch-all's WebSocket sibling: the same dynamic forward proxy and
+    # verification, HTTP/1.1 only, for upgrade routes (as the *_ws clusters
+    # below).
+    - name: upstream_dynamic_ws
+      connect_timeout: 5s
+      upstream_connection_options: *upstream_tcp_keepalive
+      lb_policy: CLUSTER_PROVIDED
+      cluster_type:
+        name: envoy.clusters.dynamic_forward_proxy
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.clusters.dynamic_forward_proxy.v3.ClusterConfig
+          dns_cache_config: *dfp_cache
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          common_http_protocol_options:
+            idle_timeout: 60s
+          upstream_http_protocol_options: { auto_sni: true, auto_san_validation: true }
+          explicit_http_config:
+            http_protocol_options: {}
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          common_tls_context:
+            alpn_protocols: ["http/1.1"]
+            tls_params: *upstream_tls_params
+            validation_context:
+              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
+{{- end }}
 
     - name: upstream_gemini
       type: LOGICAL_DNS

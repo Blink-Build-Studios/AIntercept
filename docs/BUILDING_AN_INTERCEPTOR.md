@@ -625,6 +625,7 @@ copy you pinned.
 | A phrase in a model's answer isn't caught | It spans two streamed pieces, and each piece was accepted whole | In Go, use a watch (a `Contains` or `Matches` rule on the reply is one); on the raw protocol, answer with `keep` to hold back a tail that could still become it |
 | No `OnRequest` for some calls | The request isn't a conversation AIntercept reads (another endpoint, a token count), or adds no new message | Expected; `/stats` counts them (`unparsed_reasons`, `no_new_messages`) |
 | `helm upgrade` fails: "interceptor.enforce host … isn't in interception.allowlist" | The scope's host isn't intercepted | Add it to `interception.allowlist`, or fix the host name |
+| `helm upgrade` fails: "interceptor.enforce host … has no dedicated route" | The host is only in the allowlist, so the catch-all serves it, observe only | Enforcing it needs a dedicated route (`docs/PROVIDERS.md` §1) |
 | `helm upgrade` fails: "interceptor.enforce needs envoy.autoscaling.minReplicas >= 2" | Enforce with one ingest pod | Raise `envoy.autoscaling.minReplicas` |
 | Verdicts say `applied: false` for a host you meant to enforce | The path isn't in the scope (prefix match) | Check `Call.path` in your logs against the scope's `paths` |
 | `OnCallComplete` arrives with no matching `OnCallStart` | Observe delivery is best-effort (a full queue, or a restart) | Expected; make your state tolerant of it (§4.2) |
