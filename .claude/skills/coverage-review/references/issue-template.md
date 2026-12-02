@@ -66,3 +66,48 @@ Filed by the coverage-review skill (`.claude/skills/coverage-review`), run <YYYY
 ```
 
 Fill every `<…>`. If you can't, ask the user before filing; don't leave one in.
+
+## The data-gap form
+
+For **Expose it**: data the run needed and the MCP tools don't reach.
+
+**Title:** `MCP: expose <the data> (<the question it answers>)`, for example
+`MCP: expose identity lookup outcomes per resolver (why a credential isn't attributed)`.
+
+**Labels:** `enhancement`.
+
+```markdown
+## What the coverage review couldn't answer
+
+<The question, the check or finding it came from, and the decision it would have informed. What
+the run did instead (guessed, skipped, asked the user).>
+
+## Where the data is today
+
+| | |
+|---|---|
+| Kept by | <the component: observer, worker, API, Envoy> |
+| In | <file and function, table and columns, endpoint (e.g. the observer's `/stats` `by_resolver`, `internal/identity/stats.go`)> |
+| Lifetime | <per pod since start / in Postgres / in the raw files / not kept> |
+| Already reachable? | <no / partly: what the `sql` or `raw_*` tools give and what they miss> |
+
+If it isn't kept anywhere, say so: the issue is then an observer or pipeline change first.
+
+## Proposed exposure
+
+- **Tool:** <a new tool `<name>(<args>)`, or a field or filter on `<existing tool>`>.
+- **Returns:** <the shape: fields and types>.
+- **Limits:** <rows, bytes, time window> (as `docs/MCP.md`'s other tools).
+- **Read-only, and what it can't reveal:** <e.g. hashes and hints only, never a credential>.
+- **Where it runs:** <the API reads Postgres or the object store; or the data has to be written somewhere the API can read first: say where>.
+
+## Acceptance
+
+- [ ] The tool answers <the question> on a test dataset (`api/tests/test_mcp.py`).
+- [ ] It's in `docs/MCP.md`'s table, with its limits.
+- [ ] The coverage-review skill's check that needed it uses it (`references/checks.md`), and the query is tested.
+- [ ] `make check` passes.
+
+---
+Filed by the coverage-review skill (`.claude/skills/coverage-review`), run <YYYY-MM-DD>.
+```

@@ -38,6 +38,65 @@ this checkout; don't rely on memory:
 A finding the code already covers isn't a finding. Drop it, unless what's
 deployed is older than this checkout, in which case say so once.
 
+### Data gaps
+
+**If you can't answer something because the MCP tools don't expose the data,
+that's a finding too: a data gap.** For example:
+- a check you couldn't run;
+- a question the user asks that no tool answers;
+- a shape you couldn't see because a body was cut off;
+- a number you could only guess at.
+
+Don't guess around it. For each data gap:
+1. **Say what you needed and why:** the question, and the decision it would
+   inform.
+2. **Look in the codebase for where that data already exists.** Check what the
+   observer, workers and API compute or keep:
+   - the observer's `/stats` (`aintercept/internal/observer`,
+     `internal/identity/stats.go`);
+   - Envoy's counters;
+   - tables or columns the tools could query but you didn't know about
+     (`schema`);
+   - the registries and catalog in `aintercept/internal/events/`;
+   - the raw files' record kinds (`aintercept/internal/records`);
+   - the pipeline's own state (`ingest_files`, lag);
+   - anything a doc in `docs/` describes that no tool reaches.
+
+   Name the file, function, table or endpoint.
+3. **Say how MCP could expose it:** a new tool, or a field or filter on an
+   existing one, read-only and with limits, like the others (`docs/MCP.md`). If
+   the data isn't kept anywhere, say so: that's an observer or pipeline change,
+   not just exposure.
+
+**Look for gaps in the source, too, not only when you get stuck.** You run
+inside this repository, so the source is the ground truth for what AIntercept
+keeps, and docs can lag. Each run, compare the two sides:
+- **What MCP exposes:** the tools in `api/src/aintercept_api/mcp_server.py`, and
+  what `schema` lists.
+- **What the code keeps or computes that's relevant to coverage:**
+  - fields a record or event carries that no table stores (`canon.Request` in
+    `aintercept/internal/canon`, `events.Event` in `aintercept/internal/events`
+    against `aintercept/internal/pg/schema.sql`);
+  - counters and stats the observer or workers compute (`/stats`, processor
+    stats, identity outcomes, ingest lag);
+  - record kinds in the raw files that no table loads (`aintercept/internal/records`);
+  - what an extractor reads but drops.
+
+Anything that would have sharpened today's findings, or that a check in
+`references/checks.md` works around, is a data gap. Propose the change itself,
+not just the gap:
+- the tool or field;
+- where it would read from;
+- the file to change (`mcp_server.py`, plus the observer or pipeline if the
+  data has to be kept first).
+
+Keep this proportionate. Raise the gaps that mattered to this run, or that a
+check keeps working around, not an inventory of the codebase. The full scan
+goes in the local report.
+
+Data gaps go in the synopsis, under their own heading, after the traffic
+findings.
+
 ## 2. Synopsis
 
 Show the user a short synopsis, most important first. One line per finding:
@@ -69,6 +128,14 @@ For an **endpoint or shape**, the outcomes are:
 | **Leave it** | Catalog: `status: backlog`, with a note on what it carries |
 | **Not today** | Nothing. It comes back next run |
 
+For a **data gap**, the outcomes are:
+
+| Outcome | What you'll do |
+|---|---|
+| **Expose it** | A GitHub issue to expose the data over MCP (step 5, the data-gap form of the template) |
+| **Not needed** | Nothing. Note it in the report so the next run doesn't raise it again unprompted |
+| **Not today** | Nothing. It comes back when a check needs it again |
+
 For other findings:
 - **Analytics events and fields:** merge them into the registry, or **Build it**
   (extract a field as a first-class one).
@@ -90,6 +157,11 @@ Before writing anything, ask:
 - Was there something the user wanted watched that no check covered?
 - Was any check noise today?
 - Is there a finding type to drop, or a threshold to change?
+- Would a new tool or a field on one have made this run better?
+
+  Data that already exists in the codebase but isn't reachable over MCP is a
+  data gap (step 1): bring it into the interview, don't leave it for the
+  retrospective alone.
 
 Also propose changes yourself, from this run. For example:
 - the user ignored three findings of one kind: a filter for that kind;
@@ -106,7 +178,8 @@ leave it out of the PR.
 
 ## 5. Write it up
 
-**Issues, one per "Build it".** Follow `references/issue-template.md` exactly.
+**Issues, one per "Build it" or "Expose it".** Follow `references/issue-template.md` exactly.
+A data gap uses its data-gap form.
 - Search the open issues first (`gh issue list --search`). If one exists, add
   the new evidence as a comment there instead of filing a duplicate.
 - An implementer must be able to do the work from the issue alone, without

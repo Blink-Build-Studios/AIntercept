@@ -146,6 +146,41 @@ FROM counted_calls WHERE day_ns >= $NOW - 86400e9 - ($NOW % 86400e9) GROUP BY 1 
   changed its behaviour; reread the catalog's reason).
 - **Noise:** day-to-day variation.
 
+## C8. What the tools couldn't show
+
+**Goal:** data gaps (SKILL.md, step 1). These aren't queries; they're a
+question to ask at the end of every check: what would have answered this better,
+and does the codebase already have it?
+
+Known places to look first:
+
+| Question | Where the data is | Over MCP today |
+|---|---|---|
+| Why didn't a credential's lookup resolve, per resolver? | The observer's `/stats` (`identity.by_resolver`, `no_resolver`), per pod | `credentials.outcome` per credential only |
+| Is the pipeline behind? | `ingest_files` (`loaded_at` null), `ingest_pods.last_ns` | Yes, with `sql` |
+| What did the sampler drop (cap, repeats)? | The observer's processor stats (`SchemaCapHit`, `SchemaShapeRepeat`) | No |
+| What does Envoy see that never reaches a row (TLS failures, resets, upstream 5xx)? | Envoy's admin counters | No |
+| What's in a response over the observer's buffer (512 KiB)? | Nowhere: the sample and the raw record are cut | No (not kept) |
+
+Then scan the source (SKILL.md, "Look for gaps in the source"). A starting
+point; confirm each in the code, since files move:
+
+```sh
+# What MCP exposes today
+grep -n "@server.tool" -A2 api/src/aintercept_api/mcp_server.py
+# What a call carries, against what calls stores
+grep -n "parquet:" aintercept/internal/canon/canon.go | head -80
+grep -n "CREATE TABLE calls" -A80 aintercept/internal/pg/schema.sql
+# What the observer counts
+grep -rn "json:\"" aintercept/internal/identity/stats.go aintercept/internal/events/processor.go
+# Record kinds in the raw files, against what the flush loads
+grep -n "Kind[A-Z][A-Za-z]* *=" aintercept/internal/records/*.go
+grep -n "case r.Kind ==" aintercept/internal/flush/flush.go
+```
+
+Report a gap only when it mattered to this run's findings, or a check keeps
+working around it, not every time.
+
 ## Changes
 
 (The retrospective adds lines here: date, the check, what changed, why.)

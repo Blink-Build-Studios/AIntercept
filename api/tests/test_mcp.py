@@ -415,4 +415,8 @@ def test_the_skill_is_complete():
     ):
         assert rule in rules, rule
     assert "never edit the Rules section" in skill
+    # A run that can't see what it needs says so, finds where the data is, and can file to expose it.
+    assert "### Data gaps" in skill and "**Expose it**" in skill
+    assert "Look for gaps in the source" in skill and "mcp_server.py" in skill
+    assert "## The data-gap form" in (SKILL / "references" / "issue-template.md").read_text()
     assert ".cache/coverage-review" in skill and ".cache/" in (SKILL.parents[2] / ".gitignore").read_text()
