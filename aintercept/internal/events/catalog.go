@@ -25,6 +25,10 @@ import (
 //   - ignored: reviewed and judged to carry nothing. Silent only at the shapes
 //     listed (the key structures that were reviewed); any other shape is
 //     sampled as ignored_shape_changed.
+//   - counted: seen, never read or stored. The observer doesn't buffer or
+//     parse its bodies and takes no samples; the pipeline writes no calls row,
+//     only a count per credential per day (counted_calls). For high-volume
+//     endpoints that carry nothing about the person; reason says why.
 //
 // Anything the catalog doesn't name is unrecognized and sampled as before.
 // Nothing is presumed known: an endpoint is quiet only at a reviewed shape.
@@ -42,6 +46,7 @@ const (
 	StatusParsed  = "parsed"
 	StatusBacklog = "backlog"
 	StatusIgnored = "ignored"
+	StatusCounted = "counted"
 )
 
 // Sample statuses: which of the report's lists a schema sample belongs to.
@@ -67,7 +72,7 @@ type Endpoint struct {
 	Channel string   `json:"channel"`
 	Status  string   `json:"status"`
 	Note    string   `json:"note,omitempty"`   // backlog: what it carries
-	Reason  string   `json:"reason,omitempty"` // ignored: why
+	Reason  string   `json:"reason,omitempty"` // ignored, counted: why
 	Shapes  []string `json:"shapes,omitempty"` // ignored: the reviewed shapes (ShapeOf)
 
 	segs   []string
@@ -235,6 +240,13 @@ func skeletonPaths(v any, p string, out map[string]bool) {
 	}
 }
 
+// Counted reports whether the request's endpoint is only counted (StatusCounted):
+// no body buffered or parsed, no sample, no calls row.
+func Counted(host, method, path string) bool {
+	e := LookupEndpoint(host, method, path)
+	return e != nil && e.Status == StatusCounted
+}
+
 // ClassifySample places a schema sample on the report's lists: its status
 // (Sample*), and its catalog entry when it has one. keep is false for an
 // ignored endpoint at a reviewed shape, which isn't reported.
@@ -254,6 +266,8 @@ func ClassifySample(host, method, path string, fp *SchemaFingerprint) (status st
 			return "", e, false
 		}
 		return SampleIgnoredShapeChanged, e, true
+	case StatusCounted:
+		return "", e, false // never sampled (samples taken before it was counted)
 	}
 	return SampleUnrecognized, e, true
 }
@@ -299,8 +313,12 @@ func (c *catalogFile) validate() []string {
 			if e.Reason == "" {
 				errs = append(errs, where+": an ignored entry says why (reason)")
 			}
+		case StatusCounted:
+			if e.Reason == "" {
+				errs = append(errs, where+": a counted entry says why (reason)")
+			}
 		default:
-			errs = append(errs, where+": status must be parsed, backlog or ignored")
+			errs = append(errs, where+": status must be parsed, backlog, ignored or counted")
 		}
 	}
 	return errs

@@ -114,6 +114,7 @@ calls, a remote session's events, metrics, config, …) and its **status**:
 | `parsed` | An extractor reads it. | When the extractor missed something (`no_model`, `no_usage`, `no_tools`, `no_conversation`; `no_account` for an account endpoint that didn't name the person). |
 | `backlog` | Known and worth parsing, not parsed yet. `note` says what it carries. | Once per new shape per replica. |
 | `ignored` | Reviewed and judged to carry nothing. `reason` says why; `shapes` lists the shapes reviewed. | Only at a shape not in `shapes`. |
+| `counted` | Seen, never read or stored: no body buffered or parsed, no `calls` row, only a count per credential per day (`docs/COUNTED_ENDPOINTS.md`). `reason` says why. | Never. |
 
 A **shape** is a hash of a sample's body kinds and leaf key paths (`a.b[].c`),
 never its values (`events.ShapeOf`). Nothing the catalog doesn't name is

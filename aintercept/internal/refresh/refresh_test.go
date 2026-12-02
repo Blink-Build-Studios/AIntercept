@@ -706,6 +706,38 @@ func TestRetainDeletesOldFactsAndRollups(t *testing.T) {
 	}
 }
 
+// A counted endpoint's rows go by their newest call (counted_calls.last_ns), like any fact.
+func TestRetainTrimsCountedCalls(t *testing.T) {
+	db := fresh(t)
+	now := time.Unix(0, t0+20*24*hourNS)
+	recent := now.UnixNano() - hourNS
+	for _, r := range []struct {
+		key        string
+		first, end int64
+	}{{"raw/old", t0, t0}, {"raw/straddles", t0, recent}, {"raw/new", recent, recent}} {
+		if _, err := db.Exec(ctx(t), `INSERT INTO counted_calls VALUES ($1 - $1 % `+fmt.Sprint(dayNS)+`, 'e', 'kh', $2, 1, 0, 1, 1, $3, $1)`,
+			r.end, r.key, r.first); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Retain(ctx(t), db, 15, now); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	rows, err := db.Query(ctx(t), "SELECT raw_key FROM counted_calls ORDER BY raw_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		_ = rows.Scan(&k)
+		keys = append(keys, k)
+	}
+	if fmt.Sprint(keys) != "[raw/new raw/straddles]" {
+		t.Fatalf("after retention: %v, want the rows with a call since the cut", keys)
+	}
+}
+
 // A credential's day goes with its last hour: retention deletes the days wholly before the cut and
 // recomputes the day the cut falls in from the hours it keeps.
 func TestRetainTrimsCredDays(t *testing.T) {
