@@ -36,6 +36,9 @@ func WriteTx(ctx context.Context, tx pgx.Tx, pod string, recs []records.Record, 
 			rows.Calls[i].RawKey, rows.Calls[i].RawOffset, rows.Calls[i].RawLen = key, r.Offset, r.Len
 		}
 	}
+	for i := range rows.Counted {
+		rows.Counted[i].RawKey = key // the file's totals: loading it again writes the same row
+	}
 	return rows.write(ctx, tx, pod)
 }
 
@@ -124,6 +127,24 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	accts.conflict = "ON CONFLICT (account_id) DO UPDATE SET " + newestSet("accounts", "email", "name", "org", "codex_plan") +
 		", seen_ns = greatest(accounts.seen_ns, excluded.seen_ns)"
 	stmts = append(stmts, accts)
+
+	// Counted endpoints (§3.5): the file's totals, set (not added), so a
+	// file loaded twice writes the same row.
+	counted := &insert{table: "counted_calls"}
+	ns := r.Counted
+	col(counted, ns, "day_ns", "bigint", func(c *Counted) int64 { return c.Day.UnixNano() })
+	col(counted, ns, "endpoint", "text", func(c *Counted) string { return c.Endpoint })
+	col(counted, ns, "key_hash", "text", func(c *Counted) string { return c.KeyHash })
+	col(counted, ns, "raw_key", "text", func(c *Counted) string { return c.RawKey })
+	col(counted, ns, "calls", "bigint", func(c *Counted) int64 { return c.Calls })
+	col(counted, ns, "errors", "bigint", func(c *Counted) int64 { return c.Errors })
+	col(counted, ns, "request_bytes", "bigint", func(c *Counted) int64 { return c.RequestBytes })
+	col(counted, ns, "response_bytes", "bigint", func(c *Counted) int64 { return c.ResponseBytes })
+	col(counted, ns, "first_ns", "bigint", func(c *Counted) int64 { return c.First })
+	col(counted, ns, "last_ns", "bigint", func(c *Counted) int64 { return c.Last })
+	counted.conflict = "ON CONFLICT (day_ns, endpoint, key_hash, raw_key) DO UPDATE SET " +
+		counted.excluded("day_ns", "endpoint", "key_hash", "raw_key")
+	stmts = append(stmts, counted)
 
 	for _, s := range []struct {
 		table, b string

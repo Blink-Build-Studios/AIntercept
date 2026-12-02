@@ -268,3 +268,46 @@ func TestCatalog_IgnoredShapesWellFormed(t *testing.T) {
 		}
 	}
 }
+
+// Counted is the shipped catalog's counted endpoints, by host, method and path.
+func TestCounted(t *testing.T) {
+	cases := []struct {
+		host, method, path string
+		want               bool
+	}{
+		{"chatgpt.com", "GET", "/backend-api/ps/plugins/list?scope=GLOBAL&limit=200", true},
+		{"chatgpt.com", "GET", "/backend-api/ps/plugins/list?scope=GLOBAL&limit=200&pageToken=x", true},
+		{"ChatGPT.com", "get", "/backend-api/ps/plugins/list", true},
+		{"chatgpt.com", "POST", "/backend-api/ps/plugins/list", false}, // method restricted
+		{"chatgpt.com", "GET", "/backend-api/ps/plugins/installed", false},
+		{"chatgpt.com", "POST", "/backend-api/ps/mcp", false},
+		{"api.openai.com", "GET", "/backend-api/ps/plugins/list", false},
+		{"api.anthropic.com", "POST", "/v1/messages", false},
+	}
+	for _, c := range cases {
+		if got := Counted(c.host, c.method, c.path); got != c.want {
+			t.Errorf("Counted(%s %s %s) = %v, want %v", c.method, c.host, c.path, got, c.want)
+		}
+	}
+	if got := RequestChannel("chatgpt.com", "GET", "/backend-api/ps/plugins/list"); got != "catalog" {
+		t.Errorf("the plugin directory's channel: %q", got)
+	}
+	if got := RequestChannel("chatgpt.com", "POST", "/backend-api/ps/mcp"); got != "catalog" {
+		t.Errorf("the hosted MCP entry still matches after the directory's: %q", got)
+	}
+}
+
+// A counted entry says why; a counted endpoint's samples are never reported.
+func TestCatalog_Counted(t *testing.T) {
+	c, err := loadCatalog([]byte(`{"channels":{"x":""},"endpoints":[{"id":"a","hosts":["h"],"path":"/p","channel":"x","status":"counted"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.validate()) == 0 {
+		t.Error("a counted entry without a reason must fail validation")
+	}
+	withCatalog(t, `{"channels":{"x":""},"endpoints":[{"id":"a","hosts":["h"],"path":"/p","channel":"x","status":"counted","reason":"r"}]}`)
+	if s, e, keep := ClassifySample("h", "GET", "/p", &SchemaFingerprint{Reason: "no_model,no_usage"}); keep || e == nil || e.ID != "a" || s != "" {
+		t.Errorf("a counted endpoint's sample: got (%q, %v, %v), want dropped", s, e, keep)
+	}
+}

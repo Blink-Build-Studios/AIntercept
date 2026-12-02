@@ -13,8 +13,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/process"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
 )
@@ -32,6 +34,9 @@ type Rows struct {
 	Dirty              []Dirty
 	Verdicts           []Verdict
 	Credentials        []Credential
+	// Counted are the calls to counted endpoints (events.StatusCounted), by
+	// endpoint, credential and day: they get no calls row (§3.5).
+	Counted []Counted
 	// ResultIDs are the tool call ids whose results the calls carry back
 	// (detail's results): a step's exit codes are its session's first result
 	// for each of its tool calls, which a later call can carry, so the steps
@@ -51,6 +56,16 @@ type Call struct {
 	// "": none).
 	RawKey            string
 	RawOffset, RawLen int64
+}
+
+// Counted is a counted endpoint's calls ended in one raw file (RawKey: WriteTx;
+// "" for Write), for one credential on one UTC day: a counted_calls row.
+type Counted struct {
+	Day                         time.Time
+	Endpoint, KeyHash, RawKey   string
+	Calls, Errors               int64
+	RequestBytes, ResponseBytes int64
+	First, Last                 int64
 }
 
 // Newest is a value and when it was seen: the newest sighting wins, the
@@ -164,6 +179,7 @@ func Collapse(recs []records.Record) Rows {
 	resultIDs := map[string]bool{}
 	verdicts := map[string]*Verdict{}
 	creds := map[string]*Credential{}
+	counted := map[string]*canon.Request{} // a counted endpoint's calls with an end, by call id
 	var last int64
 
 	account := func(id string, ns int64) *Account {
@@ -234,6 +250,17 @@ func Collapse(recs []records.Record) Rows {
 
 		case r.Kind == records.KindClientEvent:
 			// An analytics event: in the raw files only (§3.2).
+
+		case r.Call != nil && events.Counted(r.Call.Host, r.Call.Method, r.Call.Path):
+			// Only counted (§3.5): no calls row, no rollup marks. A call counts
+			// once, at its end; its start (in this file or another) adds nothing.
+			c := r.Call
+			if c.EndNS != 0 && !c.Synthetic {
+				if cur := counted[c.CallID]; cur == nil || c.EndNS > cur.EndNS {
+					counted[c.CallID] = c
+				}
+			}
+			last = max(last, c.StartNS, c.EndNS)
 
 		case r.Call != nil:
 			c := r.Call
@@ -317,7 +344,33 @@ func Collapse(recs []records.Record) Rows {
 		out.ResultIDs = append(out.ResultIDs, id)
 	}
 	slices.Sort(out.ResultIDs)
+	out.Counted = countCalls(counted)
 	return out
+}
+
+// countCalls totals a flush's counted calls by endpoint, credential and day.
+func countCalls(calls map[string]*canon.Request) []Counted {
+	by := map[string]*Counted{}
+	for _, c := range calls {
+		day := time.Unix(0, c.EndNS).UTC().Truncate(24 * time.Hour)
+		ep := events.LookupEndpoint(c.Host, c.Method, c.Path).ID
+		k := day.Format(time.DateOnly) + "\x00" + ep + "\x00" + c.KeyHash
+		n := by[k]
+		if n == nil {
+			n = &Counted{Day: day, Endpoint: ep, KeyHash: c.KeyHash, First: c.EndNS, Last: c.EndNS}
+			by[k] = n
+		}
+		n.Calls++
+		if c.Status == 0 || c.Status >= 400 || c.Error != "" {
+			n.Errors++
+		}
+		n.RequestBytes += c.RequestBytes
+		n.ResponseBytes += c.ResponseBytes
+		n.First, n.Last = min(n.First, c.EndNS), max(n.Last, c.EndNS)
+	}
+	return sortedBy(by, func(c *Counted) string {
+		return c.Day.Format(time.DateOnly) + "\x00" + c.Endpoint + "\x00" + c.KeyHash
+	})
 }
 
 func sortedBy[K comparable, T any](m map[K]*T, key func(*T) string) []T {

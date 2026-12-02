@@ -179,6 +179,10 @@ type streamState struct {
 	held      int64
 	ip        string
 	synthetic bool
+	// counted: the endpoint catalog only counts this endpoint
+	// (events.StatusCounted): its bodies are never buffered or parsed, only
+	// their sizes kept.
+	counted bool
 	// WebSocket: wsRequested is set by an upgrade request; ws once the server
 	// answers 101, after which body bytes go to the frame decoders.
 	wsRequested bool
@@ -345,6 +349,7 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		st.synthetic = srv.probeMarker != "" &&
 			hmac.Equal([]byte(hdrs[probe.MarkerHeader]), []byte(srv.probeMarker))
 		st.wsRequested = strings.EqualFold(hdrs["upgrade"], "websocket")
+		st.counted = events.Counted(st.host, st.method, st.path)
 		st.keyHash = keyHash
 		st.keyHint = keyHint
 		st.auth = events.AuthIdentityFromHeaders(hdrs)
@@ -421,6 +426,10 @@ func (srv *Server) observeBody(st *streamState, dir events.Direction, phase even
 	case st.ws != nil:
 		// Upgraded WebSocket: decode frames instead of buffering a body.
 		srv.wsFeed(st, dir, b.GetBody())
+	case st.counted && dir == events.DirInbound:
+		st.reqBytes += n // only counted: sizes, never the body
+	case st.counted:
+		st.respBytes += n
 	case dir == events.DirInbound:
 		st.reqBytes += n
 		st.reqBuf, st.reqTrunc = appendCapped(st.reqBuf, b.GetBody(), st.reqTrunc, srv.reqCap(st))

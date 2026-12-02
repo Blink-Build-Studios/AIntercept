@@ -84,6 +84,7 @@ var retained = []struct{ table, old string }{
 	{"cred_minutes", "minute_ns < $1"},
 	{"cred_hours", "hour_ns < $1"},
 	{"cred_days", "day_ns <= $1 - " + fmt.Sprint(dayNS)}, // whole days before the cut; the day it falls in is recomputed
+	{"counted_calls", "last_ns < $1"},
 	{"credentials", "greatest(verified_ns, last_attempt_ns) < $1"},
 	{"ingest_files", "loaded_at < to_timestamp($1::bigint / 1e9)"},
 }

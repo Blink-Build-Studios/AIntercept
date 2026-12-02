@@ -230,7 +230,9 @@ def test_codex_session_requests_carry_its_other_calls(dataset, pg_client_for, wr
     )
     root.turn("2026-11-04T15:56:20", "turn-2", output_tokens=None)
     root.other("2026-11-04T15:55:00", "/backend-api/wham/usage")
-    root.other("2026-11-04T15:55:01", "/backend-api/ps/plugins/list")
+    root.other("2026-11-04T15:55:01", "/backend-api/plugins/featured")
+    # The global plugin directory is only counted (docs/COUNTED_ENDPOINTS.md): no row, no channel count.
+    root.other("2026-11-04T15:55:02", "/backend-api/ps/plugins/list")
     root.other("2026-11-04T17:00:00", "/backend-api/wham/usage")  # after the thread: not its
     client = pg_client_for(dataset)
     r = client.get(f"/api/v1/sessions/{ROOT}/requests")
@@ -247,7 +249,7 @@ def test_codex_session_requests_carry_its_other_calls(dataset, pg_client_for, wr
         if x["kind"] == "model" and x["tokens"] and x["tokens"]["output"] is None and not x["hiddenKind"]
     )
     assert cut["usageMissing"] == "streamCut"
-    assert sorted(x["detail"] for x in rows if x["kind"] in ("usage", "catalog")) == ["ps/plugins/list", "wham/usage"]
+    assert sorted(x["detail"] for x in rows if x["kind"] in ("usage", "catalog")) == ["plugins/featured", "wham/usage"]
     write_sample(client, r, "codex_channels")
 
 

@@ -303,6 +303,18 @@ upgrade the new workers can migrate while the old API pods still serve.
 chain (the workers' DSN, `WORKER_POSTGRES_URL`). The workers, running or not,
 then reload every raw file.
 
+### 3.5 `counted_calls`: endpoints only counted
+
+An endpoint the catalog marks `counted` (`events/endpoints.json`; for example,
+Codex's global plugin directory) gets no `calls` row and no rollup marks. Its
+calls are counted per **raw file**, endpoint, credential and UTC day
+(`day_ns`): calls, errors, request and response bytes, first and last. A call
+counts once, at its end. The row is the file's totals, set and not added, so
+loading a file again writes the same row (§2.2); a credential's day is the sum
+of its rows (`(key_hash, day_ns)` index). The observer never buffers these
+bodies. Retention trims by `last_ns`. Not read by the API yet:
+`docs/COUNTED_ENDPOINTS.md`.
+
 ## 4. Writing: one flush
 
 1. **Collapse duplicates in Go first.** Postgres rejects an upsert that touches

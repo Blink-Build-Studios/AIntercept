@@ -36,6 +36,9 @@ def test_every_table_has_a_reader() -> None:
         # Who each credential belongs to (issue #106): written now so its history is there when the
         # person page's credentials (the follow-up) read it.
         and t != "credentials"
+        # Counted endpoints' counts (docs/COUNTED_ENDPOINTS.md): written now, read when the UI shows
+        # them (issue #131).
+        and t != "counted_calls"
         and not re.search(rf"\b(FROM|JOIN)\s+{t}\b", api)
         and not re.search(rf"\b(FROM|JOIN|UPDATE)\s+{t}\b", go)
     ]

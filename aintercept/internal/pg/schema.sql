@@ -578,6 +578,24 @@ CREATE TABLE account_days (
 CREATE INDEX ON account_days (day_ns);
 
 -- §2 The raw files ingest wrote: when the lister saw each and when a worker loaded it (step 3).
+-- §3.5 Counted endpoints (events/endpoints.json, status "counted"): one raw file's count of a
+-- counted endpoint's calls by credential and UTC day (day_ns: its start, as cred_days), never calls rows. Keyed by the file, so a
+-- reload writes the same totals; a credential's day is the sum of its rows.
+CREATE TABLE counted_calls (
+    day_ns bigint NOT NULL,
+    endpoint text NOT NULL,
+    key_hash text NOT NULL,
+    raw_key text NOT NULL,
+    calls bigint NOT NULL,
+    errors bigint NOT NULL,
+    request_bytes bigint NOT NULL,
+    response_bytes bigint NOT NULL,
+    first_ns bigint NOT NULL,
+    last_ns bigint NOT NULL,
+    PRIMARY KEY (day_ns, endpoint, key_hash, raw_key)
+);
+CREATE INDEX ON counted_calls (key_hash, day_ns);
+
 CREATE TABLE ingest_files (
     key text PRIMARY KEY,
     listed_at timestamptz,

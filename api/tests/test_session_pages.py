@@ -32,7 +32,7 @@ def codex_threads(ds: Dataset) -> None:
     )
     root.turn("2026-11-04T15:56:20", "turn-2", output_tokens=None)
     root.other("2026-11-04T15:55:00", "/backend-api/wham/usage")
-    root.other("2026-11-04T15:55:01", "/backend-api/ps/plugins/list")
+    root.other("2026-11-04T15:55:01", "/backend-api/plugins/featured")
     root.other("2026-11-04T17:00:00", "/backend-api/wham/usage")
     t = Codex(ds, "01a1d00d-0000-7000-8000-0000000title")
     t.post("2026-11-04T18:00:00", "turn-x", {"input": []}, [])

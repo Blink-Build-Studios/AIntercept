@@ -69,3 +69,61 @@ func TestBudgetTracksWebSocketPartialMessage(t *testing.T) {
 		t.Fatalf("after close: held %d", budget.Held())
 	}
 }
+
+// A counted endpoint's bodies are never buffered or parsed (events.StatusCounted):
+// the stream holds nothing, the complete event keeps only the sizes, and no
+// schema sample is taken. An ordinary endpoint's response is still buffered.
+func TestCountedEndpointBuffersNothing(t *testing.T) {
+	budget := membudget.New(1 << 30)
+	sink, schema := &memSink{}, &memSink{}
+	proc := events.NewProcessor(sink, events.ProcessorConfig{BufferSize: 64, Budget: budget, SchemaSink: schema})
+	srv := New(Config{Processor: proc, Budget: budget, InstanceID: "test"})
+	page := []byte(`{"plugins":[{"id":"p1","name":"x"}],"pagination":{"next_page_token":"t"}}`)
+
+	st := &streamState{correlationID: "c-1"}
+	srv.handle(st, &extprocv3.ProcessingRequest{ObservabilityMode: true, Request: &extprocv3.ProcessingRequest_RequestHeaders{
+		RequestHeaders: headers(":authority", "chatgpt.com", ":method", "GET", ":path", "/backend-api/ps/plugins/list?scope=GLOBAL&limit=200"),
+	}})
+	if !st.counted {
+		t.Fatal("the plugin directory is a counted endpoint")
+	}
+	srv.handle(st, &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseHeaders{ResponseHeaders: headers(":status", "200")}})
+	srv.observeBody(st, events.DirOutbound, events.PhaseResponseBodyChunk, respBody(page, false).GetResponseBody())
+	if st.respBuf != nil || budget.Held() != 0 {
+		t.Fatalf("a counted response is never buffered: %d bytes held, buffer %d", budget.Held(), len(st.respBuf))
+	}
+	srv.observeBody(st, events.DirOutbound, events.PhaseResponseBodyChunk, respBody(page, true).GetResponseBody())
+
+	other := &streamState{correlationID: "c-2"}
+	srv.handle(other, &extprocv3.ProcessingRequest{ObservabilityMode: true, Request: &extprocv3.ProcessingRequest_RequestHeaders{
+		RequestHeaders: headers(":authority", "chatgpt.com", ":method", "GET", ":path", "/backend-api/ps/plugins/installed"),
+	}})
+	if other.counted {
+		t.Fatal("the installed plugins are not counted")
+	}
+	srv.handle(other, &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseHeaders{ResponseHeaders: headers(":status", "200")}})
+	srv.observeBody(other, events.DirOutbound, events.PhaseResponseBodyChunk, respBody(page, false).GetResponseBody())
+	if len(other.respBuf) != len(page) {
+		t.Fatalf("an ordinary response is buffered: %d", len(other.respBuf))
+	}
+	srv.observeBody(other, events.DirOutbound, events.PhaseResponseBodyChunk, respBody(nil, true).GetResponseBody())
+	proc.Close()
+
+	var complete *events.Event
+	for i, e := range sink.ev {
+		if e.Phase == events.PhaseComplete && e.CorrelationID == "c-1" {
+			complete = &sink.ev[i]
+		}
+	}
+	if complete == nil || complete.ResponseBytes != 2*len(page) || complete.Status != 200 {
+		t.Fatalf("the counted call's complete event keeps its sizes and status: %+v", complete)
+	}
+	for _, e := range schema.ev {
+		if e.CorrelationID == "c-1" {
+			t.Fatalf("no schema sample for a counted call: %+v", e.SchemaFingerprint)
+		}
+	}
+	if budget.Held() != 0 {
+		t.Fatalf("held %d after completion", budget.Held())
+	}
+}
