@@ -26,14 +26,16 @@ decides.
   (Go, package `intercept`), and `aintercept/examples/python-redact` (Python,
   the raw protocol).
 
-Status: **built for Claude Code and Codex** (Anthropic Messages, OpenAI
-Responses over HTTP and Codex's WebSocket, Chat Completions): every message
-in both directions, before it goes on. The request's new messages, Replace,
-Fetch, Respond and Error; the reply's text piece by piece and its tool calls
+Status: **built for Claude Code, Codex and claude.ai** (Anthropic Messages,
+OpenAI Responses over HTTP and Codex's WebSocket, Chat Completions, and
+claude.ai in a browser or the Claude desktop app): every message in both
+directions, before it goes on. The request's new messages, Replace, Fetch,
+Respond and Error; the reply's text piece by piece and its tool calls
 whole, each decided before the client sees it; and, without content, each
 call's provider settings (options: effort, fast mode, the priority tier),
-decided before it goes upstream. Not yet: ChatGPT and claude.ai on the web,
-whose calls get `OnCallStart` and `OnCallComplete` and go upstream unread.
+decided before it goes upstream. claude.ai has limits of its own (below,
+"claude.ai"). Not yet: ChatGPT on the web, whose calls get `OnCallStart` and
+`OnCallComplete` and go upstream unread.
 
 The first contract, v1, handed an Interceptor whole request bodies and each
 streamed event (`OnMessage`). It has been removed: v2 is the only contract,
@@ -105,7 +107,7 @@ AIntercept works this out per call, without keeping state:
 | OpenAI Responses (Codex over HTTP or WebSocket, the SDKs) | `previous_response_id`: every input item is new | the input items after the last output item (an assistant message, `reasoning`, or any `*_call` item) |
 | OpenAI Chat Completions | n/a | the messages after the last `assistant` message |
 | ChatGPT on the web | the request carries only the new message (the server keeps the conversation) | |
-| claude.ai | the request carries only the new prompt and its attachments | |
+| claude.ai | a send (Connect-RPC `PerformAction`, or the REST `completion`) carries only the new prompt, its attachments and its files: every message is new; a control response (an answer to AskUserQuestion, a permission decision) is a tool result | |
 
 The new messages of a request are usually one user prompt, or the results of
 the tool calls the model just made (sometimes with a user note). Each tool call
@@ -223,7 +225,11 @@ service Interceptor {
   example, change the arguments), or **Respond** (end the reply here with your
   text instead of the tool call). The message is the tool call alone: an
   `ASSISTANT` message whose id is the provider's call id, with one `ToolCall`
-  part.
+  part. A tool the provider runs itself (Anthropic's server tools and MCP
+  connector, OpenAI's hosted tools, every tool on claude.ai) has run, or will,
+  whatever the answer: its call is told all the same, and an answer that
+  would change it is recorded, not applied (below, "Answers that can't change
+  anything").
 - **`OnReply`** fires for the reply's text as it streams, before the client
   sees any of it (below, "Reply text"): **Accept**, **Replace**, **Hold** or
   **Respond**, and `keep` to hold back only a tail. It also tells of each
@@ -296,7 +302,10 @@ As built:
 - **Rewritten**: the newest new user message's last text part becomes "Reply
   with exactly this text and nothing else: " and your text (or, when the new
   messages are only tool results, the last result's text). Every other byte
-  goes as sent. The model usually complies; it isn't guaranteed to.
+  goes as sent. The model usually complies; it isn't guaranteed to. claude.ai
+  is always rewritten (its server keeps the conversation and its reply is on
+  another call): the instruction is stored as the user's prompt, and the
+  client shows it as theirs.
 - A Respond to a request AIntercept can't read, or at a WebSocket's
   `OnCallStart` (the connection's requests come later), is recorded and not
   applied.
@@ -332,8 +341,11 @@ corpus (`TestErrorShapesMatchCorpus`):
 | ChatGPT backend (Codex over HTTP) | `{"detail":…}` (what chatgpt.com sends; `type` isn't used) | | |
 | Gemini | `{"error":{"code":…,"message":…,"status":…}}` (`type` is the status) | | `INVALID_ARGUMENT`; `UNAUTHENTICATED` (401), `PERMISSION_DENIED` (403), `NOT_FOUND` (404), `RESOURCE_EXHAUSTED` (429), `UNAVAILABLE` (503), `INTERNAL` (5xx) |
 | A Codex WebSocket turn (`OnTurnStart`, or `OnRequest` on it) | the Responses API's error event, `{"type":"error","status":…,"error":{"type":…,"code":null,"message":…}}` | | as Responses |
+| claude.ai, Connect-RPC (a unary call: the send) | `{"code":…,"message":…}`, at the code's HTTP status (connectrpc.com/docs/protocol; `type`, when it's a Connect code, is the code) | | by status: `invalid_argument` (400), `unauthenticated` (401), `permission_denied` (403), `not_found` (404), `aborted` (409), `resource_exhausted` (429), `unimplemented` (501), `unavailable` (503), `deadline_exceeded` (504), `internal` (5xx) |
+| claude.ai, Connect-RPC (a stream: StreamTimeline) | HTTP 200, `content-type: application/connect+proto`, the end-of-stream message `{"error":{"code":…,"message":…}}` | | as above |
+| claude.ai, REST (`completion`) | Anthropic's shape. **Unverified**: no claude.ai REST error has been captured | | as Anthropic |
 
-Every response has `content-type: application/json`. A call outside these
+Every response but a Connect stream's has `content-type: application/json`. A call outside these
 APIs (a control-plane endpoint) gets its provider's format. On a WebSocket
 turn the connection stays open: the error event ends the turn, and the next
 one goes on. At a WebSocket's `OnCallStart`, the upgrade itself is refused.
@@ -356,6 +368,22 @@ Enforce only: in observe mode an Error is recorded (`action: refuse`,
 599, or an OnRequest answer with both an Error and a Respond, is an invalid
 answer (`onError`). An Error isn't an answer to the model's reply (`OnReply`,
 `OnToolCall`): end that with a Respond.
+
+### Answers that can't change anything
+
+Some answers would change something that has already happened, or that
+can't change safely. AIntercept records them, with `applied: false` and the
+reason, and goes on as if they had accepted:
+
+| `reason` | What | Answers |
+|---|---|---|
+| `advisory` | A tool call the provider runs itself: Anthropic's `server_tool_use` and `mcp_tool_use` blocks, the Responses API's hosted tool items (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`, `mcp_call`), and every tool call on claude.ai (they all run on its servers). The call is told to `OnToolCall` as any; it goes to the client as it came. | Replace, Respond on `OnToolCall` |
+| `signed` | A device-signed claude.ai send (agent mode: the send carries device signatures, which may cover what it says). An Error applies: the send never goes upstream. | Replace, Respond on `OnRequest` or `OnCallStart` |
+
+The reason is on the verdict row (`reason`) and on `CallRecord.verdicts`, and
+`/stats` counts them per callback and reason (`interceptor.not_applied`, e.g.
+`tool_call:advisory`). In observe mode, where nothing is applied, the rows
+carry the reason too.
 
 ### Reply text
 
@@ -464,7 +492,8 @@ with an Error, `error: "refused by interceptor: <message>"`.
 
 The observer's `/stats` has an `interceptor` block: queued, dropped,
 delivered, failed, decided, decide_failed, unparsed (and its reasons),
-no_new_messages and held_for_identity.
+no_new_messages, held_for_identity and not_applied (by callback and
+reason).
 
 ### What an Interceptor can't see or change
 
@@ -483,7 +512,8 @@ no_new_messages and held_for_identity.
   (counted). In observe, a compressed or JSON reply over 32 MiB (decoded) is
   counted (`reply over the buffer`), not read.
 - Only the first choice of a Chat Completion with several is decided.
-- ChatGPT and claude.ai on the web aren't parsed yet.
+- ChatGPT on the web isn't parsed yet.
+- claude.ai: see its own limits below.
 
 ### Fetch
 
@@ -493,6 +523,68 @@ over 32 MiB isn't available (its size and preview are all there is). Fetch costs
 one more round trip, inside the same deadline. A fetched part can be larger than
 gRPC's default 4 MiB, so an Interceptor that fetches raises its receive limit to
 33 MiB.
+
+## claude.ai
+
+claude.ai in a browser and the Claude desktop app speak two protocols, and
+AIntercept reads both, by path (never by content-type):
+
+- **Connect-RPC** (`/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/…`,
+  binary protobuf with no published schema; the desktop app's, and the
+  browser's since mid-November 2026). A turn is a `PerformAction` (unary)
+  whose send carries the prompt (field 2.3), its inline text attachments
+  and its uploaded files by id; the reply streams on the conversation's
+  `StreamTimeline`, a separate long-lived call (one per open window,
+  reopened every ten minutes or so), not on the send's call. Other actions
+  (the composer's state, a device signature, an interrupt) carry no message:
+  `OnCallStart` only. Read on real traffic: the field numbers are in
+  `aintercept/internal/convo/claudeai.go` and `timeline.go`.
+- **REST** (`POST /api/organizations/<org>/chat_conversations/<id>/completion`,
+  `retry_completion`, `tool_approval`): JSON, with the reply on the same call.
+  The request is read from its known shape (`prompt`, `attachments`, `files`,
+  `parent_message_uuid`, `turn_message_uuids`); **the reply is assumed to be
+  Anthropic Messages events, unverified** (no captured body has one; the
+  tests use synthetic replies, marked so).
+
+The model:
+
+- **Ids are claude.ai's own.** The prompt's message is the user message's id
+  (field 2.1, or `turn_message_uuids.human_message_uuid`); a reply text block's
+  is `<the assistant message's id>:<the block's id>`; a tool call's, its
+  `tool_use` id. The send names the assistant message's id ahead of time
+  (field 2.2), so an Interceptor joins a send to its reply, on whatever call
+  and pod the reply streams, by id.
+- **A control response** is the tool call's result: AskUserQuestion's
+  answers as a JSON object `{"q0": …}` (Replace changes them), a permission
+  decision as its word (Replace can only make it `deny`; the word claude.ai
+  sends for a denial is unverified).
+- **Reply text** grows by deltas, and its full text so far is re-sent now and
+  then, sometimes ahead of the deltas. Both are decided, as one text block: a
+  Replace rewrites the deltas and every later full copy of the block, and
+  moves citations' offsets into the new text. **It rewrites the live view
+  only: the server keeps the original reply**, and shows it to any client
+  that reads the conversation another way (a reload replays it on the
+  timeline, where it's decided again, the same way, by id; but a client that
+  doesn't go through AIntercept, or claude.ai's other read endpoints, get the
+  original). A Respond in reply text replaces the pending text and drops the
+  rest of that message's text; the timeline stays open.
+- **The timeline replays the conversation** when it opens: finished blocks
+  arrive whole and are decided whole (`done`).
+- **Every tool runs on claude.ai's servers**: tool calls (a finished tool
+  block, a control request asking the user to approve one) go to
+  `OnToolCall` as advisory. To stop a tool that needs approval, answer its
+  permission decision (a tool result on the next `PerformAction`) with a
+  Replace to `deny`, or an Error.
+- **Thinking** reaches the client only as summaries: one opaque part per block.
+- **Prompt Replace changes the stored conversation.** The server keeps the
+  replaced prompt, and the timeline echoes it back: the user sees their
+  prompt as replaced.
+- **Device-signed sends** (agent mode) carry signatures that may cover the
+  prompt: a Replace or Respond is recorded with reason `signed`, not applied.
+- **Compression.** Enforce asks for a timeline's envelopes plain (it removes
+  `connect-accept-encoding`); an envelope that comes compressed anyway passes,
+  with the rest of the stream, unevaluated (counted as undecodable). Observe
+  decompresses each envelope.
 
 ## Options
 
@@ -794,8 +886,8 @@ receive limit unless you Fetch; an Interceptor that fetches raises it to
 ## Test matrix
 
 Each row runs per client: Claude Code, Codex over its WebSocket, Codex over
-HTTP, ChatGPT on the web, claude.ai. The first cut covers Claude Code and
-Codex; the web apps follow.
+HTTP, ChatGPT on the web, claude.ai. Claude Code and Codex cover every row;
+ChatGPT on the web follows. claude.ai's rows are listed after the matrix.
 
 | # | Test |
 |---|---|
@@ -843,8 +935,40 @@ Codex; the web apps follow.
 | E4 | Side calls (titles, token counts, quota checks) aren't broken |
 | E5 | Messages stay under the gRPC default 4 MiB, whatever the conversation holds (Fetch replies excepted) |
 
+### claude.ai
+
+Unit and corpus tests (`internal/convo/claudeai_test.go`, `timeline_test.go`,
+`advisory_test.go`; `internal/extproc/claudeai_test.go`; the corpus cases under
+`captures/anthropic/claude-desktop/rpc-*`), and end to end through Envoy
+against the fixture's fake claude.ai (`internal/e2e/interceptor_claudeai_test.go`,
+`make test-interceptor`):
+
+| Rows | claude.ai | End to end |
+|---|---|---|
+| N1, N3 | a send: only its prompt, attachments and files, all new, with claude.ai's ids | |
+| N2 | a control response (AskUserQuestion's answers, a permission decision) arrives as the tool call's result | |
+| N5, N8 | the composer's state, device signatures, interrupts, StreamTimeline requests: `OnCallStart`, no `OnRequest` (counted) | |
+| N9 | a timeline labelled `text/event-stream` is read as Connect envelopes; compressed envelopes in observe | replayed case |
+| R1–R3 | inline attachments by reference over the limit, files by id | |
+| P1 | the send's prompt replaced in place, lengths re-encoded, every other byte as sent; REST's prompt in its JSON | yes (both) |
+| P2 | AskUserQuestion's answers replaced; a decision made `deny` | |
+| P3 | n/a: every tool is claude.ai's (advisory, recorded with `applied: false`) | yes (advisory) |
+| S1, S2 | n/a: synthesized isn't possible (the reply is on another call, and the server keeps the conversation) | |
+| S3, S5 | rewritten, recorded as such; on a signed send recorded with reason `signed` | yes (rewritten; signed) |
+| O3 | Connect's unary error, a stream's end-of-stream error (checked against claude.ai's own in the corpus); REST in Anthropic's shape (unverified) | yes (unary) |
+| T1, T3, T4 | reply text by deltas and full copies, a phrase split across both, citations moved, replays decided whole | yes |
+| E1, E3 | observe; thinking opaque | |
+
+**Needs the owner's live checks** (only the real service can show them):
+whether a Replaced prompt leaves the next turn and the device-signing step
+working; what the desktop app shows for an Error on a send; that the model
+follows a rewritten Respond and the next turn works (S3 live); that an
+envelope sent uncompressed inside a gzip stream is accepted (only needed if
+claude.ai compresses despite the request); the word for a denied permission
+decision; and the REST protocol's reply and error formats, from a capture.
+
 ## Next
 
-- ChatGPT and claude.ai on the web.
+- ChatGPT on the web.
 - The same "what's new" parsing then serves storage: recording each message
   once, instead of every call's full history.

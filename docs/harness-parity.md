@@ -54,8 +54,8 @@ and a long turn's refresh never finished. Costs are dropped (no price table).
 The Claude desktop app and claude.ai in a browser carry a `sessionKey` cookie
 instead of a token: its owner is looked up at `claude.ai/api/account` (case
 [account](../aintercept/internal/events/testdata/captures/anthropic/claude-desktop/account/)),
-the same way as Claude Code's OAuth token. The rest of their traffic isn't
-mapped yet (web and desktop chat are deferred).
+the same way as Claude Code's OAuth token. Their chat reaches the Interceptor
+(below, "claude.ai"); the shaped tables don't map it yet.
 
 ## Sessions and prompts
 
@@ -173,3 +173,25 @@ where the code reads it, not the account's numbers.
 - Codex's drawer: a WebSocket turn opens on its own id; its decoded frames aren't shown yet.
 - A Codex WebSocket turn has no detail (its commands, patches, prompt text): the records assembler reads
   detail from an HTTP call's bodies only (the corpus's WebSocket cases have none; the HTTP case has it).
+
+## claude.ai (the browser and the Claude desktop app)
+
+The Interceptor's claude.ai support (docs/INTERCEPTOR.md, "claude.ai").
+Evidence: the capture, 2026-11-16 to 12-01 (1,122 `PerformAction`,
+631 `StreamTimeline` calls with bodies; 99% from the desktop app), and 34 REST
+completions from a browser, 2026-11-02 to 11-10, captured without bodies (their
+request keys from the schema samples). Shaped tables: not mapped yet; the
+column below is the Interceptor's.
+
+| Concept | Connect-RPC (desktop app; the browser since mid-November) | REST (`…/chat_conversations/<id>/completion`) | Interceptor |
+|---|---|---|---|
+| Transport | `PerformAction` (unary, `application/proto`) carries the send; the reply streams on `StreamTimeline` (Connect server stream, labelled `text/event-stream` or `application/connect+proto`, gzip per envelope), one per open window | one call: JSON request (often gzip-compressed), SSE reply | read by path; envelopes asked for plain |
+| Prompt, attachments, files | send fields 2.3, 2.15 (inline text), 2.4 (file ids) | `prompt`, `attachments[].extracted_content`, `files[]` | `ROLE_USER` text, media; Replace on the prompt |
+| Message ids | send 2.1 (the user's), 2.2 (the assistant's, allocated by `PrepareSend`) | `turn_message_uuids` | claude.ai's own on every message |
+| Model, settings | send 2.57/2.7 `{2: model}`; thinking mode and effort in the conversation's settings | `model`, `effort`, `thinking_mode` | the model in `OnCallStart`; no options yet |
+| Reply text | deltas (`upd.2.2`) and full copies of the block (`ent.5.9`) | Anthropic events (unverified) | decided piece by piece; full copies and citations rewritten |
+| Thinking | summaries only (kind 1 blocks) | — | opaque |
+| Tool calls | tool blocks (kind 3: name, input key/values, result); control requests (approval, AskUserQuestion) | tool_use blocks; `pending_client_action`, `tool_approval` | advisory; the decision is a tool result (Replace to `deny`) |
+| Device signatures | agent-mode sends (2.35/2.37), event signatures (`PerformAction` 21) | — | Replace recorded with reason `signed` |
+| Errors | Connect: unary `{code, message, details}`; stream end-of-stream error | unverified | Error written as each |
+

@@ -29,10 +29,11 @@ raw files hold, the Interceptor's callbacks (contract v2) and the identity
 lookup. Each field the code reads is its own test, named by the case and the
 field, so a failure says which shape broke and where. `make check` runs it.
 
-Web and desktop chat (claude.ai, ChatGPT in a browser) are mostly left out
-of the corpus for now: that work is deferred. The exception is claude.ai's
-account endpoint (`anthropic/claude-desktop/account`), which the claude.ai
-session's identity lookup uses.
+ChatGPT in a browser is left out of the corpus for now: that work is
+deferred. claude.ai's cases are under `anthropic/claude-desktop/`: its account
+endpoint (the claude.ai session's identity lookup), and its Connect-RPC chat
+(`rpc-*`, `error-*-connect`: the Interceptor's claude.ai support). Its REST
+completion has no case yet: no capture holds its body.
 
 ### Adding a case
 
@@ -72,6 +73,13 @@ provider starts the same way: a case for each of its traffic shapes.
      markers kept (`convo.HarnessNotes`, patch headers, exit codes), tool input
      JSON still valid JSON;
    - base64 (images, encrypted reasoning) with the same length of valid base64;
+   - protobuf (claude.ai's Connect-RPC, which has no published schema):
+     walked field by field without one (`capture.Proto`, `capture.Connect`).
+     Printable text is a string, anything else that parses whole is a
+     message, the rest bytes (zeros of its length); strings are replaced as
+     any value, except at the paths `protoPaths` lists (a model, a kind, a
+     built-in tool's name); every length is re-encoded, and a Connect
+     stream's compressed envelopes compressed again;
    - what the provider says about the account: every response header's value
      but the exchange's own (`content-type`, `content-encoding`, `:status`,
      …), even the rate-limit state the code reads (the test needs its header,

@@ -1,0 +1,27 @@
+{
+  "status": 429,
+  "headers": {
+    ":status": "429",
+    "accept-encoding": "xxxx,xxxx",
+    "anthropic-organization-id": "00000000-0000-4000-8000-000000000005",
+    "anthropic-workspace-id": "wrkspc_00XxXxxxXx00XXXxXxXx0XX6",
+    "cf-cache-status": "value_1",
+    "cf-ray": "x00xx00xx00x0x00-XX7",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "value_2",
+    "cross-origin-resource-policy": "value_2",
+    "date": "Xxx, 00 Xxx 0000 00:00:00 XXX",
+    "request-id": "req_000XxXXXXxXxx0XxxXXX0Xx8",
+    "server": "value_3",
+    "server-timing": "x-xxxxxxXxxxxxx9;xxx=000",
+    "strict-transport-security": "xxx-xxx=0000000a; xxxxxxxXxxXxxxxxx",
+    "vary": "value_4",
+    "x-content-type-options": "value_5",
+    "x-robots-tag": "value_6"
+  },
+  "body": "response-body.json",
+  "chunks": [
+    901,
+    0
+  ]
+}

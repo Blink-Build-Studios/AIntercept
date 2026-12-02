@@ -3,7 +3,7 @@
 // paths: tool calls held and answered or replaced, and reply text replaced
 // even when the phrase is split across streamed pieces; and options: fast
 // mode and the priority tier refused with an Error, at call start and per
-// WebSocket turn. Built on package intercept. Not shipped:
+// WebSocket turn; and a request that asks for it refused with an Error. Built on package intercept. Not shipped:
 // test/interceptor's compose builds it.
 package main
 
@@ -37,6 +37,10 @@ func Rules() []intercept.Item {
 		intercept.OnToolCallRequest("", intercept.Matches(bing)).Reply(bong),
 		intercept.OnToolCallRequest("", intercept.Matches(rabbit)).Replace(tricks),
 		intercept.OnResponse(intercept.Contains("swordfish")).Replace(password),
+		// An Error on a request (claude.ai's send gets Connect's own).
+		intercept.OnRequest(intercept.Prompt(intercept.Contains("e2e: refuse " + "this"))).Do(func(*intercept.Message) intercept.Answer {
+			return intercept.Error(403, "", NotHere)
+		}),
 		// Who's calling: the identity the observer resolved, on the verdict row.
 		intercept.OnRequest(intercept.Prompt(intercept.Contains("who am i"))).Do(func(m *intercept.Message) intercept.Answer {
 			p := m.Call.Person
@@ -44,6 +48,9 @@ func Rules() []intercept.Item {
 		}),
 	}
 }
+
+// NotHere is the refusal of a request asking for one.
+const NotHere = "Not here."
 
 // FastNotEnabled is Anthropic's own refusal of fast mode, which Claude Code
 // answers by retrying at standard speed.

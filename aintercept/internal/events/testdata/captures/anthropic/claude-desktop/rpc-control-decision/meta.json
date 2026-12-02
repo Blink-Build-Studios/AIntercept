@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-control-decision",
+  "captured": "2026-11-16",
+  "notes": "claude.ai PerformAction: a control response, the permission decision for a tool call."
+}

@@ -63,6 +63,7 @@ func main() {
 	})
 
 	interceptorRoutes(mux)
+	claudeAIRoutes(mux)
 
 	// Plain HTTP as well, when asked (the Interceptor end-to-end test puts
 	// Envoy in front without TLS).

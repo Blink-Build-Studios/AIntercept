@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // A case is one call, as a directory (docs/PROVIDERS.md, "Adding a case"):
@@ -196,6 +197,8 @@ func (c *Case) Write(dir string) error {
 func ext(body []byte, contentType string) string {
 	t := bytes.TrimSpace(body)
 	switch {
+	case strings.Contains(contentType, "proto") && !json.Valid(body), !utf8.Valid(body), len(body) >= 5 && body[0] <= 3:
+		return ".bin" // protobuf (claude.ai's Connect-RPC), or a Connect stream, whatever its content-type says
 	case strings.Contains(contentType, "event-stream") || bytes.HasPrefix(t, []byte("event:")) || bytes.HasPrefix(t, []byte("data:")):
 		return ".sse"
 	case json.Valid(body):

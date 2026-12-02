@@ -564,9 +564,13 @@ func TestWebSocket(t *testing.T) {
 // Formats it doesn't read, and malformed bodies: not ok, never a panic.
 func TestNotOK(t *testing.T) {
 	cases := []struct{ host, path, body string }{
-		// Endpoints that aren't in this step: ChatGPT and claude.ai on the web, side calls.
+		// Endpoints that aren't in this step: ChatGPT on the web, side calls
+		// (claude.ai's, and a malformed one of its own).
 		{"chatgpt.com", "/backend-api/f/conversation", `{"messages":[{"id":"m","author":{"role":"user"},"content":{"content_type":"text","parts":["hi"]}}]}`},
-		{"claude.ai", "/api/organizations/org/chat_conversations/c/completion", `{"prompt":"hi"}`},
+		{"claude.ai", "/api/organizations/org/chat_conversations/c/title", `{"prompt":"hi"}`},
+		{"claude.ai", "/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PrepareSend", "\x0a\x01x"},
+		{"claude.ai", "/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction", "\x0a\xff"},
+		{"claude.ai", "/api/organizations/org/chat_conversations/c/completion", `not json`},
 		{anthropicHost, "/v1/messages/count_tokens", `{"messages":[{"role":"user","content":"hi"}]}`},
 		{anthropicHost, "/v1/complete", `{"prompt":"hi"}`},
 		{"example.com", "/v1/messages", `{"messages":[{"role":"user","content":"hi"}]}`},

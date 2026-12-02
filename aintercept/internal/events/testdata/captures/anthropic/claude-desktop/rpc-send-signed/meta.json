@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-send-signed",
+  "captured": "2026-11-17",
+  "notes": "claude.ai PerformAction: a device-signed send (agent mode, fields 35/37) with its client tool catalog. A Replace of it is recorded, not applied."
+}

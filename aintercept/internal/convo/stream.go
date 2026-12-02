@@ -25,6 +25,25 @@ type ToolCall struct {
 	// Arguments as JSON; a custom tool's free-form input as a JSON string.
 	Arguments string
 	Custom    bool // a Responses custom_tool_call
+	// Advisory: the provider runs the tool itself (Anthropic's server tools,
+	// OpenAI's hosted tools, every tool on claude.ai), so it has run, or
+	// will, whatever the answer: the call is told to OnToolCall and goes on
+	// as it came.
+	Advisory bool
+}
+
+// advisoryBlock reports whether an Anthropic content block is a tool call
+// the provider runs (a server tool, an MCP connector's tool).
+func advisoryBlock(typ string) bool { return typ == "server_tool_use" || typ == "mcp_tool_use" }
+
+// advisoryItem reports whether a Responses output item is a call to a tool
+// OpenAI runs (a hosted tool).
+func advisoryItem(typ string) bool {
+	switch typ {
+	case "web_search_call", "file_search_call", "code_interpreter_call", "image_generation_call", "mcp_call":
+		return true
+	}
+	return false
 }
 
 // TextPiece asks about a text block's pending text.
@@ -83,8 +102,10 @@ type Stream struct {
 	start []byte // Anthropic: the block's input as it started
 	args  strings.Builder
 
-	text    *textBlock // the text block being decided
-	replyID string     // Anthropic: the message id; Chat: the completion id
+	text       *textBlock // the text block being decided
+	replyID    string     // Anthropic: the message id; Chat: the completion id
+	fixedReply bool       // replyID came from the request (SetReply)
+	tl         *timelineState
 	// Responses: the texts of the blocks a Replace changed, by item id and
 	// content index, for the events and items that repeat them.
 	texts map[string]map[int]string
@@ -110,6 +131,12 @@ type held struct {
 	name       string
 	data, wire []byte
 	text       string // a text piece's text
+	// claude.ai's timeline: the frame repeats text a decision may have
+	// changed (a block's full text, a citation's offset into it), so it is
+	// re-encoded as it goes out (timelineWire); unit is a citation offset's
+	// unit.
+	fix  bool
+	unit int
 }
 
 // NewStream follows a reply in format (FormatAnthropic, FormatResponses or
@@ -117,6 +144,14 @@ type held struct {
 // makes (its SSE event name and JSON data) as the transport carries it.
 func NewStream(format string, frame func(name string, data []byte) []byte, dec Deciders) *Stream {
 	return &Stream{format: format, frame: frame, dec: dec, replaced: map[string][]byte{}, texts: map[string]map[int]string{}}
+}
+
+// SetReply sets the reply's id when the request named it (claude.ai's REST
+// completion): its text blocks' ids are made from it.
+func (s *Stream) SetReply(id string) {
+	if id != "" {
+		s.replyID, s.fixedReply = id, true
+	}
 }
 
 // Feed takes the reply's next event, its SSE event name (or ""), its JSON
@@ -127,8 +162,10 @@ func (s *Stream) Feed(name string, data, raw []byte) []byte {
 		return nil
 	}
 	switch s.format {
-	case FormatAnthropic:
+	case FormatAnthropic, FormatClaudeAIREST:
 		return s.anthropic(name, data, raw)
+	case FormatClaudeAITimeline:
+		return s.timeline(name, data, raw)
 	case FormatResponses:
 		return s.responses(name, data, raw)
 	case FormatChat:
@@ -228,20 +265,21 @@ func (s *Stream) anthropic(name string, data, raw []byte) []byte {
 	h := held{typ: ev.Type, index: ev.Index, name: name, data: data, wire: raw}
 	switch ev.Type {
 	case "message_start":
-		if ev.Message != nil {
+		if ev.Message != nil && !s.fixedReply {
 			s.replyID = ev.Message.ID
 		}
 	case "content_block_start":
 		b := ev.ContentBlock
 		switch {
 		case b == nil:
-		case b.Type == "tool_use" && s.dec.ToolCall != nil:
+		case (b.Type == "tool_use" || advisoryBlock(b.Type)) && s.dec.ToolCall != nil:
 			out := s.endText()
 			if s.ended {
 				return out
 			}
 			s.open, s.index = true, ev.Index
-			s.call = ToolCall{ID: b.ID, Name: b.Name}
+			// claude.ai runs every tool on its servers.
+			s.call = ToolCall{ID: b.ID, Name: b.Name, Advisory: b.Type != "tool_use" || s.format == FormatClaudeAIREST}
 			s.start = clone(b.Input)
 			return append(out, s.hold(ev.Type, ev.Index, name, data, raw)...)
 		case b.Type == "thinking" || b.Type == "redacted_thinking":
@@ -268,6 +306,9 @@ func (s *Stream) decideAnthropic() []byte {
 		tc.Arguments = string(s.start)
 	}
 	a := s.dec.ToolCall(tc)
+	if tc.Advisory {
+		return s.release()
+	}
 	switch a.Verdict {
 	case Replace:
 		var out []byte
@@ -349,7 +390,7 @@ func (s *Stream) responses(name string, data, raw []byte) []byte {
 		var it responsesItemFields
 		_ = json.Unmarshal(ev.Item, &it)
 		switch {
-		case (it.Type == "function_call" || it.Type == "custom_tool_call") && s.dec.ToolCall != nil:
+		case (it.Type == "function_call" || it.Type == "custom_tool_call" || advisoryItem(it.Type)) && s.dec.ToolCall != nil:
 			out := s.endText()
 			if s.ended {
 				return out
@@ -413,7 +454,14 @@ func (s *Stream) decideResponses(item []byte) []byte {
 	if it.Type == "custom_tool_call" {
 		tc.Arguments, tc.Custom = string(it.Input), true
 	}
+	if advisoryItem(it.Type) { // the item is its arguments
+		tc.Name, tc.Arguments, tc.Advisory = firstOf(it.Name, it.Type), string(item), true
+	}
 	a := s.dec.ToolCall(tc)
+	if tc.Advisory {
+		s.items = append(s.items, item)
+		return s.release()
+	}
 	switch a.Verdict {
 	case Replace:
 		newItem, delta := set(item, "arguments", jsonString(a.Arguments)), a.Arguments

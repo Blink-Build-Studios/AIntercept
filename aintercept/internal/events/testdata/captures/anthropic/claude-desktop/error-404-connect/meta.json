@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "error-404-connect",
+  "captured": "2026-11-19",
+  "notes": "claude.ai Connect-RPC unary error: PrepareSend 404, {code, message, details}."
+}

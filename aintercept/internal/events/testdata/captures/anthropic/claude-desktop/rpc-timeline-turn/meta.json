@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-timeline-turn",
+  "captured": "2026-11-29",
+  "notes": "claude.ai StreamTimeline, labelled text/event-stream: a turn's text by deltas and full copies, citations, thinking summaries; some envelopes gzip-compressed."
+}

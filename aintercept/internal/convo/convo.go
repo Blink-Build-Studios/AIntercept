@@ -80,6 +80,13 @@ type Request struct {
 	Prev string
 	// Body is the request body the spans point into.
 	Body []byte
+	// Signed: a claude.ai send carrying device signatures (agent mode). A
+	// change to it is recorded, not applied: the signatures may cover what it
+	// says.
+	Signed bool
+	// Reply is the provider's id for the reply this request will get, when
+	// the request names it (claude.ai allocates it before the send).
+	Reply string
 }
 
 // Message is one turn of the conversation: a prompt, a reply, one tool call,
@@ -88,6 +95,9 @@ type Message struct {
 	Role  Role
 	Parts []Part
 	Index int // position in Messages, from 0
+	// ID is the provider's own id for the message, when it has one (claude.ai):
+	// its id for the Interceptor, the same on every call.
+	ID string
 	// Span is the message's bytes in Body, what Replace rewrites. One message
 	// on the wire can be several here (an Anthropic message holding text and
 	// two tool calls is three), so per format:
@@ -130,6 +140,9 @@ type Part struct {
 	// the user's (Claude Code's mid-turn note, its image placeholders). A
 	// Replace keeps them.
 	pre, post string
+	// set puts new content in place in a body (claude.ai's parts, whose
+	// formats aren't spans of JSON); nil: the part can't be replaced.
+	set func(body []byte, s string) ([]byte, error)
 }
 
 // Span is a range of bytes in Request.Body, [Start, End).
@@ -189,6 +202,7 @@ func (p Parser) ParseReason(host, path string, body []byte) (Request, string) {
 	switch {
 	case format == "":
 		return Request{}, "not a model endpoint"
+	case format == FormatClaudeAIRPC || format == FormatClaudeAITimeline:
 	case !json.Valid(body):
 		return Request{}, "not JSON"
 	}
@@ -231,20 +245,43 @@ func formatOf(host, path string) string {
 		return FormatResponses
 	case host == "api.openai.com" && path == "/v1/chat/completions":
 		return FormatChat
+	case claudeAIHost(host):
+		return claudeAIFormat(path)
 	}
 	return ""
 }
 
-func (p Parser) parse(format string, body []byte) (Request, bool) {
-	top, ok := members(root(body))
-	if !ok {
-		return Request{}, false
+func claudeAIHost(host string) bool {
+	host = strings.ToLower(host)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
 	}
+	return host == "claude.ai"
+}
+
+func (p Parser) parse(format string, body []byte) (Request, bool) {
 	b := &builder{limit: p.InlineLimit}
 	if b.limit <= 0 {
 		b.limit = DefaultInlineLimit
 	}
 	r := Request{Format: format, Body: body}
+	if format == FormatClaudeAIRPC || format == FormatClaudeAITimeline {
+		// The server keeps the conversation: what a request carries is new.
+		if format == FormatClaudeAIRPC && !b.parseClaudeAIRPC(&r) {
+			return Request{}, false
+		}
+		return r.claudeAI(b), true
+	}
+	top, ok := members(root(body))
+	if !ok {
+		return Request{}, false
+	}
+	if format == FormatClaudeAIREST {
+		if !b.parseClaudeAIREST(&r, top) {
+			return Request{}, false
+		}
+		return r.claudeAI(b), true
+	}
 	switch format {
 	case FormatAnthropic:
 		ok = b.anthropic(top)
@@ -274,6 +311,17 @@ func (p Parser) parse(format string, body []byte) (Request, bool) {
 		r.New = append(r.New, i)
 	}
 	return r, true
+}
+
+// claudeAI finishes a claude.ai request: every message is new.
+func (r Request) claudeAI(b *builder) Request {
+	r.Chained = true
+	r.Messages = b.msgs
+	r.New = []int{}
+	for i := range r.Messages {
+		r.New = append(r.New, i)
+	}
+	return r
 }
 
 // builder collects a request's messages, item by item, and where the new ones

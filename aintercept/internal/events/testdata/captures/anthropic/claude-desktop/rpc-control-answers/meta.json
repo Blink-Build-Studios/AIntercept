@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-control-answers",
+  "captured": "2026-11-28",
+  "notes": "claude.ai PerformAction: a control response, AskUserQuestion's answers."
+}

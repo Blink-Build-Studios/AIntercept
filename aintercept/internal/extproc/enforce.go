@@ -55,6 +55,7 @@ const (
 	respToolsSSE                   // hold the event stream's text and tool calls
 	respToolsWhole                 // decide the whole body's text and tool calls
 	respSniff                      // a reply without a content-type, held until its first bytes say what it is
+	respConnect                    // a Connect stream (claude.ai's timeline): envelope by envelope
 )
 
 type enforceState struct {
@@ -67,6 +68,7 @@ type enforceState struct {
 	resp        []byte
 	respHeld    bool
 	sse         sseSplitter
+	connect     connectSplitter
 	// WebSocket with content: decoders per direction (uncompressed frames).
 	wsUp, wsDown *wsframe.Decoder
 	wsContent    bool
@@ -203,7 +205,7 @@ func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingReque
 
 	case *extprocv3.ProcessingRequest_ResponseTrailers:
 		var out []*extprocv3.ProcessingResponse
-		if (e.respHeld || e.mode == respToolsSSE) && !e.denied && !e.ended { // held events end with the trailers
+		if (e.respHeld || e.mode == respToolsSSE || e.mode == respConnect) && !e.denied && !e.ended { // held events end with the trailers
 			out = srv.enforceResponseBody(st, nil, true)
 		}
 		srv.emitComplete(st)
@@ -270,8 +272,11 @@ func (srv *Server) enforceStart(st *streamState, body []byte, hasBody bool) []*e
 				}
 			}
 			if srv.holdsReply(r.Format) {
-				st.icState().replyFormat = r.Format
+				st.icState().replyFormat, st.icState().replyID = r.Format, r.Reply
 				remove = append(remove, "accept-encoding") // replies the observer can read
+				if r.Format == convo.FormatClaudeAITimeline {
+					remove = append(remove, "connect-accept-encoding") // a Connect stream's envelopes plain
+				}
 			}
 		}
 	}
@@ -311,6 +316,9 @@ func (srv *Server) enforceResponseBody(st *streamState, chunk []byte, eos bool) 
 
 	case respSniff:
 		return srv.sniffReply(st, chunk, eos)
+
+	case respConnect:
+		return srv.toolsConnect(st, chunk, eos)
 	}
 	return []*extprocv3.ProcessingResponse{bodyResponse(false, chunk, eos)}
 }
@@ -431,7 +439,7 @@ func (srv *Server) wsDeny(st *streamState, toServer bool, d interceptor.Decision
 func (srv *Server) deny(st *streamState, d interceptor.Decision) []*extprocv3.ProcessingResponse {
 	st.enf.denied = true
 	dn := srv.denial(st, d)
-	st.status = dn.status
+	st.status = dn.wireStatus()
 	st.denyReason = denyReason(d, dn)
 	srv.emitComplete(st)
 	var set []*corev3.HeaderValueOption
@@ -445,7 +453,7 @@ func (srv *Server) deny(st *streamState, d interceptor.Decision) []*extprocv3.Pr
 	}
 	return []*extprocv3.ProcessingResponse{{
 		Response: &extprocv3.ProcessingResponse_ImmediateResponse{ImmediateResponse: &extprocv3.ImmediateResponse{
-			Status:  &typev3.HttpStatus{Code: typev3.StatusCode(dn.status)},
+			Status:  &typev3.HttpStatus{Code: typev3.StatusCode(dn.wireStatus())},
 			Headers: &extprocv3.HeaderMutation{SetHeaders: set},
 			Body:    dn.body(),
 			Details: details,
@@ -469,10 +477,13 @@ func (srv *Server) denial(st *streamState, d interceptor.Decision) denial {
 	if status == 0 {
 		status = 403
 	}
-	dn := denial{status: status, reason: d.Reason, errType: d.ErrorType, host: st.host, path: st.path}
+	dn := denial{status: status, reason: d.Reason, errType: d.ErrorType, host: st.host, path: st.path,
+		stream: isConnectStream(st.reqHeaders["content-type"])}
 	if d.Action != interceptor.Refuse {
 		dn.code = "blocked_by_policy"
 		switch dn.format() {
+		case formatConnect:
+			dn.errType = "permission_denied"
 		case events.APIGemini:
 			dn.errType = "PERMISSION_DENIED"
 		case events.APIOpenAIResponses, events.APIOpenAIChat, events.APIChatGPTBackend:

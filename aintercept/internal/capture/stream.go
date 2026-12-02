@@ -307,8 +307,8 @@ func (a *Anonymizer) Path(p string) string {
 	path, query, hasQuery := strings.Cut(p, "?")
 	segs := strings.Split(path, "/")
 	for i, s := range segs {
-		if s == "" || pathWord(s) {
-			continue
+		if s == "" || pathWord(s) || i == 2 && segs[1] == "claudeai-rpc" && rpcName(s) || i == 3 && segs[1] == "claudeai-rpc" {
+			continue // claude.ai's Connect-RPC service and method: the API's own names
 		}
 		segs[i] = a.tokens(s, a.Text)
 	}
@@ -341,6 +341,16 @@ func (a *Anonymizer) Path(p string) string {
 }
 
 // pathWord is a path segment that names the endpoint: lowercase words, no digits run.
+// rpcName is a Connect-RPC service's name (anthropic.bard.api.v1alpha.ConversationService).
+func rpcName(s string) bool {
+	for _, w := range strings.Split(s, ".") {
+		if w == "" || strings.Trim(w, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+			return false
+		}
+	}
+	return strings.HasSuffix(s, "Service")
+}
+
 func pathWord(s string) bool {
 	if len(s) > 32 || reToken.FindString(s) == s && len(s) >= 8 {
 		return false
