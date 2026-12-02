@@ -78,11 +78,15 @@ spec:
             # (docs/PRODUCTION.md §5d).
             - { name: AINTERCEPT_AUTH_JWT_HEADER, value: {{ .jwtHeader | quote }} }
             - { name: AINTERCEPT_AUTH_JWKS_URL, value: {{ .jwksUrl | quote }} }
-            - { name: AINTERCEPT_AUTH_AUDIENCE, value: {{ .audience | quote }} }
+            - { name: AINTERCEPT_AUTH_AUDIENCE, value: {{ (kindIs "slice" .audience | ternary (join "," .audience) .audience) | quote }} }
             {{- if .issuer }}
             - { name: AINTERCEPT_AUTH_ISSUER, value: {{ .issuer | quote }} }
             {{- end }}
             {{- end }}
+            {{- end }}
+            {{- if .Values.api.mcp.enabled }}
+            # The MCP server at /mcp (docs/MCP.md), behind the check above.
+            - { name: AINTERCEPT_MCP_ENABLED, value: "true" }
             {{- end }}
           ports:
             - { name: http, containerPort: 8787 }

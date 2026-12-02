@@ -1,0 +1,151 @@
+# Checks
+
+What step 1 runs. Each check has a goal, how to run it, and what's signal and
+what's noise. The retrospective (step 4) can add, change or drop checks here.
+Note each change under "Changes" with the run that prompted it.
+
+Conventions:
+- **Window:** the last 24 hours (`$NOW - 86400e9` to `$NOW`, Unix ns) against
+  the 7 days before. Get `$NOW` from `SELECT (extract(epoch from now())*1e9)::bigint`.
+- **Paths:** compare normalized paths: ids replaced (`regexp_replace(split_part(path, '?', 1), '[0-9a-f-]{20,}|[A-Za-z0-9_-]{24,}', '{id}', 'g')`).
+- **Limits:** `sql` returns 500 rows, so aggregate in SQL; don't page raw rows.
+- **Content:** look at structure, never values. `raw_read` only when a shape
+  can't be understood from samples, and nothing from it goes into an issue.
+
+## C1. Endpoints the catalog doesn't name
+
+**Goal:** new endpoints, or renamed ones.
+
+```sql
+WITH recent AS (
+  SELECT host, method, <normalized path> AS p, count(*) n, count(DISTINCT key_hash) creds,
+         min(start_ns) first_ns
+  FROM calls WHERE kind = 'unknown' AND start_ns >= $NOW - 86400e9 GROUP BY 1, 2, 3),
+before AS (
+  SELECT DISTINCT host, method, <normalized path> AS p FROM calls
+  WHERE kind = 'unknown' AND start_ns >= $NOW - 8*86400e9 AND start_ns < $NOW - 86400e9)
+SELECT r.*, b.p IS NULL AS new FROM recent r LEFT JOIN before b USING (host, method, p)
+ORDER BY new DESC, n DESC;
+```
+
+Then `schema_samples` for the window, filtered by host or path, to see each
+one's shape (`status: unrecognized`, no `catalog_id`).
+
+- **Signal:** a new path on a known host; a known path on a new host; a client
+  moving to a new version of an endpoint (`/v1/x` → `/v2/x`).
+- **Noise:** the probe (`synthetic`); one-off 404s from a client's typo (one
+  credential, one call).
+
+## C2. New shapes of known endpoints
+
+**Goal:** a known endpoint whose fields changed.
+
+`schema_samples` for the window, then:
+- `status: backlog` with a `shape` not seen in the 7 days before: new fields on
+  a channel we don't parse yet;
+- `status: ignored_shape_changed`: an ignored endpoint now looks different;
+  review whether it still carries nothing;
+- `status: unrecognized` with a `catalog_id` (a **parsed** endpoint with a gap):
+  `reason` names what the extractor missed (`no_model`, `no_usage`, `no_tools`,
+  `no_conversation`, `no_account`).
+
+Compare key paths between the old and new shapes; report the added and removed
+ones.
+
+- **Signal:** a parsed endpoint with a gap (a regression or a new format: the
+  highest priority); new fields on `session_events`, `content`, `browser` or
+  `model` channels.
+- **Noise:** shapes that differ only in map-style keys (a repository or file
+  name used as a key, such as `current_branches.<repo>`). Report the pattern
+  once, not each shape.
+
+## C3. Analytics events and fields
+
+**Goal:** what the registries don't know yet.
+
+`schema_samples` with `reason: new_client_event` (unknown event names) and
+`new_client_event_fields` (`new_fields` on known events). Group by source
+(Claude Code, claude.ai, Codex, ChatGPT web, OTel) and event name.
+
+- **Signal:** a new event family (a new prefix); new fields that name a model,
+  a tool, a file, a cost or an identity.
+- **Noise:** none to filter. Every event goes to the registry merge. Only ask
+  about the ones worth a first-class field.
+
+## C4. Credentials no resolver takes
+
+**Goal:** calls that can't be attributed to a person.
+
+```sql
+SELECT credential_type, provider, host, client, outcome, count(*) creds, max(last_attempt_ns) last
+FROM credentials WHERE outcome IN ('no_lookup', 'invalid', 'refused', 'challenged')
+  AND coalesce(last_attempt_ns, first_ns) >= $NOW - 86400e9
+GROUP BY 1, 2, 3, 4, 5 ORDER BY creds DESC;
+```
+
+And their volume:
+
+```sql
+SELECT cr.credential_type, c.host, c.kind, count(*) calls
+FROM calls c JOIN credentials cr USING (key_hash)
+WHERE c.start_ns >= $NOW - 86400e9 AND cr.account_id IS NULL GROUP BY 1, 2, 3 ORDER BY calls DESC;
+```
+
+- **Signal:** a new `credential_type` (a key prefix such as `sk-ant-xyz`) with
+  model calls; `refused` or `invalid` growing for a type that resolved before (a
+  provider changed its account endpoint).
+- **Noise:** `unreachable` spikes (provider outages); a single credential.
+
+## C5. Clients, versions, models
+
+**Goal:** who is calling with what.
+
+```sql
+SELECT source, client_mode, client_version, count(*) calls, count(DISTINCT key_hash) creds, min(start_ns) first_ns
+FROM calls WHERE start_ns >= $NOW - 86400e9 GROUP BY 1, 2, 3 ORDER BY first_ns DESC LIMIT 100;
+```
+
+The same for `model`, for `inference` calls. Flag what has no rows in the 7
+days before.
+
+- **Signal:** a new client (`source` empty on model calls: a harness AIntercept
+  doesn't tag); a new model family; a client version that coincides with a C2
+  or C6 finding.
+- **Noise:** patch versions on their own.
+
+## C6. Errors and protocols
+
+**Goal:** breakage and protocol moves.
+
+```sql
+SELECT host, kind, status / 100 AS class, error, transport, count(*)
+FROM calls WHERE start_ns >= $NOW - 86400e9 AND (status >= 400 OR status IS NULL OR error IS NOT NULL)
+GROUP BY 1, 2, 3, 4, 5 ORDER BY 6 DESC LIMIT 100;
+```
+
+Compare each group's share of its host's calls with the 7 days before. Also the
+`transport` mix per host and kind (HTTP, SSE, WebSocket): a client moving a
+channel to a new transport.
+
+- **Signal:** a status class that grew (more than double, at least 20 calls);
+  errors with an empty or non-JSON body on model calls; a new transport for a
+  `model` or `session_events` channel.
+- **Noise:** 429s at a plan's limit; 401s from one expired credential.
+
+## C7. Counted endpoints
+
+**Goal:** whether counting still saves what it should. Only if this build has
+`counted_calls` (`schema` lists it).
+
+```sql
+SELECT endpoint, sum(calls) calls, sum(response_bytes) bytes, count(DISTINCT key_hash) creds
+FROM counted_calls WHERE day_ns >= $NOW - 86400e9 - ($NOW % 86400e9) GROUP BY 1 ORDER BY calls DESC;
+```
+
+- **Signal:** a counted endpoint whose volume changed tenfold (the client
+  changed its behaviour; reread the catalog's reason).
+- **Noise:** day-to-day variation.
+
+## Changes
+
+(The retrospective adds lines here: date, the check, what changed, why.)

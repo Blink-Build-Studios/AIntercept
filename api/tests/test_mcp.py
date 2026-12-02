@@ -1,0 +1,418 @@
+"""The MCP server (aintercept_api.mcp_server, docs/MCP.md): its read-only tools over a dataset in
+Postgres and its raw files, and /mcp itself: off by default, behind the identity check (or a
+development token), never both or neither."""
+
+import base64
+import gzip
+import http.server
+import json
+import pathlib
+import re
+import threading
+import urllib.parse
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from aintercept_api import mcp_server
+from aintercept_api.app import create_app
+from aintercept_api.auth import AuthConfig, Verifier
+from aintercept_api.mcp_server import Tools
+from aintercept_api.objects import LocalSource, S3Source
+from tests.builders import ClaudeCode
+from tests.conftest import FROZEN_NOW, FROZEN_QUERY_ID, PgDataset, pg_admin
+from tests.test_ui_and_auth import AUDIENCE, HEADER, ISSUER, FakeJWKS, keys, token  # noqa: F401 (fixture)
+
+S1 = "11111111-1111-4111-8111-111111111111"
+DEV = "d" * 40
+
+
+@pytest.fixture
+def pg(dataset):
+    cc = ClaudeCode(dataset, S1)
+    cc.call("2026-11-04T09:01:00")
+    cc.call("2026-11-04T09:02:00")
+    root = dataset.write()
+    root.mkdir(parents=True, exist_ok=True)
+    p = PgDataset(pg_admin(), root)
+    yield p
+    p.close()
+
+
+@pytest.fixture
+def tools(pg):
+    return Tools(pg.dsn, LocalSource(pg.raw), "")
+
+
+# ── sql, schema ───────────────────────────────────────────────────────────────
+
+
+def test_sql_reads(tools):
+    r = tools.sql("SELECT count(*) AS n, min(host) AS host FROM calls WHERE host LIKE '%anthropic%'")
+    assert r["columns"] == ["n", "host"] and r["rows"][0][0] >= 2 and r["rows"][0][1] == "api.anthropic.com"
+    assert r["truncated"] is False
+
+
+def test_sql_caps_rows(tools):
+    r = tools.sql("SELECT g FROM generate_series(1, 1000) g")
+    assert len(r["rows"]) == mcp_server.ROW_CAP and r["truncated"] and "truncated" in r["note"]
+    assert len(tools.sql("SELECT g FROM generate_series(1, 1000) g", row_cap=7)["rows"]) == 7
+    assert len(tools.sql("SELECT g FROM generate_series(1, 1000) g", row_cap=10**9)["rows"]) == mcp_server.ROW_CAP
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "INSERT INTO ingest_pods (incarnation) VALUES ('mcp')",
+        "UPDATE calls SET status = 0",
+        "DELETE FROM calls",
+        "CREATE TABLE mcp_was_here (x int)",
+        "DROP TABLE calls",
+        "SELECT 1; DELETE FROM calls",  # more than one statement
+        "COMMIT",
+    ],
+)
+def test_sql_never_writes(tools, pg, query):
+    before = tools.sql("SELECT count(*) FROM calls")["rows"][0][0]
+    with pytest.raises(psycopg.Error):
+        r = tools.sql(query)
+        if query == "COMMIT":  # ends nothing: the next statement is still refused a write
+            assert r["rows"] == []
+            tools.sql("DELETE FROM calls")
+    assert tools.sql("SELECT count(*) FROM calls")["rows"][0][0] == before
+    assert tools.sql("SELECT to_regclass('mcp_was_here')")["rows"][0][0] is None
+
+
+def test_sql_times_out(tools, monkeypatch):
+    monkeypatch.setattr(mcp_server, "STATEMENT_TIMEOUT_MS", 200)
+    with pytest.raises(psycopg.errors.QueryCanceled):
+        tools.sql("SELECT pg_sleep(5)")
+
+
+def test_sql_values_are_json(tools):
+    r = tools.sql("SELECT now() AS t, '{\"a\":1}'::jsonb AS j, '\\x0102'::bytea AS b, 1.5::numeric AS n")
+    json.dumps(r)  # serializable
+    t, j, b, n = r["rows"][0]
+    assert isinstance(t, str) and j == {"a": 1} and b == base64.b64encode(b"\x01\x02").decode() and n == "1.5"
+
+
+def test_schema(tools):
+    tables = {t["table"]: t for t in tools.schema()["tables"]}
+    cols = {c["name"]: c for c in tables["calls"]["columns"]}
+    assert {"call_id", "host", "path", "kind", "raw_key", "raw_offset", "raw_len"} <= cols.keys()
+    assert cols["call_id"]["nullable"] is False and cols["call_id"]["type"] == "text"
+
+
+# ── the raw files ─────────────────────────────────────────────────────────────
+
+
+def test_raw_list_and_read(tools):
+    key, offset, length, corr = tools.sql(
+        "SELECT raw_key, raw_offset, raw_len, correlation_id FROM calls WHERE raw_key IS NOT NULL LIMIT 1"
+    )["rows"][0]
+    day, hour = key.split("/")[1:3]
+    listed = tools.raw_list(day)
+    assert key in [f["key"] for f in listed["files"]] and listed["next_after"] == listed["files"][-1]["key"]
+    assert key in [f["key"] for f in tools.raw_list(day, hour)["files"]]
+    assert tools.raw_list(day, after=listed["next_after"])["files"] == []
+
+    whole = tools.raw_read(key)
+    assert whole["records"] and all(isinstance(r, dict) for r in whole["records"])
+    mine = tools.raw_read(key, correlation_id=corr)
+    assert mine["records"] and all(corr in json.dumps(r) for r in mine["records"])
+    member = tools.raw_read(key, offset=offset, length=length)  # the call's own gzip member
+    assert member["records"] and all(corr in json.dumps(r) for r in member["records"])
+
+    page = tools.raw_read(key, limit=1)
+    assert len(page["records"]) == 1 and page["more"] is (len(whole["records"]) > 1)
+    if page["more"]:
+        assert tools.raw_read(key, skip=page["next_skip"], limit=1)["records"] == whole["records"][1:2]
+
+
+@pytest.mark.parametrize("bad", [{"day": "2026-13-01"}, {"day": "yesterday"}, {"day": "2026-11-04", "hour": "9"}])
+def test_raw_list_checks_its_arguments(tools, bad):
+    with pytest.raises(ValueError):
+        tools.raw_list(**bad)
+
+
+def test_raw_read_only_reads_raw_files(tools):
+    for key in ("schema-samples/x.ndjson.gz", "../etc/passwd", "secrets/k"):
+        with pytest.raises(ValueError, match="raw file"):
+            tools.raw_read(key)
+
+
+def test_raw_read_decodes_recorded_bodies(tmp_path):
+    body = gzip.compress(b'{"usage":{"input_tokens":5}}')
+    rows = [
+        {
+            "correlation_id": "c1",
+            "phase": "response_body_chunk",
+            "body_b64": base64.b64encode(body).decode(),
+            "headers": {"content-encoding": "gzip"},
+        },
+        {"correlation_id": "c1", "phase": "request_body_chunk", "body_b64": base64.b64encode(b"\x00\xff\xfe").decode()},
+        {"correlation_id": "c2", "phase": "complete"},
+    ]
+    name = "raw/2026-11-04/09/pod/1-000001.ndjson.gz"
+    (tmp_path / name).parent.mkdir(parents=True)
+    (tmp_path / name).write_bytes(gzip.compress("\n".join(json.dumps(r) for r in rows).encode()))
+    got = Tools("unused", LocalSource(tmp_path), "").raw_read(name, correlation_id="c1")["records"]
+    assert got[0]["body_text"] == '{"usage":{"input_tokens":5}}' and "body_b64" not in got[0]
+    assert "body_b64" in got[1] and "body_note" in got[1]  # binary: left as is
+    assert len(got) == 2
+
+
+class FakeS3(http.server.BaseHTTPRequestHandler):
+    """ListObjectsV2 and GetObject, as S3 answers them (the namespace, a page of keys)."""
+
+    objects = {
+        "p/raw/2026-11-04/09/a.ndjson.gz": b"A",
+        "p/raw/2026-11-04/09/b.ndjson.gz": b"BB",
+        "p/raw/2026-11-05/00/c.ndjson.gz": b"C",
+    }
+
+    def do_GET(self):  # noqa: N802
+        url = urllib.parse.urlparse(self.path)
+        q = dict(urllib.parse.parse_qsl(url.query))
+        assert self.headers["Authorization"].startswith("AWS4-HMAC-SHA256 Credential=ak/")
+        if q.get("list-type") == "2":
+            keys = sorted(k for k in self.objects if k.startswith(q["prefix"]) and k > q.get("start-after", ""))
+            keys = keys[: int(q["max-keys"])]
+            items = "".join(f"<Contents><Key>{k}</Key><Size>{len(self.objects[k])}</Size></Contents>" for k in keys)
+            body = (
+                f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{items}</ListBucketResult>'.encode()
+            )
+        else:
+            body = self.objects[urllib.parse.unquote(url.path.split("/", 2)[2])]
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def test_s3_source_lists_and_gets():
+    srv = http.server.HTTPServer(("127.0.0.1", 0), FakeS3)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        s3 = S3Source(
+            "bkt",
+            "us-east-1",
+            endpoint=f"http://127.0.0.1:{srv.server_port}",
+            access_key="ak",
+            secret_key="sk",  # noqa: S106 (a fake server)
+        )
+        assert s3.list_keys("p/raw/2026-11-04/") == [
+            ("p/raw/2026-11-04/09/a.ndjson.gz", 1),
+            ("p/raw/2026-11-04/09/b.ndjson.gz", 2),
+        ]
+        assert s3.list_keys("p/raw/2026-11-04/", after="p/raw/2026-11-04/09/a.ndjson.gz") == [
+            ("p/raw/2026-11-04/09/b.ndjson.gz", 2)
+        ]
+        assert s3.list_keys("p/raw/", limit=1) == [("p/raw/2026-11-04/09/a.ndjson.gz", 1)]
+        assert s3.get("p/raw/2026-11-04/09/b.ndjson.gz") == b"BB"
+        assert Tools("unused", s3, "p/").raw_list("2026-11-05")["files"] == [
+            {"key": "p/raw/2026-11-05/00/c.ndjson.gz", "bytes": 1}
+        ]
+    finally:
+        srv.shutdown()
+
+
+def test_tools_need_an_object_store(pg):
+    t = Tools(pg.dsn, None, "")
+    with pytest.raises(ValueError, match="object store"):
+        t.raw_list("2026-11-04")
+
+
+# ── schema samples, catalog ───────────────────────────────────────────────────
+
+
+def sample(host, path, reason="no_model,no_usage"):
+    return {
+        "host": host,
+        "method": "GET",
+        "path": path,
+        "status": 200,
+        "schema_fingerprint": {"reason": reason, "response": {"kind": "json", "skeleton": {"a": "int"}}},
+    }
+
+
+def test_schema_samples(tmp_path):
+    for hour, lines in (
+        ("09", [sample("api.anthropic.com", "/v1/new"), sample("chatgpt.com", "/x")]),
+        ("10", [sample("api.anthropic.com", "/v1/other", "new_client_event")]),
+    ):
+        d = tmp_path / "pre" / "schema-samples" / "dt=2026-11-04" / f"hour={hour}" / "instance=i"
+        d.mkdir(parents=True)
+        (d / "1.ndjson.gz").write_bytes(gzip.compress("\n".join(json.dumps(x) for x in lines).encode()))
+    t = Tools("unused", LocalSource(tmp_path), "pre/")
+    got = t.schema_samples("2026-11-04T09", "2026-11-04T10")
+    assert [s["path"] for s in got["samples"]] == ["/v1/new", "/x", "/v1/other"] and got["files_read"] == 2
+    assert [s["path"] for s in t.schema_samples("2026-11-04T09", "2026-11-04T10", host="chatgpt.com")["samples"]] == [
+        "/x"
+    ]
+    assert [
+        s["path"] for s in t.schema_samples("2026-11-04T09", "2026-11-04T10", reason="client_event")["samples"]
+    ] == ["/v1/other"]
+    assert len(t.schema_samples("2026-11-04T09", "2026-11-04T10", limit=1)["samples"]) == 1
+    assert t.schema_samples("2026-11-04T09", "2026-11-04T09", path_contains="other")["samples"] == []
+    for since, until in (("2026-11-04T10", "2026-11-04T09"), ("2026-11-01T00", "2026-11-10T00"), ("nope", "")):
+        with pytest.raises(ValueError):
+            t.schema_samples(since, until)
+
+
+def test_catalog():
+    c = Tools("unused", None, "").catalog()
+    ids = {e["id"] for e in c["endpoints"]}
+    assert "anthropic.messages" in ids and "model" in c["channels"]
+
+
+# ── /mcp ──────────────────────────────────────────────────────────────────────
+
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}},
+}
+ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+def mcp_app(store, env, **kwargs):
+    return create_app(store=store, clock=lambda: FROZEN_NOW, query_id=lambda: FROZEN_QUERY_ID, mcp_env=env, **kwargs)
+
+
+def call(c, headers, method, params=None, id_=2):
+    r = c.post(
+        "/mcp",
+        headers={**ACCEPT, **headers},
+        json={"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}},
+    )
+    return r
+
+
+def test_mcp_is_off_by_default(pg):
+    store = pg.store()
+    try:
+        with TestClient(mcp_app(store, {})) as c:
+            assert c.post("/mcp", headers=ACCEPT, json=INIT).status_code in (404, 405)
+    finally:
+        store.close()
+
+
+def test_mcp_with_a_dev_token(pg):
+    store = pg.store()
+    try:
+        with TestClient(mcp_app(store, {"AINTERCEPT_MCP_ENABLED": "true", "AINTERCEPT_MCP_DEV_TOKEN": DEV})) as c:
+            assert c.post("/mcp", headers=ACCEPT, json=INIT).status_code == 401
+            assert (
+                c.post("/mcp", headers={**ACCEPT, "Authorization": "Bearer " + "x" * 40}, json=INIT).status_code == 401
+            )
+            auth = {"Authorization": "Bearer " + DEV}
+            r = c.post("/mcp", headers={**ACCEPT, **auth}, json=INIT)
+            assert r.status_code == 200 and r.json()["result"]["serverInfo"]["name"] == "aintercept"
+            names = {t["name"] for t in call(c, auth, "tools/list").json()["result"]["tools"]}
+            assert names == {"sql", "schema", "raw_list", "raw_read", "schema_samples", "catalog"}
+            res = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT 41 + 1 AS answer"}})
+            out = res.json()["result"]
+            assert not out.get("isError") and out["structuredContent"]["rows"] == [[42]]
+            bad = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "DELETE FROM calls"}})
+            assert bad.json()["result"]["isError"] is True
+    finally:
+        store.close()
+
+
+def test_mcp_behind_the_identity_check(pg, keys):  # noqa: F811
+    store = pg.store()
+    cfg = AuthConfig(
+        header=HEADER, jwks_url="https://unused.example/certs", audience=f"ui-aud,{AUDIENCE}", issuer=ISSUER
+    )
+    try:
+        app = mcp_app(store, {"AINTERCEPT_MCP_ENABLED": "1"}, auth=Verifier(cfg, jwks=FakeJWKS(keys[0])))
+        with TestClient(app) as c:
+            assert c.post("/mcp", headers=ACCEPT, json=INIT).status_code == 401
+            assert c.post("/mcp", headers={**ACCEPT, HEADER: token(keys[1])}, json=INIT).status_code == 401
+            assert c.post("/mcp", headers={**ACCEPT, HEADER: token(keys[0], aud="other")}, json=INIT).status_code == 401
+            # The /mcp app's audience, beside the UI's.
+            r = c.post("/mcp", headers={**ACCEPT, HEADER: token(keys[0])}, json=INIT)
+            assert r.status_code == 200 and r.json()["result"]["serverInfo"]["name"] == "aintercept"
+            assert c.get("/api/v1/status", headers={HEADER: token(keys[0], aud="ui-aud")}).status_code == 200
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    ("env", "auth", "match"),
+    [
+        ({"AINTERCEPT_MCP_ENABLED": "1"}, False, "needs identity verification"),
+        ({"AINTERCEPT_MCP_ENABLED": "1", "AINTERCEPT_MCP_DEV_TOKEN": DEV}, True, "unset it"),
+        ({"AINTERCEPT_MCP_ENABLED": "1", "AINTERCEPT_MCP_DEV_TOKEN": "short"}, False, "at least 32"),
+    ],
+)
+def test_mcp_refuses_to_start(pg, keys, env, auth, match):  # noqa: F811
+    store = pg.store()
+    cfg = AuthConfig(header=HEADER, jwks_url="https://unused.example/certs", audience=AUDIENCE, issuer=ISSUER)
+    try:
+        with pytest.raises(ValueError, match=match):
+            mcp_app(store, env, auth=Verifier(cfg, jwks=FakeJWKS(keys[0])) if auth else None)
+    finally:
+        store.close()
+
+
+def test_mcp_docs_name_every_tool():
+    doc = (pathlib.Path(__file__).resolve().parents[2] / "docs" / "MCP.md").read_text()
+    for name in ("sql", "schema", "raw_list", "raw_read", "schema_samples", "catalog"):
+        assert f"`{name}`" in doc, name
+
+
+# ── the coverage-review skill's queries ───────────────────────────────────────
+
+SKILL = pathlib.Path(__file__).resolve().parents[2] / ".claude" / "skills" / "coverage-review"
+NORMALIZED_PATH = "regexp_replace(split_part(path, '?', 1), '[0-9a-f-]{20,}|[A-Za-z0-9_-]{24,}', '{id}', 'g')"
+
+
+def skill_queries() -> list[str]:
+    text = (SKILL / "references" / "checks.md").read_text()
+    return re.findall(r"```sql\n(.*?)```", text, re.S)
+
+
+def test_the_skills_queries_run(tools):
+    """Every SQL block in the skill's checks runs on this schema through the sql tool, so a schema
+    change that breaks one fails here, not in someone's daily run. A query on a table this build
+    doesn't have (a check that says "only if") is skipped."""
+    queries = skill_queries()
+    assert len(queries) >= 5
+    tables = {t["table"] for t in tools.schema()["tables"]}
+    now = tools.sql("SELECT (extract(epoch from now())*1e9)::bigint")["rows"][0][0]
+    ran = 0
+    for q in queries:
+        sql = q.replace("<normalized path>", NORMALIZED_PATH).replace("$NOW", str(now)).rstrip().rstrip(";")
+        used = set(re.findall(r"\b(?:FROM|JOIN)\s+(\w+)", sql))
+        if not used <= tables | {"recent", "before"}:
+            continue
+        r = tools.sql(sql)
+        assert r["columns"], q
+        ran += 1
+    assert ran >= 5
+
+
+def test_the_skill_is_complete():
+    """The skill's files exist and its rules name what never leaves the machine."""
+    skill = (SKILL / "SKILL.md").read_text()
+    assert skill.startswith("---\nname: coverage-review\n")
+    for f in ("checks.md", "issue-template.md", "catalog-pr.md"):
+        assert (SKILL / "references" / f).is_file(), f
+        assert f"references/{f}" in skill, f
+    rules = skill.split("## Rules", 1)[1]
+    for rule in (
+        "Read-only on the deployment",
+        "No real identifiers",
+        "No content",
+        "decides every outcome",
+        "Nothing merges",
+    ):
+        assert rule in rules, rule
+    assert "never edit the Rules section" in skill
+    assert ".cache/coverage-review" in skill and ".cache/" in (SKILL.parents[2] / ".gitignore").read_text()

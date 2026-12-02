@@ -143,6 +143,9 @@ runtime failure in-cluster.
 {{- end -}}
 {{- end -}}
 {{- $exposed := or .Values.api.networkPolicy.ingressFrom (ne .Values.api.service.type "ClusterIP") .Values.api.httpRoute.enabled -}}
+{{- if and .Values.api.enabled .Values.api.mcp.enabled (not .Values.api.auth.jwtHeader) -}}
+{{- fail "api.mcp.enabled serves every row and raw file: it needs api.auth (the identity-aware proxy's assertion check), whatever allowUnauthenticated says" -}}
+{{- end -}}
 {{- if and .Values.api.enabled $exposed (not .Values.api.auth.jwtHeader) (not .Values.api.auth.allowUnauthenticated) -}}
 {{- fail "exposing the API (api.networkPolicy.ingressFrom, api.service.type or api.httpRoute) needs api.auth: the UI shows per-person data. Configure the identity-aware proxy's assertion check, or set api.auth.allowUnauthenticated=true deliberately" -}}
 {{- end -}}

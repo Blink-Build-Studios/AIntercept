@@ -319,12 +319,18 @@ api:
   auth:
     jwtHeader: ""         # Cf-Access-Jwt-Assertion, X-Goog-IAP-JWT-Assertion, …
     jwksUrl: ""           # https://<team>.cloudflareaccess.com/cdn-cgi/access/certs
-    audience: ""          # the application's AUD tag / audience
+    audience: ""          # the application's AUD tag / audience; a list for several apps (the UI's and /mcp's)
     issuer: ""            # optional: https://<team>.cloudflareaccess.com
     # Exposing the API (ingressFrom, a non-ClusterIP Service or an HTTPRoute)
     # requires the check above, because the UI shows per-person data. Set true
     # only if something else in front verifies identity and nothing can bypass it.
     allowUnauthenticated: false
+  # The MCP server at /mcp (docs/MCP.md): read-only tools (SQL, the raw files,
+  # schema samples, the endpoint catalog) for agents such as the coverage-review
+  # skill. It reads every row and raw file, so it needs api.auth above: MCP
+  # clients reach it through the proxy (e.g. Cloudflare Access's managed OAuth).
+  mcp:
+    enabled: false
 
 # ── Observer ──────────────────────────────────────────────────────────────────
 observer:

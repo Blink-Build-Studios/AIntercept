@@ -98,7 +98,9 @@ class Verifier:
                 token,
                 key.key,
                 algorithms=ALGORITHMS,
-                audience=self.config.audience,
+                # One audience, or several comma-separated: a proxy app per path (the UI's, and one
+                # for /mcp with the proxy's OAuth for MCP clients, docs/MCP.md) each has its own.
+                audience=[a.strip() for a in self.config.audience.split(",") if a.strip()],
                 issuer=self.config.issuer,
                 options={"require": ["exp", "aud"] + (["iss"] if self.config.issuer else [])},
                 leeway=30,
