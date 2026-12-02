@@ -11,6 +11,7 @@ import re
 import threading
 import urllib.parse
 
+import botocore.exceptions
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -164,19 +165,30 @@ def test_raw_read_decodes_recorded_bodies(tmp_path):
 
 
 class FakeS3(http.server.BaseHTTPRequestHandler):
-    """ListObjectsV2 and GetObject, as S3 answers them (the namespace, a page of keys)."""
+    """ListObjectsV2 and GetObject, as S3 answers them (the namespace, a page of keys), and at /creds
+    a container credentials endpoint (EKS Pod Identity's answer). Records each request's headers."""
 
     objects = {
         "p/raw/2026-11-04/09/a.ndjson.gz": b"A",
         "p/raw/2026-11-04/09/b.ndjson.gz": b"BB",
         "p/raw/2026-11-05/00/c.ndjson.gz": b"C",
     }
+    seen: list[dict[str, str]] = []
 
     def do_GET(self):  # noqa: N802
         url = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
-        assert self.headers["Authorization"].startswith("AWS4-HMAC-SHA256 Credential=ak/")
-        if q.get("list-type") == "2":
+        FakeS3.seen.append({k.lower(): v for k, v in self.headers.items()})
+        if url.path == "/creds":
+            body = json.dumps(
+                {
+                    "AccessKeyId": "ASIAPOD",
+                    "SecretAccessKey": "pod-secret",
+                    "Token": "pod-session-token",
+                    "Expiration": "2099-01-01T00:00:00Z",
+                }
+            ).encode()
+        elif q.get("list-type") == "2":
             keys = sorted(k for k in self.objects if k.startswith(q["prefix"]) and k > q.get("start-after", ""))
             keys = keys[: int(q["max-keys"])]
             items = "".join(f"<Contents><Key>{k}</Key><Size>{len(self.objects[k])}</Size></Contents>" for k in keys)
@@ -185,7 +197,11 @@ class FakeS3(http.server.BaseHTTPRequestHandler):
             )
         else:
             body = self.objects[urllib.parse.unquote(url.path.split("/", 2)[2])]
+            if "range" in FakeS3.seen[-1]:
+                lo, hi = FakeS3.seen[-1]["range"].removeprefix("bytes=").split("-")
+                body = body[int(lo) : int(hi) + 1]
         self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
@@ -193,31 +209,59 @@ class FakeS3(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def test_s3_source_lists_and_gets():
+@pytest.fixture
+def fake_s3(monkeypatch, tmp_path):
+    """The fake S3, and an environment with no AWS credentials or config of the caller's."""
+    for var in [v for v in __import__("os").environ if v.startswith("AWS_")]:
+        monkeypatch.delenv(var)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "none"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "none"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
     srv = http.server.HTTPServer(("127.0.0.1", 0), FakeS3)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        s3 = S3Source(
-            "bkt",
-            "us-east-1",
-            endpoint=f"http://127.0.0.1:{srv.server_port}",
-            access_key="ak",
-            secret_key="sk",  # noqa: S106 (a fake server)
-        )
-        assert s3.list_keys("p/raw/2026-11-04/") == [
-            ("p/raw/2026-11-04/09/a.ndjson.gz", 1),
-            ("p/raw/2026-11-04/09/b.ndjson.gz", 2),
-        ]
-        assert s3.list_keys("p/raw/2026-11-04/", after="p/raw/2026-11-04/09/a.ndjson.gz") == [
-            ("p/raw/2026-11-04/09/b.ndjson.gz", 2)
-        ]
-        assert s3.list_keys("p/raw/", limit=1) == [("p/raw/2026-11-04/09/a.ndjson.gz", 1)]
-        assert s3.get("p/raw/2026-11-04/09/b.ndjson.gz") == b"BB"
-        assert Tools("unused", s3, "p/").raw_list("2026-11-05")["files"] == [
-            {"key": "p/raw/2026-11-05/00/c.ndjson.gz", "bytes": 1}
-        ]
-    finally:
-        srv.shutdown()
+    FakeS3.seen = []
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def test_s3_source_lists_and_gets(fake_s3):
+    s3 = S3Source("bkt", "us-east-1", endpoint=fake_s3, access_key="ak", secret_key="sk")  # noqa: S106 (fake)
+    assert s3.list_keys("p/raw/2026-11-04/") == [
+        ("p/raw/2026-11-04/09/a.ndjson.gz", 1),
+        ("p/raw/2026-11-04/09/b.ndjson.gz", 2),
+    ]
+    assert s3.list_keys("p/raw/2026-11-04/", after="p/raw/2026-11-04/09/a.ndjson.gz") == [
+        ("p/raw/2026-11-04/09/b.ndjson.gz", 2)
+    ]
+    assert s3.list_keys("p/raw/", limit=1) == [("p/raw/2026-11-04/09/a.ndjson.gz", 1)]
+    assert s3.get("p/raw/2026-11-04/09/b.ndjson.gz") == b"BB"
+    assert s3.get_range("p/raw/2026-11-04/09/b.ndjson.gz", 1, 1) == b"B"
+    assert Tools("unused", s3, "p/").raw_list("2026-11-05")["files"] == [
+        {"key": "p/raw/2026-11-05/00/c.ndjson.gz", "bytes": 1}
+    ]
+    assert all(h["authorization"].startswith("AWS4-HMAC-SHA256 Credential=ak/") for h in FakeS3.seen)
+
+
+def test_s3_source_uses_the_sdks_credentials(fake_s3, monkeypatch, tmp_path):
+    """No keys given: the SDK's chain finds them. Here, EKS Pod Identity's container credentials
+    endpoint and its token file; the temporary credentials' session token goes with each request."""
+    tok = tmp_path / "eks-pod-identity-token"
+    tok.write_text("pod-jwt")
+    monkeypatch.setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", fake_s3 + "/creds")
+    monkeypatch.setenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", str(tok))
+    s3 = S3Source("bkt", "us-east-1", endpoint=fake_s3)
+    assert s3.get("p/raw/2026-11-05/00/c.ndjson.gz") == b"C"
+    creds, req = FakeS3.seen[0], FakeS3.seen[-1]
+    assert creds["authorization"] == "pod-jwt"
+    assert req["authorization"].startswith("AWS4-HMAC-SHA256 Credential=ASIAPOD/")
+    assert req["x-amz-security-token"] == "pod-session-token"
+
+
+def test_s3_source_with_no_credentials_says_so(fake_s3):
+    s3 = S3Source("bkt", "us-east-1", endpoint=fake_s3)
+    with pytest.raises(botocore.exceptions.NoCredentialsError) as e:
+        s3.list_keys("p/")
+    assert mcp_server.explain(e.value) == "object store credentials: Unable to locate credentials"
 
 
 def test_tools_need_an_object_store(pg):
@@ -267,6 +311,74 @@ def test_catalog():
     c = Tools("unused", None, "").catalog()
     ids = {e["id"] for e in c["endpoints"]}
     assert "anthropic.messages" in ids and "model" in c["channels"]
+
+
+# ── what a failed tool call says ─────────────────────────────────────────────
+
+
+def s3_error(status, code):
+    return botocore.exceptions.ClientError(
+        {"Error": {"Code": code, "Message": "m"}, "ResponseMetadata": {"HTTPStatusCode": status}},  # type: ignore[typeddict-item]
+        "GetObject",
+    )
+
+
+@pytest.mark.parametrize(
+    ("exc", "said"),
+    [
+        (s3_error(400, "AuthorizationHeaderMalformed"), "object store: HTTP 400 AuthorizationHeaderMalformed"),
+        (s3_error(403, "AccessDenied"), "object store: HTTP 403 AccessDenied"),
+        (s3_error(404, "NoSuchKey"), "object store: HTTP 404 NoSuchKey"),
+        (
+            botocore.exceptions.EndpointConnectionError(endpoint_url="https://s3.example"),
+            'object store: Could not connect to the endpoint URL: "https://s3.example"',
+        ),
+        (botocore.exceptions.NoCredentialsError(), "object store credentials: Unable to locate credentials"),
+        (FileNotFoundError("/data/raw/k"), "no such object"),
+        (ValueError("day must be YYYY-MM-DD"), "day must be YYYY-MM-DD"),
+        (RuntimeError("boom"), None),  # unexpected: the SDK's generic error, details in the log
+    ],
+)
+def test_explain(exc, said):
+    assert mcp_server.explain(exc) == said
+
+
+def test_explain_postgres(tools):
+    for query, said in (
+        ("SELECT * FROM no_such_table", 'postgres 42P01: relation "no_such_table" does not exist'),
+        ("SELECT pg_sleep(10)", "query canceled after"),
+    ):
+        try:
+            if "sleep" in query:
+                with psycopg.connect(tools.dsn) as conn:
+                    conn.execute("SET statement_timeout = 50")
+                    conn.execute(query)
+            else:
+                tools.sql(query)
+        except psycopg.Error as e:
+            assert (mcp_server.explain(e) or "").startswith(said)
+        else:
+            pytest.fail(query)
+
+
+class Failing(LocalSource):
+    def list_keys(self, prefix, after="", limit=1000):
+        raise s3_error(400, "AuthorizationHeaderMalformed")
+
+
+def test_a_failed_tool_says_why_over_mcp(pg, tmp_path, monkeypatch):
+    store = pg.store()
+    monkeypatch.setattr(store, "source", Failing(tmp_path), raising=False)
+    try:
+        with TestClient(mcp_app(store, {"AINTERCEPT_MCP_ENABLED": "true", "AINTERCEPT_MCP_DEV_TOKEN": DEV})) as c:
+            auth = {"Authorization": "Bearer " + DEV}
+            out = call(c, auth, "tools/call", {"name": "raw_list", "arguments": {"day": "2026-11-04"}}).json()["result"]
+            assert out["isError"] is True
+            assert out["content"][0]["text"] == (
+                "Error executing tool raw_list: object store: HTTP 400 AuthorizationHeaderMalformed"
+            )
+    finally:
+        store.close()
 
 
 # ── /mcp ──────────────────────────────────────────────────────────────────────
@@ -320,6 +432,10 @@ def test_mcp_with_a_dev_token(pg):
             assert not out.get("isError") and out["structuredContent"]["rows"] == [[42]]
             bad = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "DELETE FROM calls"}})
             assert bad.json()["result"]["isError"] is True
+            # The caller reads why (Postgres's SQLSTATE and message), not "Error executing tool sql".
+            assert bad.json()["result"]["content"][0]["text"].startswith(
+                "Error executing tool sql: postgres 25006: cannot execute DELETE"
+            )
     finally:
         store.close()
 

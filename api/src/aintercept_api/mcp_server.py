@@ -12,17 +12,20 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import functools
 import gzip
 import hmac
 import json
 import pathlib
 import re
 import zlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
+import botocore.exceptions
 import psycopg
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from aintercept_api.objects import Source
@@ -279,35 +282,83 @@ def _jsonable(v: Any) -> Any:
     return str(v)
 
 
+def explain(exc: BaseException) -> str | None:
+    """What a caller should see for an expected failure, or None for an unexpected one (the SDK's
+    generic error, details in the API's log). Never a credential or result data: an argument's
+    problem, Postgres's error, the object store's status and error code, or which credential source
+    failed."""
+    if isinstance(exc, botocore.exceptions.ClientError):
+        status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        code = exc.response.get("Error", {}).get("Code") or ""
+        return f"object store: HTTP {status} {code}".strip()
+    if isinstance(exc, (botocore.exceptions.NoCredentialsError, botocore.exceptions.CredentialRetrievalError)):
+        return f"object store credentials: {exc}"
+    if isinstance(exc, botocore.exceptions.BotoCoreError):
+        return f"object store: {exc}"
+    if isinstance(exc, FileNotFoundError):
+        return "no such object"
+    if isinstance(exc, psycopg.errors.QueryCanceled):
+        return f"query canceled after {STATEMENT_TIMEOUT_MS} ms: narrow it (WHERE on an indexed time, LIMIT)"
+    if isinstance(exc, psycopg.Error):
+        diag = exc.diag
+        return f"postgres {diag.sqlstate or ''}: {diag.message_primary or str(exc).splitlines()[0]}".strip()
+    if isinstance(exc, ValueError):
+        return str(exc)
+    return None
+
+
+def _explained(f: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Run a tool, turning an expected failure into a ToolError the caller can read."""
+
+    @functools.wraps(f)
+    def run(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        try:
+            return f(*args, **kwargs)
+        except Exception as e:
+            msg = explain(e)
+            if msg is None:
+                raise
+            raise ToolError(msg) from e
+
+    return run
+
+
 def build_server(tools: Tools) -> MCPServer[Any]:
-    """The MCP server and its tools (each read-only)."""
+    """The MCP server and its tools (each read-only). An expected failure reaches the caller as a
+    readable error (explain)."""
     server: MCPServer[Any] = MCPServer(name="aintercept", instructions=INSTRUCTIONS)
 
     @server.tool(description=Tools.sql.__doc__)
+    @_explained
     def sql(query: str, row_cap: int = ROW_CAP) -> dict[str, Any]:
         return tools.sql(query, row_cap)
 
     @server.tool(description=Tools.schema.__doc__)
+    @_explained
     def schema() -> dict[str, Any]:
         return tools.schema()
 
     @server.tool(description=Tools.raw_list.__doc__)
+    @_explained
     def raw_list(day: str, hour: str = "", after: str = "", limit: int = LIST_CAP) -> dict[str, Any]:
         return tools.raw_list(day, hour, after, limit)
 
     @server.tool(description=Tools.raw_read.__doc__)
+    @_explained
     def raw_read(
         key: str, correlation_id: str = "", offset: int = 0, length: int = 0, skip: int = 0, limit: int = LINE_CAP
     ) -> dict[str, Any]:
         return tools.raw_read(key, correlation_id, offset, length, skip, limit)
 
     @server.tool(description=Tools.schema_samples.__doc__)
+    @_explained
     def schema_samples(
         since: str, until: str = "", host: str = "", path_contains: str = "", reason: str = "", limit: int = SAMPLE_CAP
     ) -> dict[str, Any]:
         return tools.schema_samples(since, until, host, path_contains, reason, limit)
 
     @server.tool(description=Tools.catalog.__doc__)
+    @_explained
     def catalog() -> dict[str, Any]:
         return tools.catalog()
 
