@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -236,5 +237,51 @@ func TestClaudeAIREST(t *testing.T) {
 	out, err = r.Apply([]Edit{{Message: 0, Part: 0, Content: DecisionDeny}})
 	if err != nil || !strings.Contains(string(out), `"is_approved":false`) {
 		t.Fatalf("denied: %s %v", out, err)
+	}
+}
+
+// A denial is written as claude.ai's own Decline is (the corpus's real
+// shapes): decision deny, field 5 = 2, no field 7. Allow once sends allow,
+// 5 = 1, 7 = 1; Always allow, always.
+func TestClaudeAIDenialIsTheDeclineShape(t *testing.T) {
+	read := func(c string) []byte {
+		b, err := os.ReadFile("../events/testdata/captures/anthropic/claude-desktop/" + c + "/request-body.bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	decision := func(body []byte) (word string, f5 uint64, has5, has7 bool) {
+		c, _ := pbGet(body, rpcActionControl, 2)
+		for _, kv := range pbAll(c, 1) {
+			if pbString(kv, 1) == "decision" {
+				word = pbString(kv, 2)
+			}
+		}
+		f5, has5 = pbUint(c, 5)
+		return word, f5, has5, pbHas(c, 7)
+	}
+	if w, f5, _, has7 := decision(read("rpc-control-deny")); w != DecisionDeny || f5 != 2 || has7 {
+		t.Fatalf("the captured Decline is %q, 5=%d, 7 present %v", w, f5, has7)
+	}
+	allow := read("rpc-control-allow-once")
+	if w, f5, _, has7 := decision(allow); w != "allow" || f5 != 1 || !has7 {
+		t.Fatalf("the captured Allow once is %q, 5=%d, 7 present %v", w, f5, has7)
+	}
+	for _, body := range [][]byte{allow, read("rpc-control-decision")} { // Allow once; Always allow
+		r, ok := Parse("claude.ai", rpcPath, body)
+		if !ok || len(r.Messages) != 1 {
+			t.Fatal("not a control response")
+		}
+		out, err := r.Apply([]Edit{{Message: 0, Part: 0, Content: DecisionDeny}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w, f5, has5, has7 := decision(out); w != DecisionDeny || !has5 || f5 != 2 || has7 {
+			t.Fatalf("denied: %q, 5=%d (present %v), 7 present %v; want Decline's shape", w, f5, has5, has7)
+		}
+		if !bytes.Equal(mustGet(out, 1), mustGet(body, 1)) || pbString(out, rpcActionControl, 3) != pbString(body, rpcActionControl, 3) {
+			t.Fatal("bytes outside the decision changed")
+		}
 	}
 }

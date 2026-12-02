@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-control-deny",
+  "captured": "2026-12-02",
+  "notes": "claude.ai PerformAction from a browser: a control response, the permission decision for a connector tool when the user clicked Decline (decision deny, field 5 = 2, no field 7)."
+}

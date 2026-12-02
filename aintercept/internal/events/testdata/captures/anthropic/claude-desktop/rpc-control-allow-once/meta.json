@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "rpc-control-allow-once",
+  "captured": "2026-12-02",
+  "notes": "claude.ai PerformAction from a browser: a control response, the permission decision when the user clicked Allow once (decision allow, field 5 = 1, field 7 = 1), as the client sent it."
+}
