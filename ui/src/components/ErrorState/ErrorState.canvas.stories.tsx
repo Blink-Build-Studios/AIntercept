@@ -18,9 +18,15 @@ export const Canvas: StoryObj = {
           back={{ label: "← Back to person", href: "#person" }}
         />
       </div>
-      {/* The attribution page's first load failed (§11U). */}
+      {/* The attribution page's first load failed (§11V.4: the loadFailed form, back to People). */}
       <div data-parity="ErrorState/attribution" className="inline-grid items-start p-4" style={{ gridTemplateColumns: "1344px" }}>
-        <ErrorState title="✕ Couldn’t load attribution" body="The attribution query timed out after 30 s." meta="query qy_…4e1a" onRetry={() => {}} />
+        <ErrorState
+          title="Couldn’t load attribution"
+          body="The query timed out after 30 s. Capture isn’t affected: the proxy keeps recording."
+          meta="10:58:12 · upstream timeout · query q_4e…"
+          onRetry={() => {}}
+          back={{ label: "← Back to people", href: "#people" }}
+        />
       </div>
     </div>
   ),

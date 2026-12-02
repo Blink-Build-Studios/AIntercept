@@ -11,7 +11,7 @@ export type TextInputProps = {
   message?: string;
   /** A request triggered by this input is in flight (12px spinner at the right edge, §6A.4). */
   pending?: boolean;
-  /** The label is for screen readers only, and the input fills its container (the drawer's field filter). */
+  /** The label is for screen readers only (the input's `aria-label`, §11V.6), and the input fills its container (the drawer's field filter). */
   hideLabel?: boolean;
   "data-force"?: "focus";
 };
@@ -21,15 +21,18 @@ export function TextInput({ id, label, placeholder, value, onChange, disabled, i
   const msgId = message ? `${id}-message` : undefined;
   const field = (
     <div className={`flex items-center gap-2 ${hideLabel ? "w-full" : ""}`}>
-      <label htmlFor={id} className={hideLabel ? "sr-only" : "text-input-label"}>
-        {label}
-      </label>
+      {!hideLabel && (
+        <label htmlFor={id} className="text-input-label">
+          {label}
+        </label>
+      )}
       <span className={`relative flex ${hideLabel ? "flex-1" : ""}`}>
         <input
           id={id}
           type="search"
           value={value}
           placeholder={placeholder}
+          aria-label={hideLabel ? label : undefined}
           disabled={disabled}
           aria-invalid={invalid || undefined}
           aria-describedby={msgId}

@@ -686,3 +686,17 @@ def test_attribution_at_scale(dataset, pg_client_for):
         f"{month * 1000:.0f} ms, filtered {filtered * 1000:.0f} ms, 14-day window {fortnight * 1000:.0f} ms"
     )
     assert month < 2.0, f"a 30-day /attribution read took {month:.2f} s"
+
+
+def test_attribution_filtered(dataset, pg_client_for, write_sample):
+    """The list filtered to a provider and type (handoff §11V.7: the Type menu, or a breakdown link): its rows and
+    reason counts are the filter's; the headline and breakdown stay the range's."""
+    partial(dataset)
+    client = pg_client_for(dataset)
+    client.app.state.directories = frozenset({"anthropic"})
+    r = get(client, provider="anthropic", type="api_key")
+    write_sample(client, r, "filtered")
+    d = r.json()["data"]
+    assert [x["credentialId"] for x in d["unresolved"]["rows"]] == ["kh-key1"] and d["unresolved"]["total"] == 1
+    assert d["unresolved"]["byReason"]["no_lookup"] == 1 and sum(d["unresolved"]["byReason"].values()) == 1
+    assert d["headline"]["modelCalls"] == 197

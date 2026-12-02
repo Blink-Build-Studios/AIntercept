@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { CSSProperties, ReactNode } from "react";
 import { CREDENTIAL_TYPE_NAME } from "../../lib/attribution";
-import { TYPE_COMPLETE, TYPE_GAP, TYPE_GAP_SMALL, TYPE_ORG_ONLY, TYPE_ORG_ONLY_ALL, type BreakdownType } from "../AttributionHeadline/specimens";
+import { TYPE_COMPLETE, TYPE_GAP, TYPE_GAP_SMALL, TYPE_ORG_ONLY, TYPE_ORG_ONLY_ALL, TYPE_OTHER, type BreakdownType } from "../AttributionHeadline/specimens";
 import { columnVars } from "../DataTable/DataTable";
 import { BREAKDOWN_COLUMNS, BREAKDOWN_MIN_WIDTH, BreakdownRow } from "./BreakdownRow";
 
@@ -35,3 +35,5 @@ export const OrgOnlyAll: Story = { args: of(TYPE_ORG_ONLY_ALL) };
 export const Complete: Story = { args: of(TYPE_COMPLETE) };
 /** Org-only calls with no credential of this type listed: `—`, with its reason. */
 export const Covered: Story = { args: { ...of(TYPE_ORG_ONLY), unresolvedCredentials: 0 } };
+/** `Other or unknown` (§11V.9): the calls with no credential and the credentials no lookup knows, last in its provider. */
+export const Other: Story = { args: of(TYPE_OTHER) };

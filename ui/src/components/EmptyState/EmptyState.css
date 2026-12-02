@@ -10,6 +10,10 @@
     padding: 24px 16px;
     text-align: start;
   }
+  /* Its body stays centered under the title (CompAttribution's empty states, §11V.4). */
+  .empty-state-compact .empty-state-body {
+    text-align: center;
+  }
   .empty-state-bare {
     padding: 0;
   }

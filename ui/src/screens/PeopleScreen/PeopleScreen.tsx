@@ -119,8 +119,8 @@ export function PeopleScreen(p: PeopleScreenProps) {
     <>
       <AppBar
         breadcrumb={[{ label: "people" }]}
-        window={{ ...p.window, options: WINDOWS, "aria-label": "Active in the last" }}
-        windowLabel="Active in the last"
+        window={{ ...p.window, options: WINDOWS, "aria-label": "Range" }}
+        windowLabel="Range"
         updated={<UpdatedAgo {...p.updated} />}
         attribution={{ href: p.attributionHref }}
         onAbout={p.about?.onOpen}

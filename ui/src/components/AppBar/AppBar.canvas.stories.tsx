@@ -31,8 +31,8 @@ export const Canvas: StoryObj = {
       <P spec="AppBar/peopleWindow">
         <AppBar
           breadcrumb={[{ label: "people" }]}
-          window={{ options: ["24h", "7d", "14d", "All"].map((w) => ({ value: w, label: w })), value: "14d", onChange: () => {}, "aria-label": "Active in the last" }}
-          windowLabel="Active in the last"
+          window={{ options: ["24h", "7d", "14d", "All"].map((w) => ({ value: w, label: w })), value: "14d", onChange: () => {}, "aria-label": "Range" }}
+          windowLabel="Range"
           updated={<UpdatedAgo at="2026-11-08T11:32:05Z" now="2026-11-08T11:32:17Z" />}
           onAbout={about}
         />

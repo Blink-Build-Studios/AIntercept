@@ -1,6 +1,7 @@
 // Synthetic attribution data for stories and tests (handoff §11U: no real names, emails, org ids
 // or credentials; key hints only, like `sk-ant…a3f9`). The numbers are CompAttribution's and the
 // Attribution artboards', so the canvas stories measure against the sheet's own content.
+import type { Schemas } from "../../api/types";
 import type { AttributionBin, AttributionCounts, AttributionProvider, CredentialType, Directory, Reason, UnresolvedCredential } from "../../lib/attribution";
 
 /** CompAttribution's "now": Dec 1 2026 11:00 in the viewer's zone (rows read `10:52` today). */
@@ -70,6 +71,8 @@ export const TYPE_GAP: BreakdownType = { type: "inference_only_token", counts: c
 export const TYPE_ORG_ONLY: BreakdownType = { type: "api_key", counts: c(2_840, 2_611, 229, 0), unresolvedCredentials: 1 };
 export const TYPE_COMPLETE: BreakdownType = { type: "claude_ai_session", counts: c(6_912, 6_912, 0, 0), unresolvedCredentials: 0 };
 export const TYPE_ORG_ONLY_ALL: BreakdownType = { type: "cloud_session_worker", counts: c(412, 0, 412, 0), unresolvedCredentials: 1 };
+/** `Other or unknown` (§11V.9, BreakdownRow/other): last within its provider. */
+export const TYPE_OTHER: BreakdownType = { type: "other", counts: c(84, 0, 0, 84), unresolvedCredentials: 3 };
 export const TYPE_OPENAI_SIGN_IN: BreakdownType = { type: "chatgpt_sign_in", counts: c(4_920, 4_905, 0, 15), unresolvedCredentials: 1 };
 export const TYPE_OPENAI_KEY: BreakdownType = { type: "openai_api_key", counts: c(814, 714, 50, 50), unresolvedCredentials: 2 };
 
@@ -217,6 +220,59 @@ export const ROW_PENDING = cred({
   reason: "pending",
   reasonDetail: { lastAttemptAt: dec1(10, 57) },
 });
+/** The type `other` (handoff §11V.9, CompAttribution UnresolvedRow/other*): the calls with no credential… */
+export const ROW_OTHER_NO_CREDENTIAL = cred({
+  credentialId: "none",
+  keyHint: null,
+  provider: "anthropic",
+  credentialType: "other",
+  otherKind: "no_credential",
+  client: { name: "unknown", version: null },
+  org: null,
+  modelCalls: 64,
+  sessions: 0,
+  firstSeen: nov(28, 13, 10),
+  lastSeen: nov(30, 17, 44),
+  attribution: "none",
+  reason: "no_lookup",
+  reasonDetail: {},
+});
+/** …a kind of credential no lookup knows… */
+export const ROW_OTHER_UNRECOGNIZED = cred({
+  credentialId: "cred_11_unrecognized",
+  keyHint: "sk-ant-xyz…90aa",
+  provider: "anthropic",
+  credentialType: "other",
+  otherKind: "unrecognized",
+  client: { name: "python-httpx", version: "0.27.2" },
+  org: null,
+  modelCalls: 18,
+  sessions: 0,
+  firstSeen: nov(22, 7, 51),
+  lastSeen: nov(26, 19, 20),
+  attribution: "none",
+  reason: "no_lookup",
+  reasonDetail: {},
+});
+/** …and one no lookup is recorded for yet. */
+export const ROW_OTHER_NOT_RECORDED = cred({
+  credentialId: "cred_12_not_recorded",
+  keyHint: "sk-ant-oat…3b6c",
+  provider: "anthropic",
+  credentialType: "other",
+  otherKind: "not_recorded",
+  client: { name: "unknown", version: null },
+  org: null,
+  modelCalls: 2,
+  sessions: 0,
+  firstSeen: dec1(10, 41),
+  lastSeen: dec1(10, 41),
+  attribution: "none",
+  reason: "pending",
+  reasonDetail: {},
+});
+export const OTHER_ROWS: UnresolvedCredential[] = [ROW_OTHER_NO_CREDENTIAL, ROW_OTHER_UNRECOGNIZED, ROW_OTHER_NOT_RECORDED];
+
 /** An Anthropic API key while its admin directory isn't configured (Attribution noDirectory). */
 export const ROW_NO_DIRECTORY = cred({
   credentialId: "cred_09_no_directory",
@@ -245,3 +301,43 @@ export const LONG_PAGE: UnresolvedCredential[] = Array.from({ length: 20 }, (_, 
   const hex = (0x1a00 + i * 37).toString(16);
   return { ...base, credentialId: `cred_long_${i}`, keyHint: `${(base.keyHint ?? "sk").split("…")[0] ?? "sk"}…${hex}`, modelCalls: 2_400 - i * 97 };
 });
+
+// --- the credential drawer (handoff §11V.1, CompAttribution CredentialDrawer/*) ---------------------------------
+
+// Each day at the viewer's midnight, as the sheet's axis reads (`Nov 17`).
+const days = (calls: number[]): Schemas["CredentialDay"][] => calls.map((n, i) => ({ t: nov(17 + i, 0, 0), calls: n, modelCalls: n }));
+
+/** The refused inference-only token, with its 37 sessions. */
+export const DRAWER_WITH_SESSIONS: UnresolvedCredential = { ...ROW_REFUSED, calls: 1_140, sessions: 37 };
+export const DRAWER_WITH_SESSIONS_DETAIL: Pick<Schemas["CredentialDetail"], "callsByDay" | "lookups"> = {
+  callsByDay: days([0, 0, 0, 0, 0, 0, 0, 0, 96, 180, 172, 168, 190, 176]),
+  lookups: [
+    { at: dec1(10, 52), outcome: "refused", httpStatus: 403 },
+    { at: nov(25, 9, 14), outcome: "refused", httpStatus: 403 },
+  ],
+};
+/** An API key's script: no sessions. */
+export const DRAWER_NO_SESSIONS: UnresolvedCredential = {
+  ...ROW_NO_LOOKUP_ORG_ONLY,
+  client: { name: "curl", version: "8.7.1" },
+  calls: 236,
+  modelCalls: 229,
+  sessions: 0,
+  firstSeen: nov(17, 11, 20),
+  lastSeen: nov(30, 22, 15),
+};
+export const DRAWER_NO_SESSIONS_DETAIL: Pick<Schemas["CredentialDetail"], "callsByDay" | "lookups"> = {
+  callsByDay: days([12, 18, 20, 16, 17, 21, 19, 15, 18, 16, 14, 17, 20, 13]),
+  lookups: [{ at: nov(17, 11, 20), outcome: "org_only", httpStatus: null }],
+};
+
+/** The Type menu's entries (§11V.7): CompAttribution's types with credentials without a person, `Other or unknown` last. */
+export const TYPE_OPTIONS: { provider: AttributionProvider; type: CredentialType; count: number }[] = [
+  { provider: "anthropic", type: "claude_code_sign_in", count: 2 },
+  { provider: "anthropic", type: "inference_only_token", count: 1 },
+  { provider: "anthropic", type: "api_key", count: 1 },
+  { provider: "anthropic", type: "cloud_session_worker", count: 1 },
+  { provider: "anthropic", type: "other", count: 3 },
+  { provider: "openai", type: "chatgpt_sign_in", count: 1 },
+  { provider: "openai", type: "openai_api_key", count: 2 },
+];

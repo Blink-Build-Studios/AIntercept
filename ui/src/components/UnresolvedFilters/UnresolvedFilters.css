@@ -1,5 +1,6 @@
-/* UnresolvedFilters (CompAttribution "UnresolvedFilters/default", handoff §11U): a 220px search,
-   the reason buttons (3px 8px; the selected one takes the ink fill at 600, §11G.B2), the sort. */
+/* UnresolvedFilters (CompAttribution "UnresolvedFilters/default" and "/typeSet", handoff §11U, §11V.7): a 220px
+   search, the Type menu and its chip, the reason buttons (3px 8px; the selected one takes the ink fill at 600,
+   §11G.B2), the fixed order. */
 @layer components {
   .unresolved-filters {
     display: flex;
@@ -33,5 +34,44 @@
   }
   .reason-filter-count {
     opacity: 0.75;
+  }
+}
+/* The Type menu (CompAttribution UnresolvedFilters/defaultType, typeSetType; §11V.7): the button as the reason
+   buttons, its listbox below it. */
+@layer components {
+  .type-menu {
+    position: relative;
+    display: inline-flex;
+  }
+  .btn.type-menu-button {
+    padding: 3px 8px;
+  }
+  .type-menu-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 5;
+    min-width: 280px;
+    padding: 4px 0;
+    margin: 0;
+    list-style: none;
+  }
+  .type-menu-list:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .type-menu-option {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 3px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .type-menu-option[data-active="true"] {
+    background: var(--surface-raised);
+  }
+  .type-menu-option[aria-selected="true"] {
+    font-weight: 600;
   }
 }

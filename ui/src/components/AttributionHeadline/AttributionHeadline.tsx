@@ -14,8 +14,8 @@ export type AttributionHeadlineProps = {
   trend: AttributionBin[];
   /** Hour bins for 24h, day bins otherwise. */
   bin: TrendBin;
-  /** The window's label (`14d`), for `vs previous 14d`. */
-  range: string;
+  /** The range's label (`14d`, client-side from the window, §11V.8), for `vs previous 14d`; null (All) hides the delta. */
+  range: string | null;
   loading?: boolean;
 };
 
@@ -56,7 +56,7 @@ export function AttributionHeadline({ counts, previous = null, trend, bin, range
         <span className="type-key text-ink-faint">Model calls attributed to a person</span>
         <span className="attr-headline-big text-ink">{formatShare(share)}</span>
         <span className="type-data text-ink-muted">{total > 0 ? `${formatCount(counts.person)} of ${formatCount(total)} model calls` : "no model calls in this range"}</span>
-        <DeltaPts current={share} previous={previousShare} range={range} />
+        {range !== null && <DeltaPts current={share} previous={previousShare} range={range} />}
         {total > 0 && counts.person === total && <div className="type-data text-ink-muted">✓ every model call has a person</div>}
       </div>
       <div className="attr-headline-share">

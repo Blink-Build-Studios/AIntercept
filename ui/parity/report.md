@@ -1,8 +1,8 @@
 # Design parity report
 
-551 specimens · 523 pass · 28 fail · 110 illustrative (not measured)
+576 specimens · 553 pass · 23 fail · 110 illustrative (not measured)
 
-Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRowComplete, BreakdownProviderRowCompleteBar, ClickRule, CopyButton, CoverageCell, CoverageLine, DensityTrack, EventRow, Exploration, GapRow, InputCompositionBar, NotReportedLine, PageHeader, PartialMark, PromptRow, RequestDrawer, TabMark, TabTitle, TurnReport
+Not yet covered (no Canvas story): ClickRule, CopyButton, CoverageCell, CoverageLine, DensityTrack, EventRow, Exploration, GapRow, InputCompositionBar, NotReportedLine, PartialMark, PromptRow, RequestDrawer, TabMark, TabTitle, TurnReport
 
 - ◌ AboutSection/products (illustrative, not measured)
 - ◌ AboutProduct/claudeCode (illustrative, not measured)
@@ -37,36 +37,19 @@ Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRow
 - ✓ AppBar/brand
 - ✓ AppBar/personPage
 - ✓ AppBar/loading
-- ✕ AttributionBreakdown/default: 
-  - text "Google · no traffic in this range" · box.w: canvas `1342` · ours `1318`
-  - text "Google · no traffic in this range" · box.h: canvas `28` · ours `20`
-  - text "Google · no traffic in this range" · box.x: canvas `1` · ours `13`
-  - text "Google · no traffic in this range" · box.y: canvas `285` · ours `289`
-  - text "Google · no traffic in this range" · display: canvas `flex` · ours `block`
-  - text "Google · no traffic in this range" · padding-top: canvas `4px` · ours `0px`
-  - text "Google · no traffic in this range" · padding-right: canvas `12px` · ours `0px`
-  - text "Google · no traffic in this range" · padding-bottom: canvas `4px` · ours `0px`
-  - text "Google · no traffic in this range" · padding-left: canvas `12px` · ours `0px`
-  - text "Google · no traffic in this range" · column-gap: canvas `12px` · ours `normal`
-  - text "Google · no traffic in this range" · row-gap: canvas `12px` · ours `normal`
-- ✕ AttributionBreakdown/complete: 
-  - text "Google · no traffic in this range" · box.w: canvas `1342` · ours `1318`
-  - text "Google · no traffic in this range" · box.h: canvas `28` · ours `20`
-  - text "Google · no traffic in this range" · box.x: canvas `1` · ours `13`
-  - text "Google · no traffic in this range" · box.y: canvas `285` · ours `289`
-  - text "Google · no traffic in this range" · display: canvas `flex` · ours `block`
-  - text "Google · no traffic in this range" · padding-top: canvas `4px` · ours `0px`
-  - text "Google · no traffic in this range" · padding-right: canvas `12px` · ours `0px`
-  - text "Google · no traffic in this range" · padding-bottom: canvas `4px` · ours `0px`
-  - text "Google · no traffic in this range" · padding-left: canvas `12px` · ours `0px`
-  - text "Google · no traffic in this range" · column-gap: canvas `12px` · ours `normal`
-  - text "Google · no traffic in this range" · row-gap: canvas `12px` · ours `normal`
+- ✓ AttributionBreakdown/default
+- ✓ AttributionBreakdown/complete
 - ✓ AttributionBreakdown/loading
 - ✓ BreakdownProviderRow
 - ✓ BreakdownProviderRow/openai
 - ✓ BreakdownProviderRow/openaiBar
+- ✓ BreakdownProviderRow/noTraffic
 - ✓ BreakdownProviderRow/openaiComplete
 - ✓ BreakdownProviderRow/openaiCompleteBar
+- ✓ BreakdownProviderRow/noTrafficComplete
+- ✓ BreakdownProviderRowBar
+- ✓ BreakdownProviderRowComplete
+- ✓ BreakdownProviderRowCompleteBar
 - ✓ BreakdownRow/gapSmall
 - ✓ BreakdownRow/gapSmallBar
 - ✓ BreakdownRow/gap
@@ -95,6 +78,8 @@ Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRow
 - ✓ BreakdownRow/openai0CompleteBar
 - ✓ BreakdownRow/openai1Complete
 - ✓ BreakdownRow/openai1CompleteBar
+- ✓ BreakdownRow/other
+- ✓ BreakdownRow/otherBar
 - ✓ AttributionHeadline/regression
 - ✓ AttributionHeadline/regressionTrend
 - ✓ AttributionHeadline/steady
@@ -155,78 +140,22 @@ Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRow
 - ✓ ContentBlock/toolResult
 - ✓ ContentBlock/reply
 - ✓ ContentBlock/metadataOnly
+- ✓ CredentialDrawer/withSessions
+- ✓ CredentialDrawer/withSessionsChip
+- ✓ CredentialDrawer/noSessions
+- ✓ CredentialDrawer/noSessionsChip
+- ✓ CredentialDrawerHeader
+- ✓ CredentialDrawerHeaderNoSessions
 - ✓ DeltaPts/drop
 - ✓ DeltaPts/smallDrop
 - ✓ DirectoryNotice/notConfigured
 - ✓ DirectoryNotice/twoProviders
-- ✕ EmptyState/allAttributed: 
-  - root · box.h: canvas `112` · ours `130`
-  - root · padding-top: canvas `32px` · ours `40px`
-  - root · padding-bottom: canvas `32px` · ours `40px`
-  - root · column-gap: canvas `6px` · ours `8px`
-  - root · row-gap: canvas `6px` · ours `8px`
-  - text "Every credential has a name" · box.w: canvas `202.5` · ours `167.36`
-  - text "Every credential has a name" · box.x: canvas `570.75` · ours `588.31`
-  - text "Every credential has a name" · box.y: canvas `33` · ours `41`
-  - text "Every credential has a name" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
-  - text "Every credential has a name" · font-weight: canvas `600` · ours `500`
-  - text "All 48,210 model calls in this range are attributed to a person." · box.y: canvas `59` · ours `69`
-- ✕ EmptyState/unresolvedNoMatch: 
-  - root · box.h: canvas `146` · ours `174`
-  - root · padding-top: canvas `32px` · ours `40px`
-  - root · padding-bottom: canvas `32px` · ours `40px`
-  - root · column-gap: canvas `6px` · ours `8px`
-  - root · row-gap: canvas `6px` · ours `8px`
-  - text "No credentials match" · box.w: canvas `150` · ours `126.8`
-  - text "No credentials match" · box.x: canvas `597` · ours `608.59`
-  - text "No credentials match" · box.y: canvas `33` · ours `41`
-  - text "No credentials match" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
-  - text "No credentials match" · font-weight: canvas `600` · ours `500`
-  - text "Nothing without a name matches “b812” and REFUSED." · box.y: canvas `59` · ours `69`
-  - text "Clear filters" · box.y: canvas `85` · ours `105`
-- ✕ EmptyState/noTrafficAttribution: 
-  - root · box.h: canvas `146` · ours `174`
-  - root · padding-top: canvas `32px` · ours `40px`
-  - root · padding-bottom: canvas `32px` · ours `40px`
-  - root · column-gap: canvas `6px` · ours `8px`
-  - root · row-gap: canvas `6px` · ours `8px`
-  - text "No model calls in this range" · box.w: canvas `210` · ours `163.66`
-  - text "No model calls in this range" · box.x: canvas `567` · ours `590.17`
-  - text "No model calls in this range" · box.y: canvas `33` · ours `41`
-  - text "No model calls in this range" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
-  - text "No model calls in this range" · font-weight: canvas `600` · ours `500`
-  - text "Attribution starts with the first model call through the proxy. Try a longer range." · box.y: canvas `59` · ours `69`
-  - text "Show all time" · box.y: canvas `85` · ours `105`
+- ✓ EmptyState/allAttributed
+- ✓ EmptyState/unresolvedNoMatch
+- ✓ EmptyState/noTrafficAttribution
 - ✓ EmptyState/emptyRange
 - ✓ EmptyState/noFilterMatches
-- ✕ ErrorState/attribution: 
-  - root · box.h: canvas `156` · ours `194`
-  - root · border-top-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
-  - root · border-right-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
-  - root · border-bottom-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
-  - root · border-left-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
-  - root · padding-top: canvas `24px` · ours `32px`
-  - root · padding-right: canvas `16px` · ours `32px`
-  - root · padding-bottom: canvas `24px` · ours `32px`
-  - root · padding-left: canvas `16px` · ours `32px`
-  - root · column-gap: canvas `6px` · ours `12px`
-  - root · row-gap: canvas `6px` · ours `12px`
-  - text "✕ Couldn’t load attribution" · box.w: canvas `1310` · ours `1278`
-  - text "✕ Couldn’t load attribution" · box.h: canvas `20` · ours `24`
-  - text "✕ Couldn’t load attribution" · box.x: canvas `17` · ours `33`
-  - text "✕ Couldn’t load attribution" · box.y: canvas `25` · ours `33`
-  - text "✕ Couldn’t load attribution" · font-family: canvas `IBM Plex Mono` · ours `IBM Plex Sans`
-  - text "✕ Couldn’t load attribution" · font-size: canvas `12.5px` · ours `18px`
-  - text "✕ Couldn’t load attribution" · line-height: canvas `20px` · ours `24px`
-  - text "The attribution query timed out after 30 s." · box.w: canvas `1310` · ours `1278`
-  - text "The attribution query timed out after 30 s." · box.x: canvas `17` · ours `33`
-  - text "The attribution query timed out after 30 s." · box.y: canvas `51` · ours `69`
-  - text "query qy_…4e1a" · box.w: canvas `1310` · ours `1278`
-  - text "query qy_…4e1a" · box.x: canvas `17` · ours `33`
-  - text "query qy_…4e1a" · box.y: canvas `77` · ours `101`
-  - text "Retry" · box.x: canvas `17` · ours `33`
-  - text "Retry" · box.y: canvas `103` · ours `133`
-  - text "Retry" · display: canvas `inline-flex` · ours `flex`
+- ✓ ErrorState/attribution
 - ✓ ErrorState/loadFailed
 - ◌ FilterChip/notCaptured (illustrative, not measured)
 - ✓ FilterChip/removeHover
@@ -289,50 +218,52 @@ Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRow
 - ✓ OutcomeSlot/sessionWithContent
 - ✓ OutcomeSlot/personFortnight
 - ✓ OutcomeSlot/personWithContent
+- ✕ PageHeader/peopleWindow: 
+  - root · box.h: canvas `40` · ours `72`
+  - root · padding-top: canvas `16px` · ours `24px`
+  - root · padding-right: canvas `0px` · ours `32px`
+  - root · padding-bottom: canvas `0px` · ours `24px`
+  - root · padding-left: canvas `0px` · ours `32px`
+  - text "People" · box.x: canvas `0` · ours `32`
+  - text "People" · box.y: canvas `16` · ours `24`
+  - text "active in the last 14 days · Oct 25 – Nov 8 · counts below cover that window only" · box.x: canvas `69.5` · ours `101.5`
+  - text "active in the last 14 days · Oct 25 – Nov 8 · counts below cover that window only" · box.y: canvas `19` · ours `27`
+- ✕ PageHeader/unattributed: 
+  - root · box.h: canvas `104` · ours `96`
+  - root · padding-top: canvas `16px` · ours `24px`
+  - root · padding-right: canvas `0px` · ours `32px`
+  - root · padding-bottom: canvas `16px` · ours `24px`
+  - root · padding-left: canvas `0px` · ours `32px`
+  - root · column-gap: canvas `4px` · ours `12px`
+  - root · row-gap: canvas `4px` · ours `12px`
+  - text "/ unattributed" · missing: canvas `/ unattributed` · ours `null`
+  - text "people" · missing: canvas `people` · ours `null`
+  - text "Unattributed traffic" · box.w: canvas `1344` · ours `862.5`
+  - text "Unattributed traffic" · box.x: canvas `0` · ours `32`
+  - text "Unattributed traffic" · box.y: canvas `40` · ours `24`
+  - text "8 sessions with no account or device identity · Nov 2 – Nov 8 · same layout as a person page; identity stats show —" · box.w: canvas `1344` · ours `862.5`
+  - text "8 sessions with no account or device identity · Nov 2 – Nov 8 · same layout as a person page; identity stats show —" · box.x: canvas `0` · ours `32`
+  - text "8 sessions with no account or device identity · Nov 2 – Nov 8 · same layout as a person page; identity stats show —" · box.y: canvas `68` · ours `52`
 - ✕ Pagination/unresolved: 
-  - root · box.w: canvas `1342` · ours `1240`
-  - root · box.h: canvas `28` · ours `20`
-  - root · padding-top: canvas `4px` · ours `0px`
-  - root · padding-right: canvas `12px` · ours `0px`
-  - root · padding-bottom: canvas `4px` · ours `0px`
-  - root · padding-left: canvas `12px` · ours `0px`
-  - root · column-gap: canvas `12px` · ours `normal`
-  - root · row-gap: canvas `12px` · ours `normal`
-  - root · white-space: canvas `nowrap` · ours `normal`
-  - text "8 credentials without a person · all shown" · missing: canvas `8 credentials without a person · all shown` · ours `null`
+  - root · box.w: canvas `1318` · ours `1240`
+  - text "1–8 of 8" · missing: canvas `1–8 of 8` · ours `null`
+  - text "all rows shown" · box.x: canvas `1213` · ours `1135`
   - text "1–8 of 8 credentials without a person" · extra: canvas `null` · ours `1–8 of 8 credentials without a person`
-  - text "all rows shown" · extra: canvas `null` · ours `all rows shown`
 - ✕ Pagination/unresolvedLong: 
-  - root · box.w: canvas `1344` · ours `1342`
-  - root · box.h: canvas `38` · ours `28`
-  - root · background-color: canvas `rgb(19, 22, 24)` · ours `rgba(0, 0, 0, 0)`
-  - root · border-top-width: canvas `1px` · ours `0px`
-  - root · border-right-width: canvas `1px` · ours `0px`
-  - root · border-bottom-width: canvas `1px` · ours `0px`
-  - root · border-left-width: canvas `1px` · ours `0px`
-  - root · border-top-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
-  - root · border-right-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
-  - root · border-bottom-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
-  - root · border-left-color: canvas `rgb(42, 48, 52)` · ours `rgb(163, 169, 173)`
-  - root · padding-top: canvas `4px` · ours `0px`
-  - root · padding-right: canvas `12px` · ours `0px`
-  - root · padding-bottom: canvas `4px` · ours `0px`
-  - root · padding-left: canvas `12px` · ours `0px`
-  - root · column-gap: canvas `12px` · ours `normal`
-  - root · row-gap: canvas `12px` · ours `normal`
-  - root · white-space: canvas `nowrap` · ours `normal`
-  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · box.x: canvas `13` · ours `0`
-  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · box.y: canvas `9` · ours `4`
-  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · white-space: canvas `nowrap` · ours `normal`
-  - text "‹ Previous" · missing: canvas `‹ Previous` · ours `null`
-  - text "Next ›" · box.x: canvas `1276.66` · ours `1287.64`
-  - text "Next ›" · box.y: canvas `5` · ours `0`
-  - text "Next ›" · white-space: canvas `nowrap` · ours `normal`
-  - text "‹ Prev" · extra: canvas `null` · ours `‹ Prev`
-  - text "1" · extra: canvas `null` · ours `1`
-  - text "2" · extra: canvas `null` · ours `2`
-  - text "…" · extra: canvas `null` · ours `…`
-  - text "61" · extra: canvas `null` · ours `61`
+  - root · box.w: canvas `1318` · ours `1342`
+  - text "1–20 of 1,204" · missing: canvas `1–20 of 1,204` · ours `null`
+  - text "‹ Prev" · box.x: canvas `1088.16` · ours `1112.13`
+  - text "‹ Prev" · color: canvas `rgb(230, 227, 219)` · ours `rgb(132, 140, 144)`
+  - text "‹ Prev" · border-top-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - text "‹ Prev" · border-right-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - text "‹ Prev" · border-bottom-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - text "‹ Prev" · border-left-color: canvas `rgb(96, 104, 109)` · ours `rgb(42, 48, 52)`
+  - text "1" · box.x: canvas `1145.34` · ours `1169.33`
+  - text "2" · box.x: canvas `1178.55` · ours `1202.53`
+  - text "…" · box.x: canvas `1211.75` · ours `1235.73`
+  - text "61" · box.x: canvas `1223.25` · ours `1247.23`
+  - text "Next ›" · box.x: canvas `1263.66` · ours `1287.64`
+  - text "1–20 of 1,204 credentials without a person · sorted by model calls" · extra: canvas `null` · ours `1–20 of 1,204 credentials without a person · sorted by model calls`
 - ✓ Pagination/firstPage
 - ✓ Pagination/middle
 - ✓ Pagination/lastPage
@@ -1188,31 +1119,31 @@ Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRow
 - ✓ WorkGroup/withPaths
 - ✓ WorkGroup/withCommands
 - ◌ UnattributedNotice/default (illustrative, not measured)
-- ✕ UnresolvedFilters/default: 
-  - text "Search credentials" · extra: canvas `null` · ours `Search credentials`
+- ✓ UnresolvedFilters/default
+- ✓ UnresolvedFilters/defaultType
+- ✕ UnresolvedFilters/typeSet: 
+  - text "Anthropic · API key" · box.w: canvas `171.81` · ours `167.81`
+  - text "×" · box.x: canvas `570.22` · ours `566.23`
+  - text "Reason" · box.x: canvas `603.27` · ours `599.28`
+  - text "All" · box.x: canvas `651.59` · ours `647.61`
+  - text "1" · box.x: canvas `681.64` · ours `677.66`
+  - text "No lookup" · box.x: canvas `705.84` · ours `701.86`
+  - text "1" · box.x: canvas `776.42` · ours `772.44`
+- ✓ UnresolvedFilters/typeSetType
+- ✕ UnresolvedFilters/typeSetChip: 
+  - root · box.w: canvas `171.81` · ours `167.81`
+  - text "×" · box.x: canvas `150.77` · ours `146.77`
 - ✓ UnresolvedRow/refused
 - ✓ UnresolvedRow/refusedChip
 - ✓ UnresolvedRow/noLookupWorker
 - ✓ UnresolvedRow/noLookupWorkerChip
 - ✓ UnresolvedRow/noLookupOrgOnly
 - ✓ UnresolvedRow/noLookupOrgOnlyChip
-- ✕ UnresolvedRow/unexpected: 
-  - root · box.h: canvas `58` · ours `57`
-  - text "sk-proj…e8d2" · box.h: canvas `21` · ours `20`
-  - text "NEW" · missing: canvas `NEW` · ours `null`
-  - text "OpenAI · OpenAI API key" · box.y: canvas `31` · ours `30`
-  - text "OpenAI answered the lookup in a shape AIntercept doesn’t recognize." · box.y: canvas `31` · ours `30`
-  - text "→ Nothing to do here; this needs an AIntercept update. Report it with the key hint." · box.y: canvas `32` · ours `31`
+- ✓ UnresolvedRow/unexpected
 - ✓ UnresolvedRow/unexpectedChip
 - ✓ UnresolvedRow/noLookupServiceKey
 - ✓ UnresolvedRow/noLookupServiceKeyChip
-- ✕ UnresolvedRow/unreachable: 
-  - root · box.h: canvas `58` · ours `57`
-  - text "sk-ant-oat…02de" · box.h: canvas `21` · ours `20`
-  - text "NEW" · missing: canvas `NEW` · ours `null`
-  - text "Anthropic · Claude Code sign-in" · box.y: canvas `31` · ours `30`
-  - text "Anthropic didn’t answer the lookup (timeout after 10 s). Retrying; 4 tries so far, next at 11:05." · box.y: canvas `31` · ours `30`
-  - text "→ Nothing to do unless it stays unreachable for a day." · box.y: canvas `32` · ours `31`
+- ✓ UnresolvedRow/unreachable
 - ✓ UnresolvedRow/unreachableChip
 - ✓ UnresolvedRow/invalid
 - ✓ UnresolvedRow/invalidChip
@@ -1221,67 +1152,18 @@ Not yet covered (no Canvas story): BreakdownProviderRowBar, BreakdownProviderRow
 - ✓ UnresolvedRow/hover
 - ✓ UnresolvedRow/focus
 - ✓ UnresolvedRow/noDirectory
+- ✓ UnresolvedRow/otherNoCredential
+- ✓ UnresolvedRow/otherNoCredentialChip
+- ✓ UnresolvedRow/otherUnrecognized
+- ✓ UnresolvedRow/otherUnrecognizedChip
+- ✓ UnresolvedRow/otherNotRecorded
+- ✓ UnresolvedRow/otherNotRecordedChip
 - ✕ UnresolvedTable/default: 
-  - root · box.h: canvas `584` · ours `591`
-  - text "sk-proj…e8d2" · box.h: canvas `21` · ours `20`
-  - text "NEW" · box.x: canvas `110.5` · ours `133`
-  - text "NEW" · box.y: canvas `240` · ours `504`
-  - text "OpenAI · OpenAI API key" · box.y: canvas `262` · ours `261`
-  - text "OpenAI answered the lookup in a shape AIntercept doesn’t recognize." · box.y: canvas `262` · ours `261`
-  - text "→ Nothing to do here; this needs an AIntercept update. Report it with the key hint." · box.y: canvas `263` · ours `262`
-  - text "sk-svcacct…c7d0" · box.y: canvas `297` · ours `296`
-  - text "openai-node 4.73.0" · box.y: canvas `297` · ours `296`
-  - text "Northwind Labs" · box.y: canvas `297` · ours `296`
-  - text "50" · box.y: canvas `297` · ours `296`
-  - text "Nov 19 08:30" · box.y: canvas `297` · ours `296`
-  - text "Nov 30 18:02" · box.y: canvas `297` · ours `296`
-  - text "NO LOOKUP" · box.y: canvas `297` · ours `296`
-  - text "org only" · box.y: canvas `297` · ours `296`
-  - text "›" · box.y: canvas `297` · ours `296`
-  - text "OpenAI · OpenAI API key" · box.y: canvas `319` · ours `318`
-  - text "The OpenAI admin directory lists no person for this key: it is a service-account key." · box.y: canvas `319` · ours `318`
-  - text "→ Nothing to do if a service owns it; to name a person, use a project key that belongs to a user." · box.y: canvas `320` · ours `319`
-  - text "sk-ant-oat…02de" · box.h: canvas `21` · ours `20`
-  - text "sk-ant-oat…02de" · box.y: canvas `372` · ours `371`
-  - text "NEW" · missing: canvas `NEW` · ours `null`
-  - text "Claude Code 2.1.330" · box.y: canvas `372.5` · ours `371`
-  - text "—" · box.y: canvas `374.5` · ours `373`
-  - text "23" · box.y: canvas `372.5` · ours `371`
-  - text "Nov 30 08:03" · box.y: canvas `372.5` · ours `371`
-  - text "10:49" · box.y: canvas `372.5` · ours `371`
-  - text "UNREACHABLE" · box.y: canvas `372.5` · ours `371`
-  - text "no name" · box.y: canvas `372.5` · ours `371`
-  - text "›" · box.y: canvas `372.5` · ours `371`
-  - text "Anthropic · Claude Code sign-in" · box.y: canvas `395` · ours `393`
-  - text "Anthropic didn’t answer the lookup (timeout after 10 s). Retrying; 4 tries so far, next at 11:05." · box.y: canvas `395` · ours `393`
-  - text "→ Nothing to do unless it stays unreachable for a day." · box.y: canvas `396` · ours `394`
-  - text "chatgpt…9f1c" · box.y: canvas `430` · ours `428`
-  - text "Codex 0.63.0" · box.y: canvas `430` · ours `428`
-  - text "—" · box.y: canvas `432` · ours `430`
-  - text "15" · box.y: canvas `430` · ours `428`
-  - text "Nov 21 10:12" · box.y: canvas `430` · ours `428`
-  - text "Nov 21 10:40" · box.y: canvas `430` · ours `428`
-  - text "INVALID" · box.y: canvas `430` · ours `428`
-  - text "no name" · box.y: canvas `430` · ours `428`
-  - text "›" · box.y: canvas `430` · ours `428`
-  - text "OpenAI · ChatGPT sign-in" · box.y: canvas `452` · ours `450`
-  - text "OpenAI rejected the credential (401): it was revoked or has expired. Calls made with it failed too." · box.y: canvas `452` · ours `450`
-  - text "→ Find who still uses it from its traffic, then have them sign in again." · box.y: canvas `453` · ours `451`
-  - text "sk-ant-oat…5e10" · box.y: canvas `505` · ours `503`
-  - text "NEW" · missing: canvas `NEW` · ours `null`
-  - text "Claude Code 2.1.330" · box.y: canvas `505.5` · ours `503.5`
-  - text "—" · box.y: canvas `507.5` · ours `505.5`
-  - text "1" · box.y: canvas `505.5` · ours `503.5`
-  - text "10:57" · box.y: canvas `505.5` · ours `503.5`
-  - text "10:57" · box.y: canvas `505.5` · ours `503.5`
-  - text "PENDING" · box.y: canvas `505.5` · ours `503.5`
-  - text "no name" · box.y: canvas `505.5` · ours `503.5`
-  - text "›" · box.y: canvas `505.5` · ours `503.5`
-  - text "Anthropic · Claude Code sign-in" · box.y: canvas `528` · ours `526`
-  - text "Lookup in progress, started 10:57." · box.y: canvas `528` · ours `526`
-  - text "8 credentials without a person · all shown" · missing: canvas `8 credentials without a person · all shown` · ours `null`
-  - text "1–8 of 8 credentials without a person" · extra: canvas `null` · ours `1–8 of 8 credentials without a person`
-  - text "all rows shown" · extra: canvas `null` · ours `all rows shown`
+  - root · box.h: canvas `590` · ours `607`
+  - text "1–8 of 8" · box.x: canvas `13` · ours `25`
+  - text "1–8 of 8" · box.y: canvas `561` · ours `570`
+  - text "all rows shown" · box.x: canvas `1226` · ours `1214`
+  - text "all rows shown" · box.y: canvas `561` · ours `570`
 - ✓ UnresolvedTable/loading
 - ✓ UpdatedAgo
 - ✓ UpdatedAgo/peopleBar

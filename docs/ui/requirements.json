@@ -222,6 +222,7 @@
       "operationId": "get_attribution",
       "scenarios": [
         "partial",
+        "filtered",
         "long",
         "noDirectory",
         "complete",
@@ -538,7 +539,8 @@
         "gapSmall",
         "orgOnly",
         "orgOnlyAll",
-        "complete"
+        "complete",
+        "other"
       ]
     },
     {
@@ -565,7 +567,19 @@
         "pending",
         "hover",
         "focus",
-        "noDirectory"
+        "noDirectory",
+        "otherNoCredential",
+        "otherUnrecognized",
+        "otherNotRecorded"
+      ]
+    },
+    {
+      "name": "CredentialDrawer",
+      "group": "Attribution",
+      "path": "src/components/CredentialDrawer/CredentialDrawer.tsx",
+      "states": [
+        "withSessions",
+        "noSessions"
       ]
     },
     {
@@ -585,7 +599,8 @@
       "group": "Attribution",
       "states": [
         "default",
-        "active"
+        "active",
+        "typeSet"
       ]
     },
     {
@@ -1058,7 +1073,9 @@
       "name": "PageHeader",
       "group": "Chrome",
       "states": [
-        "default"
+        "default",
+        "topLevel",
+        "stacked"
       ]
     },
     {
@@ -1567,7 +1584,9 @@
         "complete",
         "empty",
         "loading",
-        "error"
+        "error",
+        "drawer",
+        "filtered"
       ]
     },
     {

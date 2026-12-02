@@ -5,17 +5,19 @@ import {
   REASONS,
   allAttributedBody,
   credentialCount,
+  clientUnknown,
   credentialHref,
   deltaLine,
   directoryNoticeCopy,
   isNew,
+  lookupLine,
   noticeCopy,
   plainText,
   reasonLine,
   shareBarLabel,
   shareOf,
   trendTip,
-  unresolvedNoMatchBody,
+  unresolvedNoMatchTitle,
   type ReasonDetail,
   type ReasonInput,
 } from "./attribution";
@@ -112,6 +114,16 @@ describe("reasonLine (handoff §11U Reason lines, CompAttribution)", () => {
     expect(action(r, true)).toBe("Nothing to do if a service owns it; to name a person, use a project key that belongs to a user.");
     // Without the directory, the not-configured line comes first: the directory hasn't been asked.
     expect(why(r, false)).toBe("API keys name only their organization until an OpenAI admin key is added.");
+  });
+
+  it("other: what kind of credential it is picks the line, whatever the reason (§11V.9)", () => {
+    const other = (otherKind: ReasonInput["otherKind"], reason: ReasonInput["reason"] = "no_lookup") => row({ credentialType: "other", otherKind, reason });
+    expect(why(other("no_credential"))).toBe("These calls carry no credential, so there is nothing to look up.");
+    expect(action(other("no_credential"))).toBe("Open its traffic to see what sends them.");
+    expect(why(other("unrecognized"))).toBe("AIntercept doesn’t recognize this kind of credential, so it has no lookup for it.");
+    expect(action(other("unrecognized"))).toBe("Nothing to do here; report the client if its calls should be named.");
+    expect(why(other("not_recorded", "pending"))).toBe("No lookup has been recorded for this credential yet.");
+    expect(action(other("not_recorded", "pending"))).toBe("Nothing to do; it is looked up on its next call.");
   });
 
   it("no_lookup · cloud-session worker", () => {
@@ -260,14 +272,26 @@ describe("trendTip (handoff §11U Trend tooltip)", () => {
 });
 
 describe("the unresolved list", () => {
-  it("links by credentialId, never the key hint", () => {
-    expect(credentialHref("cred_7c21")).toBe("/people/unattributed?credential=cred_7c21&tab=sessions");
-    expect(credentialHref("a b/c")).toBe("/people/unattributed?credential=a%20b%2Fc&tab=sessions");
+  it("links by credentialId, never the key hint: the Work tab, or All requests (§11V.12)", () => {
+    expect(credentialHref("cred_7c21")).toBe("/people/unattributed?credential=cred_7c21&tab=work");
+    expect(credentialHref("a b/c", "requests")).toBe("/people/unattributed?credential=a%20b%2Fc&tab=requests");
   });
 
-  it("NEW: first seen in the last 24 h", () => {
+  it("NEW: first seen at or after 24 h before now (§11V.3)", () => {
     expect(isNew(at(10, 57), NOW)).toBe(true);
+    expect(isNew(new Date(NOW.getTime() - 24 * 3_600_000).toISOString(), NOW)).toBe(true);
     expect(isNew(new Date(NOW.getTime() - 24 * 3_600_000 - 1).toISOString(), NOW)).toBe(false);
+  });
+
+  it("names a lookup's outcome, its status after it (the drawer's Lookups, §11V)", () => {
+    expect(lookupLine({ at: at(10, 52), outcome: "refused", httpStatus: 403 }, "inference_only_token")).toBe("refused · 403");
+    expect(lookupLine({ at: at(10, 52), outcome: "org_only" }, "api_key")).toBe("no person in the admin directory");
+    expect(lookupLine({ at: at(10, 52), outcome: "org_only", httpStatus: null }, "inference_only_token")).toBe("organization only");
+  });
+
+  it("a client the API can't name is unknown: shown as — with its reason", () => {
+    expect(clientUnknown({ name: "unknown" })).toBe(true);
+    expect(clientUnknown({ name: "curl" })).toBe(false);
   });
 
   it("counts credentials", () => {
@@ -277,9 +301,9 @@ describe("the unresolved list", () => {
 
   it("empty states", () => {
     expect(allAttributedBody(48_210)).toBe("All 48,210 model calls in this range are attributed to a person.");
-    expect(unresolvedNoMatchBody({ q: "b812", reason: "refused" })).toBe("Nothing without a name matches “b812” and REFUSED.");
-    expect(unresolvedNoMatchBody({ q: "", reason: "no_lookup", provider: "openai", type: "openai_api_key" })).toBe("Nothing without a name matches NO LOOKUP and OpenAI · OpenAI API key.");
-    expect(unresolvedNoMatchBody({ q: "curl" })).toBe("Nothing without a name matches “curl”.");
-    expect(unresolvedNoMatchBody({})).toBe("Nothing without a name matches these filters.");
+    expect(unresolvedNoMatchTitle({ q: "b812", reason: "refused" })).toBe("No credentials match “b812” and REFUSED");
+    expect(unresolvedNoMatchTitle({ q: "", reason: "no_lookup", provider: "openai", type: "openai_api_key" })).toBe("No credentials match NO LOOKUP and OpenAI · OpenAI API key");
+    expect(unresolvedNoMatchTitle({ q: "curl" })).toBe("No credentials match “curl”");
+    expect(unresolvedNoMatchTitle({})).toBe("No credentials match these filters");
   });
 });

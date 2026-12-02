@@ -32,3 +32,7 @@ export const Default: Story = {
     ),
   },
 };
+/** A top-level page (People, Attribution): title and subtitle on one baseline (§11V.10, `PageHeader/peopleWindow`). */
+export const TopLevel: Story = { args: { title: "People", subtitle: "active in the last 14 days · Oct 25 – Nov 8 · counts below cover that window only" } };
+/** A sub-page: the subtitle under the title (`PageHeader/unattributed`). */
+export const Stacked: Story = { args: { stacked: true, title: "Unattributed traffic", subtitle: "8 sessions with no account or device identity · Nov 2 – Nov 8" } };

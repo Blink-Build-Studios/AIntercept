@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "@storybook/test";
-import { allAttributedBody, unresolvedNoMatchBody } from "../../lib/attribution";
+import { allAttributedBody, unresolvedNoMatchTitle } from "../../lib/attribution";
 import { DIRECTORIES, LONG_PAGE, LONG_TOTAL, NOW, ROWS } from "../AttributionHeadline/specimens";
 import { Button } from "../Button/Button";
 import { EmptyState } from "../EmptyState/EmptyState";
@@ -10,7 +10,7 @@ const meta = {
   title: "Components/Attribution/UnresolvedTable",
   component: UnresolvedTable,
   parameters: { layout: "padded" },
-  args: { rows: ROWS, total: ROWS.length, page: 1, sort: "modelCalls", directories: DIRECTORIES, onPage: fn(), now: NOW },
+  args: { rows: ROWS, total: ROWS.length, page: 1, directories: DIRECTORIES, onPage: fn(), now: NOW },
   decorators: [(Story) => <div style={{ width: 1344 }}>{Story()}</div>],
 } satisfies Meta<typeof UnresolvedTable>;
 export default meta;
@@ -25,9 +25,9 @@ export const Long: Story = { args: { rows: LONG_PAGE, total: LONG_TOTAL } };
 export const PageLoading: Story = { args: { rows: LONG_PAGE, total: LONG_TOTAL, page: 2, pageLoading: true } };
 /** Every credential has a name. */
 export const AllAttributed: Story = {
-  args: { rows: [], total: 0, empty: <EmptyState title="Every credential has a name" body={allAttributedBody(48_210)} /> },
+  args: { rows: [], total: 0, empty: <EmptyState compact title="Every credential has a name" body={allAttributedBody(48_210)} /> },
 };
 /** The filters match nothing. */
 export const NoMatch: Story = {
-  args: { rows: [], total: 0, empty: <EmptyState title="No credentials match" body={unresolvedNoMatchBody({ q: "b812", reason: "refused" })} actions={<Button>Clear filters</Button>} /> },
+  args: { rows: [], total: 0, empty: <EmptyState compact title={unresolvedNoMatchTitle({ q: "b812", reason: "refused" })} actions={<Button>Clear filters</Button>} /> },
 };

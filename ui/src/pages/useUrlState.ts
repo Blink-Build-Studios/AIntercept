@@ -24,12 +24,11 @@ export type UrlState = {
   hidden: boolean;
   /** The prompt a timeline click jumped to (#N): the Prompts tab opens on its page. */
   prompt?: string;
-  /** Attribution's list (handoff §11U): its reason, provider and type filters, sort and order. */
+  /** Attribution's list (handoff §11U, §11V): its reason, provider and type filters, and the open credential drawer. */
   reason?: string;
   provider?: string;
   type?: string;
-  sort?: string;
-  order?: string;
+  cred?: string;
   /** One credential's traffic (`?credential=<credentialId>`, the Attribution page's link). */
   credential?: string;
 };
@@ -38,7 +37,7 @@ const LISTS = ["kind", "agent"] as const;
 const OPT_IN = ["about", "hidden"] as const; // off unless "1"
 const RANGE = ["from", "to", "win"] as const;
 // Filters and orderings: a new one starts the list on its first page.
-const FILTERS = ["q", "tab", "hidden", "reason", "provider", "type", "sort", "order", "credential"];
+const FILTERS = ["q", "tab", "hidden", "reason", "provider", "type", "credential"];
 
 /** Parse the search params (pure, for tests). */
 export function parseUrlState(p: URLSearchParams): UrlState {
@@ -60,8 +59,7 @@ export function parseUrlState(p: URLSearchParams): UrlState {
     reason: str("reason"),
     provider: str("provider"),
     type: str("type"),
-    sort: str("sort"),
-    order: str("order"),
+    cred: str("cred"),
     credential: str("credential"),
   };
 }

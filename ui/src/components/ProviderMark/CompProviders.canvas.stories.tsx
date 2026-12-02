@@ -122,13 +122,13 @@ export function ProvidersPeopleSheet() {
 /** Issues 2 and 5: the AppBar without agent chips (CompStates markup, §11M 1.3), and ProviderMark. */
 export function ProvidersAppBarSheet() {
   const options = (ws: string[]) => ws.map((w) => ({ value: w, label: w }));
-  // People keeps `Active in the last` and UpdatedAgo; a person or session page has the live badge and Pause.
+  // People keeps the `Range` label and UpdatedAgo; a person or session page has the live badge and Pause.
   const people = (
     <P spec="AppBar/people" width={1344}>
       <AppBar
         breadcrumb={[{ label: "people" }]}
-        window={{ options: options(["24h", "7d", "14d", "All"]), value: "14d", onChange: fn(), "aria-label": "Active in the last" }}
-        windowLabel="Active in the last"
+        window={{ options: options(["24h", "7d", "14d", "All"]), value: "14d", onChange: fn(), "aria-label": "Range" }}
+        windowLabel="Range"
         updated={<UpdatedAgo at="2026-11-09T13:57:05Z" now="2026-11-09T13:57:10Z" />}
         onAbout={fn()}
       />

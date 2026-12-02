@@ -120,5 +120,7 @@ export const EmptyRange: Story = {
     requests: readyRegion(requestsEmpty),
   },
 };
-/** Unattributed traffic filtered to one credential (`?credential=`, from the Attribution page). */
-export const CredentialFilter: Story = { args: { credential: { onClear: fn() } } };
+/** Unattributed traffic filtered to one credential (`?credential=`, the credential drawer's link): the API's hint and type on the chip (§11V.13). */
+export const CredentialFilter: Story = { args: { credential: { filter: { credentialId: "cred_03_api_key", keyHint: "sk-ant…a3f9", credentialType: "api_key" }, onClear: fn() } } };
+/** The same before the API answers: the chip names the filter alone. */
+export const CredentialFilterPending: Story = { args: { credential: { onClear: fn() } } };

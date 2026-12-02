@@ -5,8 +5,9 @@
   .breakdown-type {
     padding-left: 28px;
   }
-  /* The muted "no traffic" line runs the table's width; the last row has no rule of its own. */
-  .dt-row.breakdown-none > :nth-child(1) {
+  /* A provider with no traffic (§11V.5): its name on the first column, the muted note spanning the rest; the
+     last row has no rule of its own. */
+  .dt-row.breakdown-none > .breakdown-none-note {
     flex: 1 1 auto;
   }
   .dt-grid > .dt-row.breakdown-none:last-child {

@@ -1,6 +1,7 @@
 import { AboutThisData, type AboutState } from "../../components/AboutThisData/AboutThisData";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Schemas } from "../../api/types";
+import { CREDENTIAL_TYPE_NAME } from "../../lib/attribution";
 import { formatCount } from "../../lib/format";
 import { useLatest } from "../../lib/useLatest";
 import { repoView } from "../../lib/turns";
@@ -142,12 +143,18 @@ export type PersonScreenProps = {
   /** The open drawer, when `?req` is set (its Regions come from useRequestDrawer). */
   drawer?: RequestDrawerProps | null;
   /**
-   * One credential's traffic (`?credential=`, the Attribution page's link: handoff §11U): both tabs
-   * show only its sessions and calls, under a removable chip. No key hint reaches this page, so the
-   * chip names the filter alone.
+   * One credential's traffic (`?credential=`, the credential drawer's links: handoff §11U, §11V.13): both tabs
+   * show only its sessions and calls, under a removable chip, `credential sk-ant…a3f9 · API key`, from the
+   * API's `meta.filter.credential` (`credential` alone until it answers).
    */
-  credential?: { onClear: () => void } | null;
+  credential?: { filter?: Schemas["CredentialFilter"] | null; onClear: () => void } | null;
 };
+
+/** The credential filter's chip (§11V.13): `credential sk-ant…a3f9 · API key`; the calls with no credential read `credential none`. */
+export function credentialChip(f: Schemas["CredentialFilter"] | null | undefined): string {
+  if (!f) return "credential";
+  return `credential ${f.keyHint ?? "none"} · ${CREDENTIAL_TYPE_NAME[f.credentialType]}`;
+}
 
 const err = (r: Region<unknown>, onRetry: () => void) => r.error && { message: r.error.message, queryId: r.error.queryId, onRetry };
 
@@ -218,6 +225,7 @@ export function PersonScreen(p: PersonScreenProps) {
             (unattributed ? (
               <div className="person-header">
                 <PageHeader
+                  stacked
                   title={name ?? ""}
                   subtitle={`${t ? formatCount(t.sessions.length) : "…"} sessions with no account or device identity${t ? ` · ${windowLabelOf(t)}` : ""}`}
                 />
@@ -264,7 +272,7 @@ export function PersonScreen(p: PersonScreenProps) {
             />
             {/* The agent scope, only for a person with more than one agent (§11M 3.3). */}
             {p.onAgentScope && <AgentScope agents={personAgents(p)} value={p.agentScope ?? "all"} onChange={p.onAgentScope} />}
-            {p.credential && <FilterChip tone="neutral" label="credential" removeLabel="Remove filter: credential" onRemove={p.credential.onClear} />}
+            {p.credential && <FilterChip tone="neutral" caps={false} label={credentialChip(p.credential.filter)} removeLabel="Remove filter: credential" onRemove={p.credential.onClear} />}
             {rangeLabel && (
               <Chip tone="range" tip={{ body: "The range filters both tabs.", hint: "× or Esc clears it" }}>
                 {rangeLabel}

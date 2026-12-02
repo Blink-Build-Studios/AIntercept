@@ -1,4 +1,4 @@
-import { clientLabel, credentialHref, isNew, providerTypeLabel, reasonLine, type UnresolvedCredential } from "../../lib/attribution";
+import { CLIENT_UNKNOWN_REASON, clientLabel, clientUnknown, isNew, providerTypeLabel, reasonLine, type UnresolvedCredential } from "../../lib/attribution";
 import { formatCount } from "../../lib/format";
 import { formatTime } from "../../lib/time";
 import { timeTip } from "../../lib/tips";
@@ -12,31 +12,44 @@ export type UnresolvedRowProps = {
   row: UnresolvedCredential;
   /** Whether the row's provider has its admin directory configured: picks the `no_lookup` line. */
   directoryConfigured: boolean;
-  /** Default: the credential's traffic, by its id (`credentialHref`); null: no link (a credential with no session to show). */
-  href?: string | null;
+  /** Opens the credential drawer (handoff §11V.1): a click, or Enter on the focused row. */
+  onOpen?: (row: UnresolvedCredential) => void;
+  /** Its drawer is open. */
+  selected?: boolean;
   /** ISO; times and NEW are against it (default: now). */
   now?: string;
   "data-force"?: "hover" | "focus";
 };
 
 /**
- * One credential without a person (handoff §11U Unresolved rows), two lines. Line 1: the key hint
+ * One credential without a person (handoff §11U Unresolved rows, §11V), two lines. Line 1: the key hint
  * (600, `NEW` if first seen in the last 24 h), client and version, organization or `—`, model
  * calls, first and last seen, the ReasonChip and `org only` / `no name`, `›`. Line 2: `provider ·
  * type` under the hint, then why there is no name (--ink) and `→ what to do` (--ink-muted). The
- * whole row links to the credential's traffic (with none to show, it's no link). Only `keyHint` of the credential is ever shown.
+ * whole row opens the credential drawer (its links go to the credential's traffic). The calls with no credential
+ * show `no credential`, muted, in the hint's place; a client the API can't name is `—`. Only `keyHint` of the
+ * credential is ever shown.
  */
-export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-force": force }: UnresolvedRowProps) {
+export function UnresolvedRow({ row: r, directoryConfigured, onOpen, selected, now, "data-force": force }: UnresolvedRowProps) {
   const at = now ? new Date(now) : new Date();
   const line = reasonLine(r, directoryConfigured, at);
   const scope = providerTypeLabel(r.provider, r.credentialType);
-  const link = href === undefined ? credentialHref(r.credentialId) : href;
-  const Row = link === null ? "div" : "a";
   return (
-    <Row {...(link === null ? {} : { href: link })} role="row" tabIndex={-1} data-roving data-force={force} className="dt-row unresolved-row text-ink">
+    <div
+      role="row"
+      tabIndex={-1}
+      data-roving
+      aria-selected={selected || undefined}
+      data-force={force}
+      onClick={() => onOpen?.(r)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) onOpen?.(r);
+      }}
+      className="dt-row dt-click unresolved-row text-ink"
+    >
       <span role="none" className="unresolved-line1 type-data">
         <span role="cell" className="unresolved-hint type-data-strong">
-          {r.keyHint}
+          {r.keyHint ?? <span className="unresolved-no-credential text-ink-muted">no credential</span>}
           {isNew(r.firstSeen, at) && (
             <>
               {" "}
@@ -44,9 +57,17 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
             </>
           )}
         </span>
-        <span role="cell" className="unresolved-clip">
-          {clientLabel(r.client)}
-        </span>
+        {clientUnknown(r.client) ? (
+          <Tooltip content={unknownTip("Client", CLIENT_UNKNOWN_REASON)}>
+            <span role="cell" className="unresolved-client unresolved-clip" {...unknownAttrs(CLIENT_UNKNOWN_REASON)}>
+              <span className="text-ink-faint">—</span>
+            </span>
+          </Tooltip>
+        ) : (
+          <span role="cell" className="unresolved-client unresolved-clip">
+            {clientLabel(r.client)}
+          </span>
+        )}
         {r.org ? (
           <span role="cell" className="unresolved-org unresolved-clip">
             {r.org.name}
@@ -75,11 +96,9 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
           <ReasonChip reason={r.reason} />
           <span className="text-ink-muted">{r.attribution === "org_only" ? "org only" : "no name"}</span>
           <span className="flex-1" />
-          {link !== null && (
-            <span aria-hidden className="text-ink-faint">
-              ›
-            </span>
-          )}
+          <span aria-hidden className="text-ink-faint">
+            ›
+          </span>
         </span>
       </span>
       <span role="none" className="unresolved-line2">
@@ -106,6 +125,6 @@ export function UnresolvedRow({ row: r, directoryConfigured, href, now, "data-fo
           )}
         </span>
       </span>
-    </Row>
+    </div>
   );
 }
