@@ -345,6 +345,13 @@ corpus (`TestErrorShapesMatchCorpus`):
 | claude.ai, Connect-RPC (a stream: StreamTimeline) | HTTP 200, `content-type: application/connect+proto`, the end-of-stream message `{"error":{"code":…,"message":…}}` | | as above |
 | claude.ai, REST (`completion`) | Anthropic's shape. **Unverified**: no claude.ai REST error has been captured | | as Anthropic |
 
+On claude.ai the app shows its own text for an Error, never the
+Interceptor's `message` (checked in the browser on a send: a 403 shows "Check
+your internet connection, VPN, or proxy and try again.", a 429 "This isn't
+working right now. You can try again later."). The typed text stays in the
+composer, and the send doesn't appear in the conversation. The `message` is
+still on the verdict row.
+
 Every response but a Connect stream's has `content-type: application/json`. A call outside these
 APIs (a control-plane endpoint) gets its provider's format. On a WebSocket
 turn the connection stays open: the error event ends the turn, and the next
@@ -556,8 +563,11 @@ The model:
   and pod the reply streams, by id.
 - **A control response** is the tool call's result: AskUserQuestion's
   answers as a JSON object `{"q0": …}` (Replace changes them), a permission
-  decision as its word (Replace can only make it `deny`; the word claude.ai
-  sends for a denial is unverified).
+  decision as its word: `allow` (Allow once), `always` (Always allow) or
+  `deny` (Decline). Replace can only make it `deny`, and AIntercept then
+  writes the whole decision as Decline sends it (the word, field 5 = 2, and
+  without Allow once's field 7). Checked live: a decision rewritten this way
+  is stored as a denial, and the tool doesn't run.
 - **Reply text** grows by deltas, and its full text so far is re-sent now and
   then, sometimes ahead of the deltas. Both are decided, as one text block: a
   Replace rewrites the deltas and every later full copy of the block, and
@@ -959,13 +969,17 @@ against the fixture's fake claude.ai (`internal/e2e/interceptor_claudeai_test.go
 | T1, T3, T4 | reply text by deltas and full copies, a phrase split across both, citations moved, replays decided whole | yes |
 | E1, E3 | observe; thinking opaque | |
 
-**Needs the owner's live checks** (only the real service can show them):
-whether a Replaced prompt leaves the next turn and the device-signing step
-working; what the desktop app shows for an Error on a send; that the model
-follows a rewritten Respond and the next turn works (S3 live); that an
-envelope sent uncompressed inside a gzip stream is accepted (only needed if
-claude.ai compresses despite the request); the word for a denied permission
-decision; and the REST protocol's reply and error formats, from a capture.
+**Checked live** (the browser through a local enforcing stack, December
+2026): a replaced prompt shows as replaced and the next turn works; an Error
+(above); a rewritten Respond is answered with exactly the text and the next
+turn works; with `connect-accept-encoding` removed the timeline's envelopes
+come plain; reply text replaced across deltas and full copies, the phrase
+never visible at any point, and replaced again when a reload replays it; an
+advisory tool call recorded, not applied; the permission decisions' words,
+and a decision rewritten to `deny` taking effect. **Still open:** whether a
+replaced prompt leaves the desktop app's device-signing step working, and
+the REST protocol's reply and error formats (the browser is served
+Connect-RPC; no REST capture yet).
 
 ## Next
 

@@ -1,6 +1,7 @@
 package convo
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -149,7 +150,7 @@ func (b *builder) rpcControl(c []byte) {
 			if s != DecisionDeny {
 				return nil, fmt.Errorf("a permission decision can only become %q", DecisionDeny)
 			}
-			return pbSet(body, at(decision), []byte(DecisionDeny))
+			return rpcDeny(body, decision)
 		}
 	case len(keys) > 0:
 		js, _ := json.Marshal(answers)
@@ -182,10 +183,53 @@ func (b *builder) rpcControl(c []byte) {
 }
 
 // DecisionDeny is a permission decision that refuses the tool: what a
-// Replace of a decision's text can make it (claude.ai's own word for it,
-// as the RPC and REST approvals send it, is unverified: no denial has been
-// captured yet).
+// Replace of a decision's text can make it. claude.ai's control responses
+// (captured): Decline sends decision deny with field 5 = 2; Allow once,
+// allow with 5 = 1 and 7 = 1; Always allow, always. REST's tool_approval
+// sends is_approved instead.
 const DecisionDeny = "deny"
+
+// rpcDecline is field 5 of a Decline (rpcDeny).
+const rpcDecline = 2
+
+// rpcDeny rewrites a control response's decision (the kv at index decision)
+// as a Decline is sent: decision deny, field 5 = 2, field 7 (allow's) gone.
+// Every other byte is as sent.
+func rpcDeny(body []byte, decision int) ([]byte, error) {
+	found := false
+	out, err := pbMap(body, func(num, typ, nth int, act []byte) ([]byte, bool, error) {
+		if num != rpcActionControl || typ != pbLen || nth != 0 {
+			return act, true, nil
+		}
+		return kept(pbMap(act, func(num, typ, nth int, resp []byte) ([]byte, bool, error) {
+			if num != 2 || typ != pbLen || nth != 0 {
+				return resp, true, nil
+			}
+			found = true
+			has5 := false
+			r, err := pbMap(resp, func(num, typ, nth int, v []byte) ([]byte, bool, error) {
+				switch {
+				case num == 1 && nth == decision && typ == pbLen:
+					return kept(pbSet(v, []pbStep{{2, 0}}, []byte(DecisionDeny)))
+				case num == 5 && typ == pbVarint:
+					has5 = true
+					return pbEncodeVarint(rpcDecline), true, nil
+				case num == 7:
+					return nil, false, nil
+				}
+				return v, true, nil
+			})
+			if err == nil && !has5 {
+				r = binary.AppendUvarint(binary.AppendUvarint(r, 5<<3|pbVarint), rpcDecline)
+			}
+			return r, true, err
+		}))
+	})
+	if err == nil && !found {
+		err = errors.New("no decision to rewrite")
+	}
+	return out, err
+}
 
 // result is a tool result part: the answer to call id.
 func (b *builder) result(id, text string) Part {
