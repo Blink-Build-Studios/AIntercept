@@ -90,9 +90,6 @@ func (c *Client) Responded(callID string, d Decision, mode string) {
 const (
 	// ReasonAdvisory: the provider already acted (a tool it runs itself).
 	ReasonAdvisory = "advisory"
-	// ReasonSigned: a device-signed send (claude.ai's agent mode), whose
-	// signatures may cover what it says.
-	ReasonSigned = "signed"
 )
 
 // notApplied records an answer that can't change anything: its row, not
@@ -106,14 +103,6 @@ func (c *Client) notApplied(callID string, v events.Verdict, reason string) {
 	c.notAppliedN[v.Callback+":"+reason]++
 	c.mu.Unlock()
 	c.store(callID, v)
-}
-
-// NotApplied records a Respond decided at call start that can't be
-// delivered for reason (a device-signed send).
-func (c *Client) NotApplied(callID string, d Decision, reason string) {
-	if d.pending != nil {
-		c.notApplied(callID, *d.pending, reason)
-	}
 }
 
 // checkRespond checks a Respond's text.
@@ -672,10 +661,6 @@ func (c *Client) onRequestObserved(ctx context.Context, q *Request) error {
 	}
 	for _, r := range rows {
 		r.Mode, r.LatencyMS = "observe", took.Milliseconds()
-		if q.parsed.Signed && (r.Action == "replace" || r.Action == "respond") {
-			c.notApplied(callID, r, ReasonSigned)
-			continue
-		}
 		c.store(callID, r)
 	}
 	return nil
@@ -710,20 +695,6 @@ func (c *Client) DecideRequest(ctx context.Context, call *pb.Call, r convo.Reque
 		r.Mode, r.Applied, r.LatencyMS = "enforce", true, took.Milliseconds()
 		c.store(call.GetCallId(), r)
 		return refusal(refuse)
-	}
-	if r.Signed && (text != "" || body != nil) {
-		// A device-signed send: what it says can't change (an Error can: it
-		// never goes upstream).
-		for _, row := range rows {
-			row.Mode, row.LatencyMS = "enforce", took.Milliseconds()
-			if row.Action == "replace" || row.Action == "respond" {
-				c.notApplied(call.GetCallId(), row, ReasonSigned)
-			} else {
-				row.Applied = true
-				c.store(call.GetCallId(), row)
-			}
-		}
-		return Decision{Action: Allow}
 	}
 	if text != "" {
 		r := rows[0]

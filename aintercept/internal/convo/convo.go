@@ -80,10 +80,6 @@ type Request struct {
 	Prev string
 	// Body is the request body the spans point into.
 	Body []byte
-	// Signed: a claude.ai send carrying device signatures (agent mode). A
-	// change to it is recorded, not applied: the signatures may cover what it
-	// says.
-	Signed bool
 	// Reply is the provider's id for the reply this request will get, when
 	// the request names it (claude.ai allocates it before the send).
 	Reply string

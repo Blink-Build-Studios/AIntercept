@@ -88,20 +88,22 @@ func TestClaudeAISendReplaced(t *testing.T) {
 	}
 }
 
-// A device-signed send goes as sent; the Replace is recorded, not applied.
-func TestClaudeAISignedSendNotApplied(t *testing.T) {
+// A device-signed send (the desktop app's first send in a conversation) is
+// replaced like any other; its signatures go as sent.
+func TestClaudeAISignedSendReplaced(t *testing.T) {
 	r := newV2Rig(t, true)
 	body := caiSend("I'm a silly rabbit", true)
 	r.send(eReqHeaders(false, performActionCall...))
 	out := r.send(eReqBody(string(body), true))
-	if b, _ := streamed(out[len(out)-1]); !bytes.Equal(b, body) {
-		t.Fatal("a signed send was changed")
+	b, _ := streamed(out[len(out)-1])
+	if got := caiPrompt(t, b); got != "I'm a tricks" {
+		t.Fatalf("forwarded prompt %q", got)
 	}
-	if rows := *r.rows; len(rows) != 1 || rows[0].Applied || rows[0].Reason != interceptor.ReasonSigned {
+	if !bytes.Contains(b, pbm(35, pbm(1, "55555555-5555-4555-8555-555555555555", 2, pbm(1, "k", 2, "sig")))) {
+		t.Fatal("the signature changed")
+	}
+	if rows := *r.rows; len(rows) != 1 || !rows[0].Applied || rows[0].Reason != "" {
 		t.Fatalf("rows %+v", rows)
-	}
-	if r.ic.Stats().NotApplied["request:signed"] != 1 {
-		t.Fatalf("stats %v", r.ic.Stats().NotApplied)
 	}
 }
 

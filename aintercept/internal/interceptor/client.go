@@ -710,7 +710,7 @@ type Stats struct {
 	HeldForIdentity uint64 `json:"held_for_identity"`
 	// NotApplied: answers (Replace, Respond) recorded and not applied
 	// because they can't change anything, by "callback:reason" (advisory:
-	// the provider already acted; signed: a device-signed send).
+	// the provider already acted).
 	NotApplied map[string]uint64 `json:"not_applied,omitempty"`
 }
 

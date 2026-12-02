@@ -378,14 +378,13 @@ answer (`onError`). An Error isn't an answer to the model's reply (`OnReply`,
 
 ### Answers that can't change anything
 
-Some answers would change something that has already happened, or that
-can't change safely. AIntercept records them, with `applied: false` and the
-reason, and goes on as if they had accepted:
+Some answers would change something that has already happened. AIntercept
+records them, with `applied: false` and the reason, and goes on as if they
+had accepted:
 
 | `reason` | What | Answers |
 |---|---|---|
 | `advisory` | A tool call the provider runs itself: Anthropic's `server_tool_use` and `mcp_tool_use` blocks, the Responses API's hosted tool items (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`, `mcp_call`), and every tool call on claude.ai (they all run on its servers). The call is told to `OnToolCall` as any; it goes to the client as it came. | Replace, Respond on `OnToolCall` |
-| `signed` | A device-signed claude.ai send (agent mode: the send carries device signatures, which may cover what it says). An Error applies: the send never goes upstream. | Replace, Respond on `OnRequest` or `OnCallStart` |
 
 The reason is on the verdict row (`reason`) and on `CallRecord.verdicts`, and
 `/stats` counts them per callback and reason (`interceptor.not_applied`, e.g.
@@ -589,8 +588,15 @@ The model:
 - **Prompt Replace changes the stored conversation.** The server keeps the
   replaced prompt, and the timeline echoes it back: the user sees their
   prompt as replaced.
-- **Device-signed sends** (agent mode) carry signatures that may cover the
-  prompt: a Replace or Respond is recorded with reason `signed`, not applied.
+- **Device-signed sends.** The desktop app signs its first send after it
+  opens a conversation, a new one or one it reopens (fields 35 and 37: plain
+  chat and Cowork alike; the browser never signs), and then answers the
+  server's request to sign the new user message (a `PerformAction` of its
+  own). A Replace or Respond applies to these as to any send, the
+  signatures going as sent. Checked live in the desktop app with the prompt
+  replaced in a new chat, a reopened chat and a new Cowork task: the server
+  stored the replaced prompt, the signing step returned 200 each time, no
+  error or pending signature followed, and the next turns worked.
 - **Compression.** Enforce asks for a timeline's envelopes plain (it removes
   `connect-accept-encoding`); an envelope that comes compressed anyway passes,
   with the rest of the stream, unevaluated (counted as undecodable). Observe
@@ -964,7 +970,7 @@ against the fixture's fake claude.ai (`internal/e2e/interceptor_claudeai_test.go
 | P2 | AskUserQuestion's answers replaced; a decision made `deny` | |
 | P3 | n/a: every tool is claude.ai's (advisory, recorded with `applied: false`) | yes (advisory) |
 | S1, S2 | n/a: synthesized isn't possible (the reply is on another call, and the server keeps the conversation) | |
-| S3, S5 | rewritten, recorded as such; on a signed send recorded with reason `signed` | yes (rewritten; signed) |
+| S3, S5 | rewritten, recorded as such, signed sends too | yes (rewritten; a signed send replaced) |
 | O3 | Connect's unary error, a stream's end-of-stream error (checked against claude.ai's own in the corpus); REST in Anthropic's shape (unverified) | yes (unary) |
 | T1, T3, T4 | reply text by deltas and full copies, a phrase split across both, citations moved, replays decided whole | yes |
 | E1, E3 | observe; thinking opaque | |
@@ -976,10 +982,11 @@ turn works; with `connect-accept-encoding` removed the timeline's envelopes
 come plain; reply text replaced across deltas and full copies, the phrase
 never visible at any point, and replaced again when a reload replays it; an
 advisory tool call recorded, not applied; the permission decisions' words,
-and a decision rewritten to `deny` taking effect. **Still open:** whether a
-replaced prompt leaves the desktop app's device-signing step working, and
-the REST protocol's reply and error formats (the browser is served
-Connect-RPC; no REST capture yet).
+and a decision rewritten to `deny` taking effect. In the desktop app, a
+replaced prompt on a device-signed send (above): stored replaced, signed,
+and the conversation goes on. **Still open:** the REST protocol's reply and
+error formats (the browser and the desktop app are served Connect-RPC; no
+REST capture yet).
 
 ## Next
 

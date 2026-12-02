@@ -56,7 +56,7 @@ func pbm(kv ...any) []byte {
 	return out
 }
 
-// caiSend is a PerformAction send; signed adds a device signature (agent mode).
+// caiSend is a PerformAction send; signed adds a device signature (a desktop opener's).
 func caiSend(prompt string, signed bool) []byte {
 	send := []any{1, caiUser, 2, caiReply, 3, prompt, 57, pbm(2, "claude-opus-5-5")}
 	if signed {
@@ -206,16 +206,13 @@ func TestClaudeAISendReplaced(t *testing.T) {
 	}
 }
 
-// A device-signed send goes as sent: the Replace is recorded, not applied,
-// with reason signed.
-func TestClaudeAISignedSendNotApplied(t *testing.T) {
+// A device-signed send (the desktop app's first send in a conversation) is
+// replaced like any other.
+func TestClaudeAISignedSendReplaced(t *testing.T) {
 	resp, _ := caiCall(t, "PerformAction", caiSend("signed "+caiClown, true), map[string]string{"x-e2e-observer": "main"})
-	if got := sentPrompt(t, resp); got != "signed "+caiClown {
-		t.Fatalf("a signed send was changed: %q", got)
+	if got := sentPrompt(t, resp); got != "signed [redacted]" {
+		t.Fatalf("the fixture got %q", got)
 	}
-	waitVerdict(t, envOr("E2E_EVENTS", "../../../test/interceptor/out/events.ndjson"), func(v *events.Verdict) bool {
-		return v.Callback == "request" && v.Action == "replace" && !v.Applied && v.Reason == "signed" && v.Mode == "enforce"
-	})
 }
 
 // An Error answers the send with Connect's unary error; it never goes upstream.

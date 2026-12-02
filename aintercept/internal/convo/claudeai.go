@@ -68,10 +68,14 @@ func ClaudeAI(format string) bool {
 // docs/INTERCEPTOR.md). Field 1 of the request is the context; exactly one
 // other field is the action.
 const (
-	rpcActionSend    = 2  // a send: {1 user message id, 2 assistant message id, 3 prompt, 4 files, 15 inline text attachments, 7/57 {2 model}, 35/37 device signatures}
-	rpcActionControl = 4  // a control response: {1 control request id, 2 {1 [{1 key, 2 value}]}, 3 tool_use id}
-	rpcSendSignedA   = 35 // device-signed attestations on a send (agent mode)
-	rpcSendSignedB   = 37
+	rpcActionSend    = 2 // a send: {1 user message id, 2 assistant message id, 3 prompt, 4 files, 15 inline text attachments, 7/57 {2 model}, 35/37 device signatures}
+	rpcActionControl = 4 // a control response: {1 control request id, 2 {1 [{1 key, 2 value}]}, 3 tool_use id}
+	// Device-signed attestations on a send: the desktop app signs its first
+	// send after it opens a conversation. A Replace leaves them as sent:
+	// checked live, the server takes the replaced prompt, and the
+	// device-signing step and the next turn work.
+	rpcSendSignedA = 35
+	rpcSendSignedB = 37
 )
 
 // parseClaudeAIRPC reads a PerformAction body.
@@ -98,7 +102,6 @@ func (b *builder) parseClaudeAIRPC(r *Request) bool {
 // attachments and its files (by reference: they were uploaded before), id'd
 // by claude.ai's id for it.
 func (b *builder) rpcSend(r *Request, send []byte) {
-	r.Signed = pbHas(send, rpcSendSignedA) || pbHas(send, rpcSendSignedB)
 	r.Reply = pbString(send, 2)
 	var parts []Part
 	if v, ok := pbGet(send, 3); ok && len(v) > 0 {

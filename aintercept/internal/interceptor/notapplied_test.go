@@ -78,8 +78,8 @@ func claudeSend(t *testing.T, signed bool) convo.Request {
 	return r
 }
 
-// claude.ai: a send's id is claude.ai's; a Replace of a plain send applies,
-// of a device-signed one is recorded with reason signed.
+// claude.ai: a send's id is claude.ai's; a Replace applies, to a
+// device-signed send too.
 func TestV2ClaudeAISend(t *testing.T) {
 	f := &interceptortest.Fake{Request: replaceText("I'm a silly rabbit", "tricks")}
 	var rw rows
@@ -103,17 +103,18 @@ func TestV2ClaudeAISend(t *testing.T) {
 	rw = rows{}
 	c2 := interceptortest.NewClient(t, f, interceptor.Config{Content: true, Deadline: 5 * time.Second}, rw.add)
 	defer c2.Close()
-	if d := c2.DecideRequest(context.Background(), call, claudeSend(t, true)); d.Action != interceptor.Allow {
-		t.Fatalf("signed send: %+v, want Allow", d)
+	d = c2.DecideRequest(context.Background(), call, claudeSend(t, true))
+	if r, _ := convo.Parse("claude.ai", performAction, d.Payload); d.Action != interceptor.Replace || r.Messages[0].Parts[0].Text != "tricks" {
+		t.Fatalf("signed send: %+v", d)
 	}
-	if got := rw.all(); len(got) != 1 || got[0].Applied || got[0].Reason != interceptor.ReasonSigned || got[0].Action != "replace" {
+	if got := rw.all(); len(got) != 1 || !got[0].Applied || got[0].Reason != "" || got[0].Action != "replace" {
 		t.Fatalf("signed send rows %+v", got)
 	}
-	if c2.Stats().NotApplied["request:signed"] != 1 {
+	if len(c2.Stats().NotApplied) != 0 {
 		t.Fatalf("not_applied %v", c2.Stats().NotApplied)
 	}
 
-	// An Error on a signed send applies: it never goes upstream.
+	// An Error on a signed send applies too.
 	f2 := &interceptortest.Fake{Request: func(*pb.RequestMessages) *pb.RequestVerdict {
 		return &pb.RequestVerdict{Error: &pb.Error{HttpStatus: 403, Message: "no"}}
 	}}
