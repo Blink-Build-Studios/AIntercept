@@ -1,6 +1,9 @@
 package chart
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The API is stateless (docs/PIPELINE.md §6): it reads Postgres and a call's raw
 // member itself, so it has no fixed replica count (an HPA on CPU scales it), no
@@ -75,5 +78,47 @@ func TestAPIKnowsTheDirectories(t *testing.T) {
 	}
 	if e["OBSERVER_IDENTITY_ANTHROPIC_ADMIN_KEY"] != nil {
 		t.Error("the API was given the admin key")
+	}
+}
+
+// The MCP server (docs/MCP.md) is off by default, and on only behind the
+// identity check: it reads every row and raw file, so not even
+// allowUnauthenticated lets it serve without api.auth.
+func TestAPIMCP(t *testing.T) {
+	base := []string{"api.enabled=true", "api.auth.jwtHeader=Cf-Access-Jwt-Assertion",
+		"api.auth.jwksUrl=https://team.example.com/certs", "api.auth.audience=ui-aud"}
+	env := func(set ...string) map[string]map[string]any {
+		c := byName(get(find(render(t, set...), "Deployment", "api"), "spec", "template", "spec", "containers"))["api"]
+		return byName(get(c, "env"))
+	}
+	if e := env(base...); e["AINTERCEPT_MCP_ENABLED"] != nil {
+		t.Errorf("MCP is on by default: %v", e["AINTERCEPT_MCP_ENABLED"])
+	}
+	if e := env(append(base, "api.mcp.enabled=true")...); e["AINTERCEPT_MCP_ENABLED"] == nil || e["AINTERCEPT_MCP_ENABLED"]["value"] != "true" {
+		t.Errorf("api.mcp.enabled: AINTERCEPT_MCP_ENABLED %v", e["AINTERCEPT_MCP_ENABLED"])
+	}
+	for _, set := range [][]string{
+		{"api.enabled=true", "api.mcp.enabled=true"},
+		{"api.enabled=true", "api.mcp.enabled=true", "api.auth.allowUnauthenticated=true"},
+	} {
+		if out := renderFails(t, set...); !strings.Contains(out, "api.mcp.enabled serves every row") {
+			t.Errorf("%v: want the MCP guard, got %s", set, out)
+		}
+	}
+}
+
+// api.auth.audience is one audience or a list (a proxy app per path: the UI's
+// and /mcp's), passed comma-separated.
+func TestAPIAudiences(t *testing.T) {
+	aud := func(set ...string) any {
+		c := byName(get(find(render(t, append([]string{"api.enabled=true", "api.auth.jwtHeader=h",
+			"api.auth.jwksUrl=https://team.example.com/certs"}, set...)...), "Deployment", "api"), "spec", "template", "spec", "containers"))["api"]
+		return byName(get(c, "env"))["AINTERCEPT_AUTH_AUDIENCE"]["value"]
+	}
+	if got := aud("api.auth.audience=ui-aud"); got != "ui-aud" {
+		t.Errorf("one audience: %v", got)
+	}
+	if got := aud("api.auth.audience={ui-aud,mcp-aud}"); got != "ui-aud,mcp-aud" {
+		t.Errorf("two audiences: %v, want ui-aud,mcp-aud", got)
 	}
 }

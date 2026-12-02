@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import hashlib
 import logging
 import os
@@ -6,7 +7,7 @@ import pathlib
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Route
 
 from aintercept_api.auth import OPEN_PATHS, AuthError, KeysUnavailable, Verifier, identity, verifier_from_env
 from aintercept_api.models.common import ErrorBody, ErrorResponse
@@ -71,6 +73,7 @@ def create_app(
     query_id: Callable[[], str] | None = None,
     auth: Verifier | None = None,
     ui_dir: pathlib.Path | None = None,
+    mcp_env: Mapping[str, str] | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own store, a frozen clock and fixed query
     ids so generated samples are deterministic.
@@ -216,9 +219,57 @@ def create_app(
     app.include_router(sessions.router, prefix="/api/v1", responses=ERROR_RESPONSES)
     app.include_router(requests.router, prefix="/api/v1", responses=ERROR_RESPONSES)
     app.include_router(attribution.router, prefix="/api/v1", responses=ERROR_RESPONSES)
+    if mcp_env is None:
+        mcp_env = os.environ
+    from aintercept_api import mcp_server
+
+    if mcp_server.enabled(mcp_env):
+        mount_mcp(app, mcp_env, has_auth=auth is not None)
     if ui_dir is not None:
         mount_ui(app, ui_dir)
     return app
+
+
+def mount_mcp(app: FastAPI, env: Mapping[str, str], *, has_auth: bool) -> None:
+    """The MCP server at /mcp (mcp_server.py, docs/MCP.md): read-only tools over the store's Postgres
+    and object store. It's behind the same identity check as every route (auth.py); with none, a
+    development token. Refuses to start with neither, or with both (one way in, not two)."""
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    from aintercept_api import mcp_server
+
+    store = app.state.store
+    dsn = getattr(store, "dsn", None)
+    if not dsn:
+        raise ValueError("AINTERCEPT_MCP_ENABLED needs the Postgres store (AINTERCEPT_PG_DSN)")
+    dev = env.get("AINTERCEPT_MCP_DEV_TOKEN", "").strip()
+    if has_auth and dev:
+        raise ValueError("AINTERCEPT_MCP_DEV_TOKEN is for a stack with no identity verification: unset it")
+    if not has_auth and not dev:
+        raise ValueError(
+            "AINTERCEPT_MCP_ENABLED serves every row and raw file: it needs identity verification"
+            " (AINTERCEPT_AUTH_*) or, with no identity-aware proxy, AINTERCEPT_MCP_DEV_TOKEN"
+        )
+    tools = mcp_server.Tools(dsn, getattr(store, "source", None), getattr(store, "prefix", ""))
+    server = mcp_server.build_server(tools)
+    endpoint = server.streamable_http_app(
+        streamable_http_path="/mcp",
+        stateless_http=True,
+        json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
+    handler = mcp_server.DevToken(endpoint, dev) if dev else endpoint
+    app.router.routes.append(Route("/mcp", endpoint=handler, methods=["GET", "POST", "DELETE"]))
+
+    outer = app.router.lifespan_context
+
+    @contextlib.asynccontextmanager
+    async def lifespan(a: Any) -> AsyncIterator[Any]:
+        async with outer(a) as state, server.session_manager.run():
+            yield state
+
+    app.router.lifespan_context = lifespan
+    log.info("MCP server on /mcp", extra={"fields": {"auth": "identity" if has_auth else "dev token"}})
 
 
 def mount_ui(app: FastAPI, ui_dir: pathlib.Path) -> None:
