@@ -393,7 +393,8 @@ Errors return `{ error: { code, message, queryId } }` with HTTP 4xx/5xx. The UI 
 | 16 | `GET /requests/{requestId}/details` | Drawer All details tab |
 | 17 | `GET /coverage?personId|sessionId&from&to` | "view N calls" list of not-captured calls |
 | 18 | `GET /status` | Proxy and ingest health; the waiting checklist |
-| 19 | `GET /attribution?from&to&reason&provider&type&q&sort&page` | Attribution page (§11U) |
+| 19 | `GET /attribution?from&to&reason&provider&type&q&page` | Attribution page (§11U) |
+| 20 | `GET /attribution/credentials/:credentialId?from&to` | Credential drawer (§11V) |
 
 ### 5.2 Endpoint details, with field sources
 
@@ -2211,7 +2212,7 @@ The manifest gains an `illustrative` map. Specimens listed there are sketches or
 |---|---|---|
 | 1.1 | Copy is `customer org` / `outside org`. Tooltip: "AIntercept can't tell the customer organization's accounts from outside ones until it's given the customer org IDs. Set them in deployment config (`CUSTOMER_ORG_IDS`)." The build is right. | CompProviders |
 | 1.2 | Agents column 260. Bypass 90 (People.dc.html updated too). chatCommon tokens `—` in `--ink-faint`, not nested. CompRows wins. | CompProviders, People |
-| 1.3 | AppBar = CompStates markup: SegmentedControl, inline breadcrumb, bottom border only. People keeps `Active in the last` + UpdatedAgo. | CompProviders |
+| 1.3 | AppBar = CompStates markup: SegmentedControl, inline breadcrumb, bottom border only. People keeps `Range` + UpdatedAgo. | CompProviders |
 | 1.4 | **Every** crumb carries the dot(s) of what it points to: the person crumb the person's agents, the session crumb the session's agent. A Codex session under a Codex person shows the Codex dot twice. New specimen `AppBar/mixedPersonCodexSession`. | CompProviders, Session |
 | 1.5 | Canonical RequestRow columns and headings for every provider (Time, #, Kind, Meth, Path · detail, Status, Dur, Up, Down; amended in §11O.5). Only the Detail text follows §11L.6. Since `#` holds the prompt, Detail starts at `step <n>`. Codex WebSocket turns read `WS`. | CompProviders |
 | 1.6 | Canonical PromptRow columns. The step count goes in the steps column (`203`). | CompProviders |
@@ -2681,7 +2682,7 @@ The canonical sheet or rule wins in every case. No exceptions were added.
   - the People page: **`AttributionNotice`** replaces `UnattributedNotice` in the same slot;
   - an **`Attribution`** button in the AppBar, before About this data;
   - the Unattributed traffic page header: `why these have no name › attribution`.
-- `/people/unattributed` keeps its person-page layout and gains a `credential` filter (`?credential=<credentialId>`, shown as a removable chip `credential sk-ant…a3f9 ×`).
+- `/people/unattributed` keeps its person-page layout and gains a `credential` filter (`?credential=<credentialId>`, shown as a removable chip `credential sk-ant…a3f9 · API key ×` from `meta.filter.credential`, §11V.13).
 
 ### Screen layout
 
@@ -2747,15 +2748,15 @@ footnote: "Counts are model calls. Each credential is looked up once, against it
   - Hour bins for 24h, day bins otherwise.
   - Tooltip: `Nov 26 · 94.0% to a person · 1.6% org only · 4.4% unattributed · 3,410 model calls`.
 - **Breakdown:**
-  - Providers with traffic come in a fixed order, then their credential types (indented 16px) in the brief's order. Types with no traffic are left out. A provider with none gets one muted line.
+  - Providers with traffic come in a fixed order, then their credential types (text indented 28px) in the brief's order. Types with no traffic are left out. A provider with none gets one muted line.
   - Cells read `share count` (`96.1% 46,322`, count faint); zero is a faint `0`.
   - "Without a person" is a link (`2 credentials ›`) that filters the list to that provider and type and scrolls to it. A fully named type shows `✓ all named`.
 - **Unresolved rows** have two lines:
   - **Line 1 (mono):** key hint (600), plus `NEW` if first seen in the last 24 h · client and version · organization or `—` · model calls · first seen · last seen · ReasonChip · `org only` / `no name` · `›`.
   - **Line 2 (11.5px):** `provider · type` (faint, ellipsis, under the hint), then the reason sentence in `--ink` and `→ action` in `--ink-muted`.
-  - The whole row links to `/people/unattributed?credential=<credentialId>&tab=sessions`.
-  - Sort: model calls, descending by default. Also sortable by first seen and last seen.
-  - Filters: reason chips with counts, provider and type (from the breakdown links), and search on key hint and client. All filters live in the URL (`reason`, `provider`, `type`, `q`, `sort`).
+  - The whole row opens the CredentialDrawer, which links to `…?credential=<credentialId>&tab=work` and `&tab=requests` (§11V).
+  - Order: fixed, model calls descending, then last seen; no sort control (§11V.7).
+  - Filters: reason chips with counts, provider and type (from the breakdown links), and search on key hint and client. All filters live in the URL (`reason`, `provider`, `type`, `q`).
   - Paging: 20 per page. Polling never reorders the visible page.
 - **Secrets:** show `keyHint` exactly as sent and nothing more of a credential: not in URLs (use `credentialId`), tooltips, the clipboard, logs or test fixtures.
 - **Synthetic data only** in fixtures and stories: `Northwind Labs`, hints like `sk-ant…a3f9`, no real names or emails.
@@ -2781,7 +2782,7 @@ A missing variable drops its clause; never print an empty slot. **Notice copy** 
 
 **DirectoryNotice:** `Admin directory not configured · Anthropic` — "Anthropic API keys are named by organization only. An admin key lets AIntercept look up the person behind each key." Link: `how to add an admin key ›`.
 
-### Endpoint (designed against): `GET /attribution?from&to&reason&provider&type&q&sort&order&page&pageSize`
+### Endpoint (designed against): `GET /attribution?from&to&reason&provider&type&q&page&pageSize`
 
 ```ts
 type Counts = { modelCalls: number; attributedToPerson: number; attributedToOrgOnly: number; unattributed: number };
@@ -2837,6 +2838,60 @@ Envelope<{
 1. **Admin-key setup link:** points to docs, because the canvas has no Settings page. Replace it with the settings route if one exists.
 2. **Regression threshold:** 1.0 pt. Make it configurable later if admins ask.
 3. **Org-only and person traffic:** org-only credentials are listed with the unresolved ones (they have no person) and their traffic opens on `/people/unattributed`. If org-only traffic should instead roll up under an org entry on People, that is a new screen.
+
+## 11V. Attribution follow-ups (canvas: CompAttribution round 22, Attribution + `drawer` / `filtered` states, People; supersedes §11U where they differ)
+
+1. **Rows with no session.**
+   - **Every unresolved row opens a `CredentialDrawer`** (Enter too, Esc closes; drawn in `CompAttribution` and on the `AttributionDrawer` board).
+   - Drawer contents:
+     - **Header:** key hint, ReasonChip, `org only · <org>` or `no name`, close.
+     - **Body:** the reason sentence and action.
+     - **Key/value rows:** Credential (provider · type · host), Client, Organization, Seen, Traffic (calls · model calls · sessions), Lookups (latest 5: time, outcome, HTTP status).
+     - **Calls by day:** muted bars.
+     - **Links:**
+       - `Work · N sessions ›` → `/people/unattributed?credential=<id>&tab=work`, only when `sessions > 0`;
+       - `All requests · N ›` → `…&tab=requests`, always shown, because every credential has calls.
+   - Rows without sessions (claude.ai chat, the desktop poller, API-key scripts) show the line *No sessions: this credential's calls (chat, the desktop app's poller, or scripts) don't open one. Its requests are all in All requests.*
+   - New endpoint: `GET /attribution/credentials/:credentialId?from&to` → the unresolved row plus `callsByDay[{t, calls, modelCalls}]` and `lookups[{at, outcome, httpStatus?}]`.
+2. **Breakdown indent: 28px** (the canvas). Child-row text sits 28px from the cell edge.
+3. **NEW** means first seen within 24 h of `meta.asOf` (`firstSeen >= asOf − 24h`). The two sheet rows that broke this are fixed; only `sk-ant-oat…5e10` (10:57) carries NEW.
+4. **Canonical sheets win.** CompAttribution now uses:
+   - EmptyState as in CompStates (24px 16px padding, sans 500 title);
+   - ErrorState as `ErrorState/loadFailed` (line frame, 18px sans title, meta line, Retry + `← Back to people`);
+   - Pagination as CompControls (`1–8 of 8 · all rows shown`; `1–20 of 1,204` with `‹ Prev · 1 · 2 · … · 61 · Next ›`).
+5. **No-traffic provider:** a breakdown row, `BreakdownProviderRow/noTraffic`. It is raised, with the provider name (600) in the first cell and one muted cell `no traffic in this range` spanning the rest. The build is right.
+6. **Search label:** visually hidden (`aria-label="Search credentials"`). Intended.
+7. **Sort and filters:**
+   - **No sort control.** The canonical rule is *no sorting anywhere* (§6B column headers). The list has a fixed order (model calls descending, then last seen) and is labelled `most model calls first`. The `sort` query param is dropped.
+   - **Provider/type filter is drawn:** a `Type: all ▾` menu (listbox of provider · type with counts, `Other or unknown` included) and the removable FilterChip it sets (`Anthropic · API key ×`). The breakdown's `N credentials ›` links set the same chip. See `UnresolvedFilters/typeSet` and the `AttributionFiltered` board.
+8. **Contract:**
+   - **`rangeLabel`** is a client prop derived from the window selector (`24h` / `7d` / `14d`), not from the API.
+     - For `All` there is no previous range, so the delta is hidden.
+     - A brushed custom range uses its duration (`previous 3h 20m`).
+   - **`serviceAccount: boolean`** is a new row field, from the provider directory. It picks the service-account `no_lookup` line. Never parse the key hint.
+9. **Credential type `other`:**
+   - **Label:** `Other or unknown`.
+   - **Breakdown:** last row within its provider (`BreakdownRow/other`).
+   - **Filters:** listed in the Type menu.
+   - **New field:** `otherKind: 'no_credential' | 'unrecognized' | 'not_recorded'`. It picks the reason line whatever `reason` is:
+
+     | `otherKind` | Why | What to do |
+     |---|---|---|
+     | `no_credential` | These calls carry no credential, so there is nothing to look up. | Open its traffic to see what sends them. |
+     | `unrecognized` | AIntercept doesn't recognize this kind of credential, so it has no lookup for it. | Nothing to do here; report the client if its calls should be named. |
+     | `not_recorded` | No lookup has been recorded for this credential yet. | Nothing to do; it is looked up on its next call. |
+
+   - With `no_credential`, `keyHint` is `null` and the row shows `no credential` (muted) in place of the hint.
+   - **Client `unknown`** shows `—` with the tooltip `no call names its client`, per the unknown-value rule.
+   - Specimens: `UnresolvedRow/otherNoCredential|otherUnrecognized|otherNotRecorded`.
+10. **PageHeader:**
+    - Top-level pages (**People and Attribution**) use the canonical `PageHeader/peopleWindow`: title and subtitle on one baseline. People.dc.html already draws this.
+    - Only sub-pages (`PageHeader/unattributed`, with a breadcrumb line) stack.
+    - Change the build's shared PageHeader to the baseline form, with the stacked form as a variant.
+11. **Window label: `Range`** on every page. People's "Active in the last" is replaced, in People.dc.html and the CompDensity, CompProviders and CompR11 specimens.
+12. **Row link target:** confirmed as the **Work** tab (`tab=work`) filtered to the credential, plus All requests (`tab=requests`). There is no sessions tab, and the drawer now holds both links (item 1).
+13. **Credential chip on the person page:** the API sends the hint. `/people/unattributed/sessions` and `/requests` called with `credential=` echo `meta.filter.credential = { credentialId, keyHint, credentialType }`. The chip reads `credential sk-ant…a3f9 · API key ×`.
+14. **Naming:** everything in the bundle is **aintercept**: the zip and folder (`aintercept-ui-handoff`), `AINTERCEPT_UI_HANDOFF.md`, canvas titles, identifiers and synthetic repo names.
 
 ## 12. Acceptance checklist (whole project)
 
