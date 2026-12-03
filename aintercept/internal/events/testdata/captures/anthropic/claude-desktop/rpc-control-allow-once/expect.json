@@ -92,5 +92,61 @@
   "row.provider.anthropic-workspace-id": "wrkspc_00XXxxXXx0xXxx0xxxxx0X12",
   "row.provider.request-id": "req_000Xxx0XxxX0xxXxxxXxXx14",
   "row.provider_org_id": "00000000-0000-4000-8000-00000000000a",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "5380c459e677699b",
+  "shape.request": {
+    "kind": "protobuf",
+    "skeleton": {
+      "1": {
+        "1": {
+          "1": "string(<=64)",
+          "2": "varint"
+        },
+        "14": "string(<=8)",
+        "15": "bytes(<=64)",
+        "2": "string(<=64)",
+        "3": "varint",
+        "7": {
+          "1": "varint",
+          "10": "varint",
+          "2": "varint",
+          "22": "varint",
+          "24": "varint",
+          "28": "varint",
+          "3": "varint",
+          "33": "varint",
+          "57": "varint",
+          "6": "varint",
+          "8": "varint",
+          "94": "varint"
+        }
+      },
+      "4": {
+        "1": "string(<=64)",
+        "2": {
+          "1": {
+            "repeated": [
+              {
+                "1": "string(<=8)",
+                "2": "string(<=8)"
+              },
+              {
+                "1": "string(<=64)",
+                "2": "string(<=64)"
+              }
+            ]
+          },
+          "5": "varint",
+          "7": "varint"
+        },
+        "3": "string(<=64)"
+      }
+    }
+  },
+  "shape.response": {
+    "kind": "protobuf",
+    "skeleton": {
+      "6": "varint"
+    }
+  }
 }

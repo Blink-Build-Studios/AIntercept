@@ -114,6 +114,378 @@
     "name": "Xxxxx Xxxxxxx",
     "org": ""
   },
+  "shape.hash": "991e12962e066659",
+  "shape.request": {
+    "kind": "ws",
+    "messages": {
+      "response.create": [
+        {
+          "client_metadata": {
+            "guardian_credits_requested": "str(<=8)",
+            "mcp_attribution": "str(<=64)",
+            "session_id": "str(<=64)",
+            "thread_id": "str(<=64)",
+            "turn_id": "str(0)",
+            "ws_request_header_x_openai_internal_codex_responses_lite": "str(<=8)",
+            "x-codex-installation-id": "str(<=64)",
+            "x-codex-turn-metadata": "str(<=4k)",
+            "x-codex-window-id": "str(<=64)",
+            "x-codex-ws-stream-request-start-ms": "str(<=64)"
+          },
+          "generate": "bool",
+          "include": {
+            "array[1]": [
+              "str(<=64)"
+            ]
+          },
+          "input": {
+            "array[0]": []
+          },
+          "model": "str(<=64)",
+          "parallel_tool_calls": "bool",
+          "prompt_cache_key": "str(<=64)",
+          "reasoning": {
+            "context": "str(<=64)",
+            "effort": "str(<=8)"
+          },
+          "store": "bool",
+          "stream": "bool",
+          "text": {
+            "verbosity": "str(<=8)"
+          },
+          "tool_choice": "str(<=8)",
+          "type": "str(<=64)"
+        }
+      ]
+    }
+  },
+  "shape.response": {
+    "kind": "ws",
+    "messages": {
+      "codex.rate_limits": [
+        {
+          "additional_rate_limits": "null",
+          "code_review_rate_limits": "null",
+          "credits": {
+            "balance": "str(<=8)",
+            "has_credits": "bool",
+            "unlimited": "bool"
+          },
+          "plan_type": "str(<=8)",
+          "promo": "null",
+          "rate_limits": {
+            "allowed": "bool",
+            "limit_reached": "bool",
+            "primary": {
+              "reset_after_seconds": "int",
+              "reset_at": "int",
+              "used_percent": "int",
+              "window_minutes": "int"
+            },
+            "secondary": {
+              "reset_after_seconds": "int",
+              "reset_at": "int",
+              "used_percent": "int",
+              "window_minutes": "int"
+            }
+          },
+          "type": "str(<=64)"
+        }
+      ],
+      "codex.response.metadata": [
+        {
+          "headers": {
+            "x-codex-safety-buffering-enabled": "str(<=8)",
+            "x-codex-safety-buffering-faster-model": "str(<=64)",
+            "x-codex-turn-state": "str(<=4k)",
+            "x-models-etag": "str(<=64)"
+          },
+          "type": "str(<=64)"
+        }
+      ],
+      "response.completed": [
+        {
+          "response": {
+            "access_programs": {
+              "program_1": "str(<=8)"
+            },
+            "background": "bool",
+            "completed_at": "int",
+            "created_at": "int",
+            "error": "null",
+            "frequency_penalty": "int",
+            "generate": "bool",
+            "id": "str(<=64)",
+            "image": {
+              "context_compression": "str(<=8)"
+            },
+            "incomplete_details": "null",
+            "instructions": "null",
+            "max_output_tokens": "null",
+            "max_tool_calls": "null",
+            "metadata": {},
+            "model": "str(<=64)",
+            "moderation": "null",
+            "object": "str(<=8)",
+            "output": {
+              "array[0]": []
+            },
+            "parallel_tool_calls": "bool",
+            "presence_penalty": "int",
+            "previous_response_id": "null",
+            "prompt_cache_key": "str(<=64)",
+            "prompt_cache_retention": "str(<=8)",
+            "reasoning": {
+              "context": "str(<=64)",
+              "effort": "str(<=8)",
+              "mode": "str(<=8)",
+              "summary": "null"
+            },
+            "safety_identifier": "str(<=64)",
+            "service_tier": "str(<=8)",
+            "status": "str(<=64)",
+            "store": "bool",
+            "temperature": "int",
+            "text": {
+              "format": {
+                "type": "str(<=8)"
+              },
+              "verbosity": "str(<=8)"
+            },
+            "tool_choice": "str(<=8)",
+            "tool_usage": {
+              "image_gen": {
+                "input_tokens": "int",
+                "input_tokens_details": {
+                  "image_tokens": "int",
+                  "text_tokens": "int"
+                },
+                "output_tokens": "int",
+                "output_tokens_details": {
+                  "image_tokens": "int",
+                  "text_tokens": "int"
+                },
+                "total_tokens": "int"
+              },
+              "web_search": {
+                "num_requests": "int"
+              }
+            },
+            "tools": {
+              "array[0]": []
+            },
+            "top_logprobs": "int",
+            "top_p": "float",
+            "truncation": "str(<=8)",
+            "usage": {
+              "input_tokens": "int",
+              "input_tokens_details": {
+                "cache_write_tokens": "int",
+                "cached_tokens": "int"
+              },
+              "output_tokens": "int",
+              "output_tokens_details": {
+                "reasoning_tokens": "int"
+              },
+              "total_tokens": "int"
+            },
+            "user": "null"
+          },
+          "sequence_number": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "response.created": [
+        {
+          "response": {
+            "access_programs": {
+              "program_1": "str(<=8)"
+            },
+            "background": "bool",
+            "completed_at": "null",
+            "created_at": "int",
+            "error": "null",
+            "frequency_penalty": "int",
+            "generate": "bool",
+            "id": "str(<=64)",
+            "image": {
+              "context_compression": "str(<=8)"
+            },
+            "incomplete_details": "null",
+            "instructions": "null",
+            "max_output_tokens": "null",
+            "max_tool_calls": "null",
+            "metadata": {},
+            "model": "str(<=64)",
+            "moderation": "null",
+            "object": "str(<=8)",
+            "output": {
+              "array[0]": []
+            },
+            "parallel_tool_calls": "bool",
+            "presence_penalty": "int",
+            "previous_response_id": "null",
+            "prompt_cache_key": "str(<=64)",
+            "prompt_cache_retention": "str(<=8)",
+            "reasoning": {
+              "context": "str(<=64)",
+              "effort": "str(<=8)",
+              "mode": "str(<=8)",
+              "summary": "null"
+            },
+            "safety_identifier": "str(<=64)",
+            "service_tier": "str(<=8)",
+            "status": "str(<=64)",
+            "store": "bool",
+            "temperature": "int",
+            "text": {
+              "format": {
+                "type": "str(<=8)"
+              },
+              "verbosity": "str(<=8)"
+            },
+            "tool_choice": "str(<=8)",
+            "tool_usage": {
+              "image_gen": {
+                "input_tokens": "int",
+                "input_tokens_details": {
+                  "image_tokens": "int",
+                  "text_tokens": "int"
+                },
+                "output_tokens": "int",
+                "output_tokens_details": {
+                  "image_tokens": "int",
+                  "text_tokens": "int"
+                },
+                "total_tokens": "int"
+              },
+              "web_search": {
+                "num_requests": "int"
+              }
+            },
+            "tools": {
+              "array[0]": []
+            },
+            "top_logprobs": "int",
+            "top_p": "float",
+            "truncation": "str(<=8)",
+            "usage": "null",
+            "user": "null"
+          },
+          "sequence_number": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "response.in_progress": [
+        {
+          "response": {
+            "access_programs": {
+              "program_1": "str(<=8)"
+            },
+            "background": "bool",
+            "completed_at": "null",
+            "created_at": "int",
+            "error": "null",
+            "frequency_penalty": "int",
+            "generate": "bool",
+            "id": "str(<=64)",
+            "image": {
+              "context_compression": "str(<=8)"
+            },
+            "incomplete_details": "null",
+            "instructions": "null",
+            "max_output_tokens": "null",
+            "max_tool_calls": "null",
+            "metadata": {},
+            "model": "str(<=64)",
+            "moderation": "null",
+            "object": "str(<=8)",
+            "output": {
+              "array[0]": []
+            },
+            "parallel_tool_calls": "bool",
+            "presence_penalty": "int",
+            "previous_response_id": "null",
+            "prompt_cache_key": "str(<=64)",
+            "prompt_cache_retention": "str(<=8)",
+            "reasoning": {
+              "context": "str(<=64)",
+              "effort": "str(<=8)",
+              "mode": "str(<=8)",
+              "summary": "null"
+            },
+            "safety_identifier": "str(<=64)",
+            "service_tier": "str(<=8)",
+            "status": "str(<=64)",
+            "store": "bool",
+            "temperature": "int",
+            "text": {
+              "format": {
+                "type": "str(<=8)"
+              },
+              "verbosity": "str(<=8)"
+            },
+            "tool_choice": "str(<=8)",
+            "tool_usage": {
+              "image_gen": {
+                "input_tokens": "int",
+                "input_tokens_details": {
+                  "image_tokens": "int",
+                  "text_tokens": "int"
+                },
+                "output_tokens": "int",
+                "output_tokens_details": {
+                  "image_tokens": "int",
+                  "text_tokens": "int"
+                },
+                "total_tokens": "int"
+              },
+              "web_search": {
+                "num_requests": "int"
+              }
+            },
+            "tools": {
+              "array[0]": []
+            },
+            "top_logprobs": "int",
+            "top_p": "float",
+            "truncation": "str(<=8)",
+            "usage": "null",
+            "user": "null"
+          },
+          "sequence_number": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "responsesapi.websocket_timing": [
+        {
+          "timing_metrics": {
+            "client_tool_pause_total_ms": "int",
+            "critical_path": {
+              "boundary_type": "str(<=64)",
+              "coverage": "str(<=64)",
+              "num_engine_calls": "int",
+              "scope": "str(<=8)"
+            },
+            "engine_total_prompt_tokens_total": "int",
+            "first_sampled_message_ttft_ms": "null",
+            "num_engine_calls": "int",
+            "num_sampled_tokens_total": "int",
+            "pre_inference_ms": "null",
+            "response_id": "str(<=64)",
+            "responsesapi_chat_runner_streaming_token_batch_size": "int",
+            "server_timing_total_ms": "float",
+            "timing_scope": "str(<=64)",
+            "total_turn_time_s": "null",
+            "websocket_output_text_delta_count": "int",
+            "websocket_output_text_delta_tbt_ms": "null",
+            "xapi_validation_time_s": "float"
+          },
+          "type": "str(<=64)"
+        }
+      ]
+    }
+  },
   "turn1.call.client": "exec",
   "turn1.call.client_request_id": "00000000-0000-4000-8000-000000000004",
   "turn1.call.client_version": "0.164.0",

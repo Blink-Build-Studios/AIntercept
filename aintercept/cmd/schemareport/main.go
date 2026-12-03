@@ -204,12 +204,33 @@ func renderText(r schemareport.Report) string {
 		}
 		fmt.Fprintf(&b, "     statuses: %v\n", ep.Statuses)
 		for _, s := range ep.RequestShapes {
-			fmt.Fprintf(&b, "     request  [%s ×%d]: %s\n", s.Kind, s.Count, string(s.Skeleton))
+			fmt.Fprintf(&b, "     request  [%s ×%d]: %s\n", variantKind(s), s.Count, variantBody(s))
 		}
 		for _, s := range ep.ResponseShapes {
-			fmt.Fprintf(&b, "     response [%s ×%d]: %s\n", s.Kind, s.Count, string(s.Skeleton))
+			fmt.Fprintf(&b, "     response [%s ×%d]: %s\n", variantKind(s), s.Count, variantBody(s))
 		}
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+// variantKind is a shape's kind, and its framing when it has one.
+func variantKind(s schemareport.ShapeVariant) string {
+	if s.Framing != "" {
+		return s.Kind + "/" + s.Framing
+	}
+	return s.Kind
+}
+
+// variantBody is a shape's skeleton, or a stream's skeletons by type.
+func variantBody(s schemareport.ShapeVariant) string {
+	switch {
+	case s.Events != nil:
+		b, _ := json.Marshal(map[string]any{"events": s.Events})
+		return string(b)
+	case s.Messages != nil:
+		b, _ := json.Marshal(map[string]any{"messages": s.Messages})
+		return string(b)
+	}
+	return string(s.Skeleton)
 }

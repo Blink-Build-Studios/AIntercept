@@ -274,3 +274,51 @@ func TestAggregator_IgnoredAtReviewedShape(t *testing.T) {
 		t.Fatalf("want the CDN trace counted as ignored and not listed, got %v, %d endpoints", r.ByStatus, len(r.Endpoints))
 	}
 }
+
+// A stream's shape folds by its framing and its event or message types: a
+// new event type is a variant of its own; --redact-keys scrubs the types and
+// the keys inside them.
+func TestAggregator_Streams(t *testing.T) {
+	line := func(events string) []byte {
+		b, _ := json.Marshal(map[string]any{
+			"timestamp_ns": 1, "host": "h", "method": "POST", "path": "/s", "status": 200,
+			"schema_fingerprint": map[string]any{"reason": "no_model", "response": map[string]any{
+				"kind": "sse", "events": json.RawMessage(events)}},
+		})
+		return b
+	}
+	for _, redact := range []bool{false, true} {
+		a := NewAggregator(redact, 0)
+		a.Add(line(`{"start":[{"secret_key":"int"}]}`))
+		a.Add(line(`{"start":[{"secret_key":"int"}]}`))
+		a.Add(line(`{"start":[{"secret_key":"int"}],"stop":[{}]}`))
+		rep := a.Finish()
+		got := rep.Endpoints[0].ResponseShapes
+		if len(got) != 2 || got[0].Count+got[1].Count != 3 {
+			t.Fatalf("redact=%v: want 2 variants of 3 samples, got %+v", redact, got)
+		}
+		b, _ := json.Marshal(rep)
+		if has := bytes.Contains(b, []byte("secret_key")) || bytes.Contains(b, []byte(`"start"`)); has == redact {
+			t.Fatalf("redact=%v: keys and types in the report: %v", redact, has)
+		}
+	}
+}
+
+// A framed protobuf body's messages fold the same way.
+func TestAggregator_ProtobufFraming(t *testing.T) {
+	line := func(framing string) []byte {
+		b, _ := json.Marshal(map[string]any{
+			"timestamp_ns": 1, "host": "h", "method": "POST", "path": "/p", "status": 200,
+			"schema_fingerprint": map[string]any{"reason": "no_model", "request": map[string]any{
+				"kind": "protobuf", "framing": framing, "messages": map[string]any{"message": []any{map[string]any{"1": "varint"}}}}},
+		})
+		return b
+	}
+	a := NewAggregator(false, 0)
+	a.Add(line("grpc"))
+	a.Add(line("connect"))
+	got := a.Finish().Endpoints[0].RequestShapes
+	if len(got) != 2 || got[0].Framing == "" || got[0].Messages == nil {
+		t.Fatalf("want a variant per framing, with its messages: %+v", got)
+	}
+}

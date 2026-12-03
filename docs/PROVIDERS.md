@@ -113,7 +113,9 @@ provider starts the same way: a case for each of its traffic shapes.
    means. `go test ./internal/extproc -run TestCorpus -update` writes every
    case's from what the code reads now; review each value against the case's
    files, and where they disagree find out which is wrong (the code: fix it
-   in the same PR; the expectation: correct it).
+   in the same PR; the expectation: correct it). Its `shape.*` fields are the
+   schema sampler's structure of the call (`docs/SCHEMA_REPORT.md`, "Body
+   kinds"), and the test checks they carry no value of the case's bodies.
 5. Run `go test ./internal/extproc -run TestCorpus`. `TestCorpusCoverage`
    checks that every shape in its list (`corpusShapes`, from the taxonomies)
    has a case, that every field the code can produce (read from the types it

@@ -91,5 +91,95 @@
   "row.provider.anthropic-workspace-id": "wrkspc_000xxXxxXxxXXxXxXxXxxx10",
   "row.provider.request-id": "req_000Xx0xXxXXxXxXXXXxxxx12",
   "row.provider_org_id": "00000000-0000-4000-8000-000000000009",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "ec4563be31ec3f44",
+  "shape.request": {
+    "kind": "protobuf",
+    "skeleton": {
+      "1": {
+        "1": {
+          "1": "string(<=64)",
+          "2": "varint"
+        },
+        "14": "string(<=8)",
+        "15": "bytes(<=64)",
+        "2": "string(<=64)",
+        "3": "varint",
+        "7": {
+          "1": "varint",
+          "10": "varint",
+          "2": "varint",
+          "22": "varint",
+          "24": "varint",
+          "28": "varint",
+          "3": "varint",
+          "33": "varint",
+          "6": "varint",
+          "8": "varint"
+        }
+      },
+      "2": {
+        "1": "string(<=64)",
+        "12": "string(<=64)",
+        "13": "string(<=8)",
+        "18": "varint",
+        "19": "string(<=64)",
+        "2": "string(<=64)",
+        "3": "string(<=64)",
+        "35": {
+          "1": "string(<=64)",
+          "2": {
+            "1": "string(<=64)",
+            "2": "bytes(<=64)"
+          },
+          "3": {
+            "1": "varint",
+            "2": "varint"
+          }
+        },
+        "37": {
+          "1": "string(<=64)",
+          "2": {
+            "1": "string(<=64)",
+            "2": "bytes(<=64)"
+          },
+          "3": {
+            "1": "varint",
+            "2": "varint"
+          }
+        },
+        "7": {
+          "2": "string(<=64)"
+        },
+        "8": {
+          "1": {
+            "1": "varint",
+            "10": "varint",
+            "14": "varint",
+            "7": "varint",
+            "8": {
+              "1": {
+                "repeated": [
+                  {
+                    "1": "string(<=64)",
+                    "2": "varint"
+                  },
+                  {
+                    "1": "string(<=512)",
+                    "2": "varint"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "shape.response": {
+    "kind": "protobuf",
+    "skeleton": {
+      "6": "varint"
+    }
+  }
 }

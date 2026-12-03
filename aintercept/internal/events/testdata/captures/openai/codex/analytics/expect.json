@@ -93,5 +93,38 @@
   "row.method": "POST",
   "row.path": "/backend-api/codex/analytics-events/events",
   "row.provider.x-oai-request-id": "req_x00x0xxxxx000000xx00x0x000xx0013",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "0ba744439d12fafb",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {
+      "events": {
+        "array[1]": [
+          {
+            "event_params": {
+              "execution_mode": "str(<=8)",
+              "handler_type": "str(<=8)",
+              "hook_name": "str(<=8)",
+              "hook_source": "str(<=64)",
+              "model_slug": "str(<=64)",
+              "product_client_id": "str(<=64)",
+              "status": "str(<=64)",
+              "thread_id": "str(<=64)",
+              "turn_id": "str(<=64)"
+            },
+            "event_type": "str(<=64)"
+          }
+        ]
+      }
+    }
+  },
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "key_1": "int",
+      "key_2": "int",
+      "key_3": "int",
+      "status": "str(<=8)"
+    }
+  }
 }

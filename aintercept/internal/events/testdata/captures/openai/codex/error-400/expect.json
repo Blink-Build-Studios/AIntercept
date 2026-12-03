@@ -391,5 +391,500 @@
       "name": "collaboration.wait_agent",
       "tool": "collaboration.wait_agent"
     }
-  ]
+  ],
+  "shape.hash": "5628c0b5b795afc2",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {
+      "access_programs": {
+        "program_1": "str(<=8)"
+      },
+      "client_metadata": {
+        "guardian_credits_requested": "str(<=8)",
+        "mcp_attribution": "str(<=64)",
+        "root_turn_id": "str(<=64)",
+        "session_id": "str(<=64)",
+        "thread_id": "str(<=64)",
+        "turn_id": "str(<=64)",
+        "x-codex-installation-id": "str(<=64)",
+        "x-codex-turn-metadata": "str(<=4k)",
+        "x-codex-window-id": "str(<=64)"
+      },
+      "include": {
+        "array[1]": [
+          "str(<=64)"
+        ]
+      },
+      "input": {
+        "array[6]": [
+          {
+            "id": "str(<=64)",
+            "role": "str(<=64)",
+            "tools": {
+              "array[3]": [
+                {
+                  "description": "str(0)",
+                  "name": "str(<=64)",
+                  "tools": {
+                    "array[4]": [
+                      {
+                        "description": "str(>4k)",
+                        "format": {
+                          "definition": "str(<=512)",
+                          "syntax": "str(<=8)",
+                          "type": "str(<=8)"
+                        },
+                        "name": "str(<=8)",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=4k)",
+                        "name": "str(<=8)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "cell_id": {
+                              "description": "str(<=64)",
+                              "type": "str(<=8)"
+                            },
+                            "max_tokens": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "terminate": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "yield_time_ms": {
+                              "description": "str(<=64)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[1]": [
+                              "str(<=8)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=512)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "questions": {
+                              "description": "str(<=64)",
+                              "items": {
+                                "additionalProperties": "bool",
+                                "properties": {
+                                  "header": {
+                                    "description": "str(<=64)",
+                                    "type": "str(<=8)"
+                                  },
+                                  "id": {
+                                    "description": "str(<=64)",
+                                    "type": "str(<=8)"
+                                  },
+                                  "options": {
+                                    "description": "str(<=512)",
+                                    "items": {
+                                      "additionalProperties": "bool",
+                                      "properties": {
+                                        "description": {
+                                          "description": "str(<=64)",
+                                          "type": "str(<=8)"
+                                        },
+                                        "label": {
+                                          "description": "str(<=64)",
+                                          "type": "str(<=8)"
+                                        }
+                                      },
+                                      "required": {
+                                        "array[2]": [
+                                          "str(<=8)",
+                                          "str(<=64)"
+                                        ]
+                                      },
+                                      "type": "str(<=8)"
+                                    },
+                                    "type": "str(<=8)"
+                                  },
+                                  "question": {
+                                    "description": "str(<=64)",
+                                    "type": "str(<=8)"
+                                  }
+                                },
+                                "required": {
+                                  "array[4]": [
+                                    "str(<=8)"
+                                  ]
+                                },
+                                "type": "str(<=8)"
+                              },
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[1]": [
+                              "str(<=64)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=4k)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "questions": {
+                              "description": "str(<=512)",
+                              "items": {
+                                "additionalProperties": "bool",
+                                "properties": {
+                                  "options": {
+                                    "description": "str(<=512)",
+                                    "items": {
+                                      "type": "str(<=8)"
+                                    },
+                                    "minItems": "int",
+                                    "type": "str(<=8)"
+                                  },
+                                  "title": {
+                                    "description": "str(<=512)",
+                                    "type": "str(<=8)"
+                                  }
+                                },
+                                "required": {
+                                  "array[1]": [
+                                    "str(<=8)"
+                                  ]
+                                },
+                                "type": "str(<=8)"
+                              },
+                              "minItems": "int",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[1]": [
+                              "str(<=64)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      }
+                    ]
+                  },
+                  "type": "str(<=64)"
+                },
+                {
+                  "description": "str(<=64)",
+                  "name": "str(<=8)",
+                  "tools": {
+                    "array[1]": [
+                      {
+                        "description": "str(<=512)",
+                        "name": "str(<=8)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "duration_ms": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[1]": [
+                              "str(<=64)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      }
+                    ]
+                  },
+                  "type": "str(<=64)"
+                },
+                {
+                  "description": "str(<=64)",
+                  "name": "str(<=64)",
+                  "tools": {
+                    "array[6]": [
+                      {
+                        "description": "str(<=512)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "message": {
+                              "description": "str(<=64)",
+                              "encrypted": "bool",
+                              "type": "str(<=8)"
+                            },
+                            "target": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[2]": [
+                              "str(<=8)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=512)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "target": {
+                              "description": "str(<=64)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[1]": [
+                              "str(<=8)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=512)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "path_prefix": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=512)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "message": {
+                              "description": "str(<=64)",
+                              "encrypted": "bool",
+                              "type": "str(<=8)"
+                            },
+                            "target": {
+                              "description": "str(<=64)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[2]": [
+                              "str(<=8)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "description": "str(<=4k)",
+                        "name": "str(<=64)",
+                        "parameters": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "fork_turns": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "message": {
+                              "description": "str(<=64)",
+                              "encrypted": "bool",
+                              "type": "str(<=8)"
+                            },
+                            "model": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "reasoning_effort": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "task_name": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[2]": [
+                              "str(<=64)",
+                              "str(<=8)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "strict": "bool",
+                        "type": "str(<=8)"
+                      }
+                    ]
+                  },
+                  "type": "str(<=64)"
+                }
+              ]
+            },
+            "type": "str(<=64)"
+          },
+          {
+            "content": {
+              "array[1]": [
+                {
+                  "text": "str(>4k)",
+                  "type": "str(<=64)"
+                }
+              ]
+            },
+            "id": "str(<=64)",
+            "internal_chat_message_metadata_passthrough": {
+              "content_item_kinds": {
+                "array[1]": [
+                  "str(<=64)"
+                ]
+              },
+              "content_item_metadata": {
+                "array[1]": [
+                  {
+                    "provenance": {
+                      "hook": "bool",
+                      "type": "str(<=8)"
+                    }
+                  }
+                ]
+              },
+              "create_time": "float",
+              "turn_id": "str(<=64)"
+            },
+            "role": "str(<=64)",
+            "type": "str(<=8)"
+          },
+          {
+            "content": {
+              "array[4]": [
+                {
+                  "text": "str(<=4k)",
+                  "type": "str(<=64)"
+                },
+                {
+                  "text": "str(>4k)",
+                  "type": "str(<=64)"
+                },
+                {
+                  "text": "str(<=512)",
+                  "type": "str(<=64)"
+                }
+              ]
+            },
+            "id": "str(<=64)",
+            "internal_chat_message_metadata_passthrough": {
+              "content_item_kinds": {
+                "array[4]": [
+                  "str(<=64)"
+                ]
+              },
+              "content_item_metadata": {
+                "array[4]": [
+                  {
+                    "provenance": {
+                      "from_additional_requirements": "bool",
+                      "type": "str(<=64)"
+                    }
+                  },
+                  {
+                    "provenance": {
+                      "type": "str(<=8)"
+                    }
+                  },
+                  {
+                    "provenance": {
+                      "hook": "bool",
+                      "type": "str(<=8)"
+                    }
+                  }
+                ]
+              },
+              "create_time": "float",
+              "turn_id": "str(<=64)"
+            },
+            "role": "str(<=64)",
+            "type": "str(<=8)"
+          },
+          {
+            "encrypted_content": "str(>4k)",
+            "id": "str(<=64)",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "str(<=64)"
+            },
+            "summary": {
+              "array[0]": []
+            },
+            "type": "str(<=64)"
+          },
+          {
+            "call_id": "str(<=64)",
+            "id": "str(<=64)",
+            "input": "str(<=4k)",
+            "internal_chat_message_metadata_passthrough": {
+              "create_time": "float",
+              "turn_id": "str(<=64)"
+            },
+            "name": "str(<=8)",
+            "status": "str(<=64)",
+            "type": "str(<=64)"
+          }
+        ]
+      },
+      "model": "str(<=64)",
+      "parallel_tool_calls": "bool",
+      "prompt_cache_key": "str(<=64)",
+      "reasoning": {
+        "context": "str(<=64)",
+        "effort": "str(<=8)"
+      },
+      "store": "bool",
+      "stream": "bool",
+      "text": {
+        "verbosity": "str(<=8)"
+      },
+      "tool_choice": "str(<=8)"
+    }
+  },
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "detail": "str(<=64)"
+    }
+  }
 }

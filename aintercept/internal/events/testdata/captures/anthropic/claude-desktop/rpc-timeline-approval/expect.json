@@ -75,5 +75,164 @@
   "row.provider.anthropic-workspace-id": "wrkspc_00XxXxxxXx00XXXxXxXx0XX9",
   "row.provider.request-id": "req_000XxXXXXXXX0xXXxx0XXX11",
   "row.provider_org_id": "00000000-0000-4000-8000-000000000008",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "e96fb27ed6471cf5",
+  "shape.request": {
+    "framing": "connect",
+    "kind": "protobuf",
+    "messages": {
+      "message": [
+        {
+          "1": "string(<=64)",
+          "2": {
+            "1": "string(<=64)"
+          },
+          "3": "varint",
+          "4": {
+            "22": "varint",
+            "24": "varint",
+            "28": "varint",
+            "33": "varint",
+            "46": "varint",
+            "6": "varint"
+          },
+          "5": "string(<=8)",
+          "6": "varint",
+          "8": "string(<=64)"
+        }
+      ]
+    }
+  },
+  "shape.response": {
+    "framing": "connect",
+    "kind": "protobuf",
+    "messages": {
+      "end": [
+        {
+          "metadata": {
+            "Stream-Close-Reason": {
+              "array[1]": [
+                "str(<=64)"
+              ]
+            }
+          }
+        }
+      ],
+      "message": [
+        {
+          "1": {
+            "6": {
+              "2": {
+                "1": "string(<=64)"
+              }
+            }
+          }
+        },
+        {
+          "1": {
+            "1": {
+              "7": {
+                "1": "string(<=64)",
+                "2": "string(<=64)",
+                "3": {
+                  "1": "varint",
+                  "10": "varint",
+                  "11": "string(<=64)",
+                  "13": {
+                    "1": "string(<=64)",
+                    "2": "string(<=512)",
+                    "3": "string(<=64)",
+                    "4": "string(<=512)"
+                  },
+                  "17": "string(<=64)",
+                  "18": {
+                    "repeated": [
+                      {
+                        "1": "string(<=512)",
+                        "2": {
+                          "1": "varint"
+                        },
+                        "6": {
+                          "2": "varint",
+                          "3": "varint"
+                        }
+                      },
+                      {
+                        "1": "string(<=512)",
+                        "2": {
+                          "1": "varint"
+                        },
+                        "4": {
+                          "1": {
+                            "repeated": [
+                              {
+                                "1": "string(<=8)",
+                                "2": "string(<=64)"
+                              },
+                              {
+                                "1": "string(<=8)",
+                                "2": "string(<=512)"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "19": "varint",
+                  "2": "string(<=512)",
+                  "20": {
+                    "1": "varint"
+                  },
+                  "21": "varint",
+                  "22": "varint",
+                  "24": {
+                    "1": {
+                      "1": "varint"
+                    }
+                  },
+                  "3": "string(<=512)",
+                  "4": {
+                    "1": "string(<=8)",
+                    "2": "varint",
+                    "3": "string(<=64)",
+                    "6": {
+                      "repeated": [
+                        {
+                          "1": "string(<=8)",
+                          "2": "string(<=64)",
+                          "4": "varint",
+                          "5": "varint"
+                        },
+                        {
+                          "1": "string(<=8)",
+                          "2": "string(<=8)",
+                          "6": "varint"
+                        }
+                      ]
+                    }
+                  },
+                  "6": {
+                    "1": "varint"
+                  }
+                },
+                "5": "varint"
+              }
+            },
+            "10": {
+              "1": "string(<=64)"
+            },
+            "11": "varint"
+          }
+        },
+        {
+          "1": {
+            "6": {
+              "1": "varint"
+            }
+          }
+        }
+      ]
+    }
+  }
 }

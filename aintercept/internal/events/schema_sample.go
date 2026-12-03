@@ -1,11 +1,14 @@
 package events
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pbwire"
 )
 
 // ── Unrecognized-shape sampling ──────────────────────────────────────────────
@@ -28,8 +31,14 @@ import (
 //
 //   - JSON bodies → skeleton: keys verbatim, scalar values → type (+ length
 //     bucket). No value ever copied.
-//   - Non-JSON / unparseable bodies degrade to a byte classification (utf8 /
-//     binary / gzip-magic / SSE-framed) + length. Never the bytes themselves.
+//   - Protobuf (gRPC, Connect, plain) → a field tree: field numbers and wire
+//     types, strings and bytes by length bucket (schema_proto.go).
+//   - SSE → a skeleton per event type; a WebSocket → per message type and
+//     direction; a gRPC or Connect stream → per message.
+//   - A JSON body cut at the buffer → its prefix's skeleton, marked truncated
+//     (schema_json.go).
+//   - Other bodies degrade to a byte classification (text / binary) + length.
+//     Never the bytes themselves.
 //   - Headers are value-dropped except a small allowlist of non-secret SDK/
 //     version markers; the existing sensitive set never appears at all.
 //
@@ -91,16 +100,37 @@ type BodyShape struct {
 	// ContentEncoding is the declared encoding ("gzip", "br", "" …) as seen on the
 	// wire, so we know whether Skeleton reflects decoded or raw bytes.
 	ContentEncoding string `json:"content_encoding,omitempty"`
-	// Kind classifies the body: "json", "sse", "binary", "text", or "empty".
+	// Kind classifies the body: "json", "protobuf", "sse", "ws", "binary",
+	// "text", or "empty".
 	Kind string `json:"kind"`
-	// Skeleton is the JSON structure skeleton when Kind == "json" (or when SSE
-	// data frames parsed as JSON). Scalars are type strings; objects/arrays
-	// recurse. nil for non-JSON bodies.
+	// Framing is how a gRPC or Connect body frames its messages ("grpc",
+	// "connect"); "" for one bare message or any other body.
+	Framing string `json:"framing,omitempty"`
+	// Skeleton is the structure of a single-message body: JSON's (scalars are
+	// type strings; objects/arrays recurse) or a bare protobuf message's
+	// field tree. nil for other bodies.
 	Skeleton json.RawMessage `json:"skeleton,omitempty"`
-	// Truncated is true when traversal hit the node/depth cap and the skeleton is
-	// partial.
+	// Events (kind "sse") are a skeleton per event type: the event's name
+	// (its event: line), else its data's "type", else "message". Each type
+	// lists its distinct structures (variants), up to maxShapeVariants.
+	Events map[string][]json.RawMessage `json:"events,omitempty"`
+	// Messages are a stream's: a framed body's ("message", and Connect's
+	// end-of-stream "end"), or a WebSocket's (kind "ws") by message type,
+	// this half's direction. Distinct structures, as Events.
+	Messages map[string][]json.RawMessage `json:"messages,omitempty"`
+	// Truncated is true when the skeleton is partial: traversal hit the
+	// node/depth cap, a type or variant cap, or the body was cut (at the
+	// observer's buffer) mid-value.
 	Truncated bool `json:"truncated,omitempty"`
 }
+
+// Caps on a stream's shape: event or message types, and distinct structures
+// per type. Every variant kept also counts its nodes against
+// maxFingerprintNodes, so one sample stays as big as one JSON skeleton.
+const (
+	maxShapeTypes    = 32
+	maxShapeVariants = 8
+)
 
 // safeHeaderAllowlist are header names whose VALUES are non-secret and useful for
 // identifying the client SDK / schema family. Lowercase. Values of any header NOT
@@ -235,22 +265,60 @@ func buildSchemaFingerprint(e *Event, reason string) (fp *SchemaFingerprint) {
 		}
 		fp.SafeHeaders[k] = v
 	}
+	if len(e.wsMsgs) > 0 {
+		fp.Request, fp.Response = shapeWS(e.wsMsgs, true), shapeWS(e.wsMsgs, false)
+		return fp
+	}
+	reqType, respType := headerValue(e.reqHeaders, "content-type"), headerValue(e.respHeaders, "content-type")
 	if len(e.rawReq) > 0 {
-		fp.Request = shapeBody(e.rawReq, "")
+		fp.Request = shapeBodyAs(e.rawReq, "", bodyFormat{contentType: reqType, peerType: respType,
+			msgEncoding: firstHeader(e.reqHeaders, "grpc-encoding", "connect-content-encoding")})
 	}
 	if len(e.rawResp) > 0 {
-		fp.Response = shapeBody(e.rawResp, e.respEncoding)
+		fp.Response = shapeBodyAs(e.rawResp, e.respEncoding, bodyFormat{contentType: respType, peerType: reqType,
+			msgEncoding: firstHeader(e.respHeaders, "grpc-encoding", "connect-content-encoding")})
 	}
 	return fp
 }
 
-// shapeBody classifies a body and, when it is JSON (or SSE carrying JSON data
-// frames), builds a structure skeleton. encoding is the declared content-encoding
-// of this body on the wire. Encodings the extractors can decode (gzip, br) are
-// decoded first, so the skeleton shows the structure they actually see; an
-// encoding we can't decode stays kind=binary, since that is itself something
-// unhandled. ByteLen and ContentEncoding always describe the wire bytes.
+// firstHeader is the first of names present in hdrs.
+func firstHeader(hdrs map[string]string, names ...string) string {
+	for _, n := range names {
+		if v := headerValue(hdrs, n); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// Fingerprint is the structure-only fingerprint the sampler builds for e,
+// whether or not e would be sampled: e's bodies must still be attached (a
+// processor's OnComplete hook). The capture corpus asserts it per case.
+func Fingerprint(e *Event) *SchemaFingerprint {
+	fp := buildSchemaFingerprint(e, "")
+	if fp != nil {
+		fp.Shape = ShapeOf(fp)
+	}
+	return fp
+}
+
+// shapeBody classifies a body with no headers to go by (shapeBodyAs).
 func shapeBody(raw []byte, encoding string) *BodyShape {
+	return shapeBodyAs(raw, encoding, bodyFormat{})
+}
+
+// shapeBodyAs classifies a body and builds its structure. encoding is the
+// declared content-encoding of this body on the wire. Encodings the
+// extractors can decode (gzip, br, zstd) are decoded first, so the skeleton
+// shows the structure they actually see; an encoding we can't decode stays
+// kind=binary, since that is itself something unhandled. ByteLen and
+// ContentEncoding always describe the wire bytes.
+//
+// In order: a gRPC or Connect body by its content-type (schema_proto.go); an
+// SSE stream; JSON, whole or cut; a reply labelled otherwise whose request
+// was a Connect or gRPC stream (claude.ai's timeline says
+// text/event-stream); else text or binary.
+func shapeBodyAs(raw []byte, encoding string, f bodyFormat) *BodyShape {
 	bs := &BodyShape{ByteLen: len(raw), ContentEncoding: encoding}
 	if len(raw) == 0 {
 		bs.Kind = "empty"
@@ -266,30 +334,44 @@ func shapeBody(raw []byte, encoding string) *BodyShape {
 		bs.Kind = "binary"
 		return bs
 	}
+	if framing, codec, ok := framingOf(f.contentType); ok {
+		if framing != "" && shapeFramed(bs, raw, framing, codec, f.msgEncoding) {
+			return bs
+		}
+		if framing == "" && codec == "proto" && shapeProto(bs, raw) {
+			return bs
+		}
+	}
 	trimmed := trimLeadingSpace(raw)
-	// SSE: lines framed as "event:"/"data:". Pull the first JSON data frame's
-	// skeleton so a streaming response we don't recognize still shows structure.
+	// SSE: lines framed as "event:"/"data:". Every event type's skeleton, so a
+	// streaming response we don't recognize still shows its structure.
 	if looksSSE(trimmed) {
 		bs.Kind = "sse"
-		if sk, trunc, ok := sseSkeleton(trimmed); ok {
-			bs.Skeleton = sk
-			bs.Truncated = trunc
-		}
+		bs.Events, bs.Truncated = sseEvents(trimmed)
 		return bs
 	}
-	// JSON object or array?
+	// JSON object or array? Whole, or cut at the buffer: its prefix.
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
 		var v interface{}
-		if err := json.Unmarshal(raw, &v); err == nil {
-			n := 0
+		n := 0
+		cut := false
+		ok := json.Unmarshal(raw, &v) == nil
+		if !ok {
+			v, cut, ok = prefixJSON(trimmed, &n)
+			n = 0
+		}
+		if ok {
 			sk := skeleton(v, 0, &n)
 			bs.Kind = "json"
 			if b, err := json.Marshal(sk); err == nil {
 				bs.Skeleton = b
 			}
-			bs.Truncated = n >= maxFingerprintNodes
+			bs.Truncated = cut || n >= maxFingerprintNodes
 			return bs
 		}
+	}
+	if framing, _, ok := framingOf(f.peerType); ok && framing != "" && shapeFramed(bs, raw, framing, "proto", f.msgEncoding) {
+		return bs
 	}
 	// Fallback: valid utf8 text vs. binary.
 	if utf8.Valid(raw) {
@@ -347,6 +429,8 @@ func skeleton(v interface{}, depth int, n *int) interface{} {
 		}
 	case string:
 		return fmt.Sprintf("str(%s)", lenBucket(len(t)))
+	case strLen:
+		return fmt.Sprintf("str(%s)", lenBucket(int(t)))
 	case float64:
 		// encoding/json decodes all numbers to float64; distinguish integers.
 		if t == float64(int64(t)) {
@@ -388,30 +472,253 @@ func looksSSE(b []byte) bool {
 	return hasBytePrefix(b, "event:") || hasBytePrefix(b, "data:")
 }
 
-// sseSkeleton parses the FIRST data frame that is JSON and returns its skeleton,
-// so a streaming shape we don't recognize still reveals structure. Returns ok=
-// false when no data frame parses as JSON.
-func sseSkeleton(b []byte) (sk json.RawMessage, truncated bool, ok bool) {
-	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "data:") {
-			continue
+// sseEvents is every event type's skeleton (BodyShape.Events). An event's
+// data that is JSON is its skeleton (a cut one, at the buffer, its prefix's);
+// any other data is a string by length. Linear in the body.
+func sseEvents(b []byte) (map[string][]json.RawMessage, bool) {
+	vs := newVariants()
+	var name, data []byte
+	hasData := false
+	flush := func() {
+		if hasData || len(name) > 0 {
+			typ := SampleTypeName(string(name))
+			if len(name) == 0 {
+				typ = ""
+			}
+			vs.addEvent(typ, trimLeadingSpace(data))
 		}
-		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if payload == "" || payload == "[DONE]" || (payload[0] != '{' && payload[0] != '[') {
-			continue
-		}
-		var v interface{}
-		if err := json.Unmarshal([]byte(payload), &v); err != nil {
-			continue
-		}
-		n := 0
-		s := skeleton(v, 0, &n)
-		if b, err := json.Marshal(s); err == nil {
-			return b, n >= maxFingerprintNodes, true
+		name, data, hasData = nil, data[:0], false
+	}
+	for len(b) > 0 {
+		line, rest, _ := bytes.Cut(b, []byte("\n"))
+		b = rest
+		line = bytes.TrimRight(line, "\r")
+		switch {
+		case len(line) == 0:
+			flush()
+		case hasBytePrefix(line, "event:"):
+			name = bytes.TrimSpace(line[len("event:"):])
+		case hasBytePrefix(line, "data:"):
+			if hasData {
+				data = append(data, '\n')
+			}
+			data, hasData = append(data, bytes.TrimPrefix(line[len("data:"):], []byte(" "))...), true
 		}
 	}
-	return nil, false, false
+	flush()
+	return vs.out(), vs.truncated
+}
+
+// SampleTypeName is an event or message type as a sample keys it: the name
+// when it reads as a token of structure (letters, digits, "._-:/", at most
+// 64 characters, at most three digits: never an id), else "other". Types are
+// the protocol's names (content_block_delta, response.created); the check
+// keeps anything else out.
+func SampleTypeName(s string) string {
+	if s == "" || len(s) > 64 {
+		return "other"
+	}
+	digits := 0
+	for _, c := range s {
+		switch {
+		case c >= '0' && c <= '9':
+			digits++
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_', c == '.', c == '-', c == ':', c == '/':
+		default:
+			return "other"
+		}
+	}
+	if digits > 3 {
+		return "other"
+	}
+	return s
+}
+
+// variants collects a stream's distinct structures by type, within the caps
+// (maxShapeTypes, maxShapeVariants, and maxFingerprintNodes over all kept).
+type variants struct {
+	m         map[string][]json.RawMessage
+	seen      map[string]bool
+	nodes     int
+	truncated bool
+}
+
+func newVariants() *variants {
+	return &variants{m: map[string][]json.RawMessage{}, seen: map[string]bool{}}
+}
+
+// add keeps sk (n nodes) as a variant of typ, unless an equal structure is
+// kept already (variantKey: paths and base types, not length buckets or
+// array lengths) or a cap is hit (then truncated).
+func (v *variants) add(typ string, sk any, n int) {
+	if s, ok := sk.(string); ok && s == "…truncated…" || n >= maxFingerprintNodes {
+		v.truncated = true
+	}
+	if _, ok := v.m[typ]; !ok {
+		if len(v.m) >= maxShapeTypes {
+			v.truncated = true
+			return
+		}
+		v.m[typ] = []json.RawMessage{}
+	}
+	key := typ + "\x00" + variantKey(sk)
+	if v.seen[key] {
+		return
+	}
+	if len(v.m[typ]) >= maxShapeVariants || v.nodes+n > maxFingerprintNodes {
+		v.truncated = true
+		return
+	}
+	b, err := json.Marshal(sk)
+	if err != nil {
+		return
+	}
+	v.seen[key] = true
+	v.nodes += n
+	v.m[typ] = append(v.m[typ], b)
+}
+
+// addJSON keeps a JSON payload's skeleton (its prefix's when it's cut);
+// anything else is a string by length.
+func (v *variants) addJSON(typ string, payload []byte) {
+	sk, n, cut := payloadSkeleton(payload)
+	v.truncated = v.truncated || cut
+	v.add(typ, sk, n)
+}
+
+// addEvent keeps an SSE event's data; typ "" names it by the data's "type".
+func (v *variants) addEvent(typ string, payload []byte) {
+	sk, n, cut := payloadSkeleton(payload)
+	v.truncated = v.truncated || cut
+	if typ == "" {
+		typ = "message"
+		if m, ok := sk.(map[string]any); ok {
+			if _, has := m["type"]; has {
+				var head struct {
+					Type string `json:"type"`
+				}
+				if json.Unmarshal(payload, &head) == nil && head.Type != "" {
+					typ = SampleTypeName(head.Type)
+				}
+			}
+		}
+	}
+	v.add(typ, sk, n)
+}
+
+// payloadSkeleton is a JSON payload's skeleton and its nodes, and whether it
+// was cut; a payload that isn't JSON is a string by its length.
+func payloadSkeleton(p []byte) (sk any, n int, cut bool) {
+	if len(p) > 0 && (p[0] == '{' || p[0] == '[') {
+		var x any
+		ok := json.Unmarshal(p, &x) == nil
+		if !ok {
+			pn := 0
+			x, cut, ok = prefixJSON(p, &pn)
+		}
+		if ok {
+			sk = skeleton(x, 0, &n)
+			return sk, n, cut
+		}
+	}
+	return fmt.Sprintf("str(%s)", lenBucket(len(p))), 1, false
+}
+
+// out is the variants kept (nil when none).
+func (v *variants) out() map[string][]json.RawMessage {
+	if len(v.m) == 0 {
+		return nil
+	}
+	return v.m
+}
+
+// variantKey is a skeleton's structure: its leaf paths and their base types
+// (a string of any length is "str"), sorted.
+func variantKey(sk any) string {
+	var lines []string
+	var walk func(v any, p string)
+	walk = func(v any, p string) {
+		switch x := v.(type) {
+		case map[string]any:
+			if len(x) == 0 {
+				lines = append(lines, p+"{}")
+			}
+			for k, c := range x {
+				if arrayKey.MatchString(k) || k == "repeated" {
+					k = "[]"
+				}
+				walk(c, p+"."+k)
+			}
+		case []any:
+			if len(x) == 0 {
+				lines = append(lines, p+"[]")
+			}
+			for _, c := range x {
+				walk(c, p)
+			}
+		case string:
+			if i := strings.IndexByte(x, '('); i > 0 {
+				x = x[:i]
+			}
+			lines = append(lines, p+":"+x)
+		default:
+			lines = append(lines, p+":?")
+		}
+	}
+	walk(sk, "")
+	sort.Strings(lines)
+	return strings.Join(lines, "\n")
+}
+
+// WSMessageSample is one WebSocket message kept for its connection's schema
+// sample (extproc keeps the first of each type and direction, cut to a cap):
+// its direction (Up: client to server), its type (SampleTypeName of a JSON
+// message's "type", else "text" or "binary"), and its payload, decoded.
+type WSMessageSample struct {
+	Up        bool
+	Type      string
+	Payload   []byte
+	Truncated bool // cut at the cap: a JSON payload's prefix is read
+}
+
+// SampleWebSocket reports whether a WebSocket connection's messages are
+// kept for a schema sample: its endpoint isn't in the catalog, or is a
+// backlog one (a parsed endpoint's turns are read already; an ignored or
+// counted one is judged).
+func SampleWebSocket(host, method, path string) bool {
+	ep := LookupEndpoint(host, method, path)
+	return ep == nil || ep.Status == StatusBacklog
+}
+
+// shapeWS is one direction's messages (kind "ws"): a skeleton per type,
+// JSON's, a binary message's protobuf field tree, or a string or bytes by
+// length. nil when that direction sent none.
+func shapeWS(msgs []WSMessageSample, up bool) *BodyShape {
+	vs := newVariants()
+	total := 0
+	for _, m := range msgs {
+		if m.Up != up {
+			continue
+		}
+		total += len(m.Payload)
+		p := trimLeadingSpace(m.Payload)
+		switch {
+		case len(p) > 0 && (p[0] == '{' || p[0] == '['):
+			vs.addJSON(m.Type, p)
+		case pbwire.IsMessage(m.Payload) && !isPrintable(m.Payload):
+			n := 0
+			vs.add(m.Type, protoSkeleton(m.Payload, 0, &n), n)
+		case utf8.Valid(m.Payload):
+			vs.add(m.Type, fmt.Sprintf("str(%s)", lenBucket(len(m.Payload))), 1)
+		default:
+			vs.add(m.Type, fmt.Sprintf("bytes(%s)", lenBucket(len(m.Payload))), 1)
+		}
+		vs.truncated = vs.truncated || m.Truncated
+	}
+	if len(vs.m) == 0 {
+		return nil
+	}
+	return &BodyShape{ByteLen: total, Kind: "ws", Messages: vs.out(), Truncated: vs.truncated}
 }
 
 // sortedHeaderNames returns the lowercased, sorted header names present. Names

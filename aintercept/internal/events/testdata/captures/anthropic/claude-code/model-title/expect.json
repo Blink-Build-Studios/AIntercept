@@ -203,5 +203,186 @@
   "row.status": 200,
   "row.stop_reason": "end_turn",
   "row.stream": true,
-  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000c\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000c\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "ea2e382080719118",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {
+      "max_tokens": "int",
+      "messages": {
+        "array[1]": [
+          {
+            "content": {
+              "array[1]": [
+                {
+                  "text": "str(<=512)",
+                  "type": "str(<=8)"
+                }
+              ]
+            },
+            "role": "str(<=8)"
+          }
+        ]
+      },
+      "metadata": {
+        "user_id": "str(<=512)"
+      },
+      "model": "str(<=64)",
+      "output_config": {
+        "effort": "str(<=8)",
+        "format": {
+          "schema": {
+            "additionalProperties": "bool",
+            "properties": {
+              "title": {
+                "type": "str(<=8)"
+              }
+            },
+            "required": {
+              "array[1]": [
+                "str(<=8)"
+              ]
+            },
+            "type": "str(<=8)"
+          },
+          "type": "str(<=64)"
+        }
+      },
+      "stream": "bool",
+      "system": {
+        "array[3]": [
+          {
+            "text": "str(<=512)",
+            "type": "str(<=8)"
+          },
+          {
+            "text": "str(<=64)",
+            "type": "str(<=8)"
+          },
+          {
+            "text": "str(<=4k)",
+            "type": "str(<=8)"
+          }
+        ]
+      },
+      "tools": {
+        "array[0]": []
+      }
+    }
+  },
+  "shape.response": {
+    "content_encoding": "gzip",
+    "events": {
+      "content_block_delta": [
+        {
+          "delta": {
+            "text": "str(<=64)",
+            "type": "str(<=64)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "content_block_start": [
+        {
+          "content_block": {
+            "text": "str(0)",
+            "type": "str(<=8)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "content_block_stop": [
+        {
+          "index": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "message_delta": [
+        {
+          "context_management": {
+            "applied_edits": {
+              "array[0]": []
+            }
+          },
+          "delta": {
+            "container": "null",
+            "stop_details": "null",
+            "stop_reason": "str(<=8)",
+            "stop_sequence": "null"
+          },
+          "type": "str(<=64)",
+          "usage": {
+            "cache_creation_input_tokens": "int",
+            "cache_read_input_tokens": "int",
+            "input_tokens": "int",
+            "iterations": {
+              "array[1]": [
+                {
+                  "cache_creation": {
+                    "ephemeral_1h_input_tokens": "int",
+                    "ephemeral_5m_input_tokens": "int"
+                  },
+                  "cache_creation_input_tokens": "int",
+                  "cache_read_input_tokens": "int",
+                  "input_tokens": "int",
+                  "output_tokens": "int",
+                  "type": "str(<=8)"
+                }
+              ]
+            },
+            "output_tokens": "int",
+            "output_tokens_details": {
+              "thinking_tokens": "int"
+            }
+          }
+        }
+      ],
+      "message_start": [
+        {
+          "message": {
+            "container": "null",
+            "content": {
+              "array[0]": []
+            },
+            "context_management": "null",
+            "diagnostics": "null",
+            "id": "str(<=64)",
+            "model": "str(<=64)",
+            "role": "str(<=64)",
+            "stop_details": "null",
+            "stop_reason": "null",
+            "stop_sequence": "null",
+            "type": "str(<=8)",
+            "usage": {
+              "cache_creation": {
+                "ephemeral_1h_input_tokens": "int",
+                "ephemeral_5m_input_tokens": "int"
+              },
+              "cache_creation_input_tokens": "int",
+              "cache_read_input_tokens": "int",
+              "inference_geo": "str(<=8)",
+              "input_tokens": "int",
+              "output_tokens": "int",
+              "service_tier": "str(<=8)",
+              "speed": "str(<=8)"
+            }
+          },
+          "type": "str(<=64)"
+        }
+      ],
+      "message_stop": [
+        {
+          "type": "str(<=64)"
+        }
+      ],
+      "ping": [
+        {
+          "type": "str(<=8)"
+        }
+      ]
+    },
+    "kind": "sse"
+  }
 }

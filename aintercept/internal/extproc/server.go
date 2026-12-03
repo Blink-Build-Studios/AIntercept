@@ -34,8 +34,11 @@ import (
 type Server struct {
 	extprocv3.UnimplementedExternalProcessorServer
 
-	proc           *events.Processor
-	budget         *membudget.Budget
+	proc   *events.Processor
+	budget *membudget.Budget
+	// sampleWS chooses the WebSocket connections whose messages are kept for
+	// a schema sample (events.SampleWebSocket; tests replace it).
+	sampleWS       func(host, method, path string) bool
 	instanceID     string
 	devLogBodies   bool
 	bodyPreviewCap int
@@ -119,6 +122,7 @@ func New(cfg Config) *Server {
 	return &Server{
 		proc:              cfg.Processor,
 		budget:            cfg.Budget,
+		sampleWS:          events.SampleWebSocket,
 		instanceID:        cfg.InstanceID,
 		devLogBodies:      cfg.DevLogBodies,
 		bodyPreviewCap:    cap,
@@ -379,6 +383,9 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		st.respHeaders = redacted
 		if st.wsRequested && st.status == 101 && st.ws == nil {
 			st.ws = newWSState(hdrs)
+			if !st.synthetic && srv.sampleWS != nil && srv.sampleWS(st.host, st.method, st.path) {
+				st.ws.sample = &wsSample{seen: map[string]bool{}}
+			}
 		}
 	}
 	defer func() {
@@ -515,6 +522,9 @@ func (srv *Server) account(st *streamState) {
 		n += int64(ws.up.Buffered() + ws.down.Buffered())
 		if t := ws.turn; t != nil {
 			n += int64(len(t.req) + len(t.resp))
+		}
+		if ws.sample != nil {
+			n += int64(ws.sample.bytes)
 		}
 	}
 	srv.budget.Add(n - st.held)

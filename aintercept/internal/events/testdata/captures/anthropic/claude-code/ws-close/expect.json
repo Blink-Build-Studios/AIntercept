@@ -23,6 +23,41 @@
   "on_call_start.call.path": "/api/frame/sync?slug=00000000-0000-4000-8000-000000000001&comment_hint=1&vn=passive",
   "on_call_start.call.provider": "PROVIDER_ANTHROPIC",
   "on_call_start.call.transport": "TRANSPORT_WEBSOCKET",
+  "shape.hash": "ffe73fcf3b24600f",
+  "shape.request": {
+    "kind": "ws",
+    "messages": {
+      "text": [
+        {
+          "kind": "str(<=8)",
+          "slug": "str(<=64)"
+        }
+      ]
+    }
+  },
+  "shape.response": {
+    "kind": "ws",
+    "messages": {
+      "text": [
+        {
+          "key_1": {
+            "key_2": {
+              "array[0]": []
+            },
+            "key_3": {
+              "array[1]": [
+                {
+                  "key_4": "str(<=64)"
+                }
+              ]
+            }
+          },
+          "kind": "str(<=8)",
+          "slug": "str(<=64)"
+        }
+      ]
+    }
+  },
   "ws_connection.call.client": "cli",
   "ws_connection.call.client_version": "2.1.319",
   "ws_connection.call.host": "api.anthropic.com",

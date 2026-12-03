@@ -560,5 +560,1117 @@
       "tool": "advisor"
     }
   ],
-  "row.user_id": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000011\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000011\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "4ca19a8f9218038b",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {
+      "context_management": {
+        "edits": {
+          "array[1]": [
+            {
+              "keep": "str(<=8)",
+              "type": "str(<=64)"
+            }
+          ]
+        }
+      },
+      "diagnostics": {
+        "previous_message_id": "null"
+      },
+      "max_tokens": "int",
+      "messages": {
+        "array[2]": [
+          {
+            "content": {
+              "array[4]": [
+                {
+                  "text": "str(<=4k)",
+                  "type": "str(<=8)"
+                },
+                {
+                  "text": "str(<=64)",
+                  "type": "str(<=8)"
+                }
+              ]
+            },
+            "role": "str(<=8)"
+          },
+          {
+            "content": {
+              "array[4]": [
+                {
+                  "text": "str(>4k)",
+                  "type": "str(<=8)"
+                },
+                {
+                  "tool": {
+                    "definition": {
+                      "description": "str(<=64)",
+                      "eager_input_streaming": "bool",
+                      "input_schema": {
+                        "properties": {
+                          "param_1": {
+                            "type": "str(<=8)"
+                          },
+                          "param_2": {
+                            "properties": {
+                              "param_3": {
+                                "type": "str(<=8)"
+                              },
+                              "param_4": {
+                                "type": "str(<=8)"
+                              },
+                              "param_5": {
+                                "type": "str(<=8)"
+                              }
+                            },
+                            "required": {
+                              "array[1]": [
+                                "str(<=8)"
+                              ]
+                            },
+                            "type": "str(<=8)"
+                          },
+                          "param_6": {
+                            "type": "str(<=8)"
+                          },
+                          "param_7": {
+                            "type": "str(<=8)"
+                          }
+                        },
+                        "type": "str(<=8)"
+                      },
+                      "name": "str(<=64)"
+                    },
+                    "type": "str(<=64)"
+                  },
+                  "type": "str(<=64)"
+                },
+                {
+                  "tool": {
+                    "definition": {
+                      "description": "str(<=512)",
+                      "eager_input_streaming": "bool",
+                      "input_schema": {
+                        "properties": {
+                          "param_8": {
+                            "description": "str(<=512)",
+                            "type": "str(<=8)"
+                          }
+                        },
+                        "type": "str(<=8)"
+                      },
+                      "name": "str(<=64)"
+                    },
+                    "type": "str(<=64)"
+                  },
+                  "type": "str(<=64)"
+                },
+                {
+                  "cache_control": {
+                    "ttl": "str(<=8)",
+                    "type": "str(<=64)"
+                  },
+                  "tool": {
+                    "definition": {
+                      "description": "str(<=512)",
+                      "eager_input_streaming": "bool",
+                      "input_schema": {
+                        "properties": {
+                          "param_11": {
+                            "type": "str(<=8)"
+                          },
+                          "param_12": {
+                            "anyOf": {
+                              "array[2]": [
+                                {
+                                  "type": "str(<=8)"
+                                }
+                              ]
+                            }
+                          },
+                          "param_14": {
+                            "maxLength": "int",
+                            "type": "str(<=8)"
+                          },
+                          "param_2": {
+                            "properties": {
+                              "param_13": {
+                                "type": "str(<=8)"
+                              },
+                              "param_3": {
+                                "type": "str(<=8)"
+                              },
+                              "param_4": {
+                                "type": "str(<=8)"
+                              }
+                            },
+                            "required": {
+                              "array[2]": [
+                                "str(<=8)"
+                              ]
+                            },
+                            "type": "str(<=8)"
+                          },
+                          "param_6": {
+                            "type": "str(<=8)"
+                          },
+                          "param_7": {
+                            "type": "str(<=8)"
+                          },
+                          "param_9": {
+                            "properties": {
+                              "param_10": {
+                                "enum": {
+                                  "array[5]": [
+                                    "str(<=8)",
+                                    "str(<=64)"
+                                  ]
+                                },
+                                "type": "str(<=8)"
+                              },
+                              "param_4": {
+                                "type": "str(<=8)"
+                              }
+                            },
+                            "required": {
+                              "array[2]": [
+                                "str(<=8)"
+                              ]
+                            },
+                            "type": "str(<=8)"
+                          }
+                        },
+                        "required": {
+                          "array[2]": [
+                            "str(<=8)"
+                          ]
+                        },
+                        "type": "str(<=8)"
+                      },
+                      "name": "str(<=64)"
+                    },
+                    "type": "str(<=64)"
+                  },
+                  "type": "str(<=64)"
+                }
+              ]
+            },
+            "output_config": {
+              "effort": "str(<=8)"
+            },
+            "role": "str(<=8)"
+          }
+        ]
+      },
+      "metadata": {
+        "user_id": "str(<=512)"
+      },
+      "model": "str(<=64)",
+      "output_config": {
+        "effort": "str(<=8)"
+      },
+      "safeguards": {
+        "array[1]": [
+          {
+            "classifier_context": {
+              "key_1": "int",
+              "key_18": {
+                "key_19": {
+                  "key_20": "str(<=64)",
+                  "key_21": {
+                    "array[1]": [
+                      "str(<=64)"
+                    ]
+                  }
+                },
+                "key_22": {
+                  "array[0]": []
+                },
+                "key_23": {
+                  "array[0]": []
+                },
+                "key_24": "bool"
+              },
+              "key_2": "str(<=8)",
+              "key_29": {
+                "key_25": {
+                  "array[0]": []
+                },
+                "key_30": {
+                  "array[0]": []
+                },
+                "key_31": {
+                  "array[0]": []
+                },
+                "key_32": {
+                  "array[0]": []
+                }
+              },
+              "key_3": "str(<=8)",
+              "key_33": "bool",
+              "key_34": "bool",
+              "key_35": "bool",
+              "key_36": "bool",
+              "key_37": "bool",
+              "key_38": "str(<=8)",
+              "key_39": {
+                "error": "str(<=8)",
+                "key_40": "str(<=64)",
+                "key_41": "null",
+                "key_42": "null",
+                "key_43": "null",
+                "key_44": "null",
+                "status": "null"
+              },
+              "key_4": "str(<=64)",
+              "key_45": {
+                "key_14": {
+                  "key_51": "str(<=8)",
+                  "key_52": "str(<=64)",
+                  "key_53": "bool",
+                  "key_54": "bool",
+                  "key_55": "bool",
+                  "key_56": "bool",
+                  "key_57": "bool",
+                  "key_58": "bool",
+                  "key_59": "str(<=512)",
+                  "key_60": "str(<=512)",
+                  "key_61": "bool",
+                  "key_62": "bool",
+                  "key_63": "bool",
+                  "key_64": "bool",
+                  "key_65": "bool",
+                  "key_66": "bool",
+                  "key_67": "bool",
+                  "key_68": "bool",
+                  "key_69": "str(<=8)",
+                  "key_70": "bool"
+                },
+                "key_46": {},
+                "key_47": {},
+                "key_48": {
+                  "array[0]": []
+                },
+                "key_49": {
+                  "array[0]": []
+                },
+                "key_50": {}
+              },
+              "key_5": "str(<=64)",
+              "key_6": {
+                "key_10": "str(<=64)",
+                "key_11": "str(<=64)",
+                "key_12": "str(<=64)",
+                "key_13": "str(<=64)",
+                "key_14": "str(<=64)",
+                "key_15": "str(<=64)",
+                "key_16": "str(<=64)",
+                "key_17": "str(<=64)",
+                "key_7": "str(<=64)",
+                "key_8": "str(<=64)",
+                "key_9": "str(<=64)"
+              },
+              "rules": {
+                "key_25": {
+                  "array[24]": [
+                    {
+                      "key_26": "str(<=8)",
+                      "source": "str(<=8)"
+                    }
+                  ]
+                },
+                "key_27": {
+                  "array[0]": []
+                },
+                "key_28": {
+                  "array[0]": []
+                }
+              }
+            },
+            "type": "str(<=64)"
+          }
+        ]
+      },
+      "stream": "bool",
+      "system": {
+        "array[4]": [
+          {
+            "text": "str(<=512)",
+            "type": "str(<=8)"
+          },
+          {
+            "text": "str(<=64)",
+            "type": "str(<=8)"
+          },
+          {
+            "cache_control": {
+              "scope": "str(<=8)",
+              "ttl": "str(<=8)",
+              "type": "str(<=64)"
+            },
+            "text": "str(<=4k)",
+            "type": "str(<=8)"
+          },
+          {
+            "cache_control": {
+              "ttl": "str(<=8)",
+              "type": "str(<=64)"
+            },
+            "text": "str(>4k)",
+            "type": "str(<=8)"
+          }
+        ]
+      },
+      "thinking": {
+        "display": "str(<=8)",
+        "type": "str(<=8)"
+      },
+      "thread": {
+        "type": "str(<=8)"
+      },
+      "tools": {
+        "array[16]": [
+          {
+            "description": "str(<=4k)",
+            "eager_input_streaming": "bool",
+            "input_schema": {
+              "$schema": "str(<=64)",
+              "additionalProperties": "bool",
+              "properties": {
+                "description": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "effort": {
+                  "description": "str(<=4k)",
+                  "enum": {
+                    "array[7]": [
+                      "str(<=8)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "isolation": {
+                  "description": "str(<=512)",
+                  "enum": {
+                    "array[2]": [
+                      "str(<=8)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "model": {
+                  "description": "str(<=512)",
+                  "enum": {
+                    "array[4]": [
+                      "str(<=8)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "prompt": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "subagent_type": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                }
+              },
+              "required": {
+                "array[2]": [
+                  "str(<=64)",
+                  "str(<=8)"
+                ]
+              },
+              "type": "str(<=8)"
+            },
+            "name": "str(<=8)"
+          },
+          {
+            "description": "str(>4k)",
+            "eager_input_streaming": "bool",
+            "input_schema": {
+              "$schema": "str(<=64)",
+              "additionalProperties": "bool",
+              "properties": {
+                "action": {
+                  "description": "str(<=512)",
+                  "enum": {
+                    "array[8]": [
+                      "str(<=8)",
+                      "str(<=64)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "after": {
+                  "description": "str(<=512)",
+                  "pattern": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "asset": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "asset_ids": {
+                  "description": "str(<=512)",
+                  "items": {
+                    "pattern": "str(<=64)",
+                    "type": "str(<=8)"
+                  },
+                  "maxItems": "int",
+                  "minItems": "int",
+                  "type": "str(<=8)"
+                },
+                "auto_open": {
+                  "description": "str(<=4k)",
+                  "enum": {
+                    "array[2]": [
+                      "str(<=64)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "capabilities": {
+                  "additionalProperties": {},
+                  "description": "str(<=512)",
+                  "propertyNames": {
+                    "maxLength": "int",
+                    "minLength": "int",
+                    "type": "str(<=8)"
+                  },
+                  "type": "str(<=8)"
+                },
+                "contract": {
+                  "anyOf": {
+                    "array[2]": [
+                      {
+                        "const": "str(<=8)",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "pattern": "str(<=64)",
+                        "type": "str(<=8)"
+                      }
+                    ]
+                  },
+                  "description": "str(<=512)"
+                },
+                "description": {
+                  "description": "str(<=64)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "design_systems": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "favicon": {
+                  "description": "str(<=64)",
+                  "maxLength": "int",
+                  "minLength": "int",
+                  "type": "str(<=8)"
+                },
+                "file_path": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "file_paths": {
+                  "description": "str(<=512)",
+                  "items": {
+                    "maxLength": "int",
+                    "minLength": "int",
+                    "pattern": "str(<=8)",
+                    "type": "str(<=8)"
+                  },
+                  "maxItems": "int",
+                  "minItems": "int",
+                  "type": "str(<=8)"
+                },
+                "files": {
+                  "anyOf": {
+                    "array[2]": [
+                      {
+                        "items": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "contentType": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "path": {
+                              "description": "str(<=512)",
+                              "maxLength": "int",
+                              "minLength": "int",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[1]": [
+                              "str(<=8)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "maxItems": "int",
+                        "type": "str(<=8)"
+                      },
+                      {
+                        "additionalProperties": {
+                          "anyOf": {
+                            "array[4]": [
+                              {
+                                "maxLength": "int",
+                                "minLength": "int",
+                                "type": "str(<=8)"
+                              },
+                              {
+                                "additionalProperties": "bool",
+                                "properties": {
+                                  "contentType": {
+                                    "description": "str(<=512)",
+                                    "type": "str(<=8)"
+                                  },
+                                  "from": {
+                                    "description": "str(<=512)",
+                                    "maxLength": "int",
+                                    "minLength": "int",
+                                    "type": "str(<=8)"
+                                  }
+                                },
+                                "required": {
+                                  "array[1]": [
+                                    "str(<=8)"
+                                  ]
+                                },
+                                "type": "str(<=8)"
+                              },
+                              {
+                                "additionalProperties": "bool",
+                                "properties": {
+                                  "artifact": {
+                                    "description": "str(<=512)",
+                                    "maxLength": "int",
+                                    "minLength": "int",
+                                    "type": "str(<=8)"
+                                  },
+                                  "path": {
+                                    "description": "str(<=512)",
+                                    "maxLength": "int",
+                                    "minLength": "int",
+                                    "type": "str(<=8)"
+                                  },
+                                  "ver": {
+                                    "description": "str(<=512)",
+                                    "maxLength": "int",
+                                    "minLength": "int",
+                                    "type": "str(<=8)"
+                                  }
+                                },
+                                "required": {
+                                  "array[2]": [
+                                    "str(<=8)"
+                                  ]
+                                },
+                                "type": "str(<=8)"
+                              },
+                              {
+                                "type": "str(<=8)"
+                              }
+                            ]
+                          }
+                        },
+                        "propertyNames": {
+                          "maxLength": "int",
+                          "minLength": "int",
+                          "type": "str(<=8)"
+                        },
+                        "type": "str(<=8)"
+                      }
+                    ]
+                  },
+                  "description": "str(<=4k)"
+                },
+                "force": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "from_url": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "icon": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "intent": {
+                  "description": "str(<=512)",
+                  "enum": {
+                    "array[4]": [
+                      "str(<=8)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "label": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "limit": {
+                  "description": "str(<=512)",
+                  "maximum": "int",
+                  "minimum": "int",
+                  "type": "str(<=8)"
+                },
+                "out_dir": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "overwrite_unread": {
+                  "description": "str(<=4k)",
+                  "items": {
+                    "maxLength": "int",
+                    "minLength": "int",
+                    "type": "str(<=8)"
+                  },
+                  "maxItems": "int",
+                  "type": "str(<=8)"
+                },
+                "page": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "path": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "paths": {
+                  "description": "str(<=512)",
+                  "items": {
+                    "maxLength": "int",
+                    "type": "str(<=8)"
+                  },
+                  "maxItems": "int",
+                  "minItems": "int",
+                  "type": "str(<=8)"
+                },
+                "pin": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "prompt": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "root": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "minLength": "int",
+                  "type": "str(<=8)"
+                },
+                "scope": {
+                  "description": "str(<=512)",
+                  "enum": {
+                    "array[6]": [
+                      "str(<=8)"
+                    ]
+                  },
+                  "type": "str(<=8)"
+                },
+                "title": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "type": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "type_query": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "type_url": {
+                  "description": "str(<=512)",
+                  "maxLength": "int",
+                  "type": "str(<=8)"
+                },
+                "url": {
+                  "description": "str(<=4k)",
+                  "type": "str(<=8)"
+                }
+              },
+              "type": "str(<=8)"
+            },
+            "name": "str(<=8)"
+          },
+          {
+            "description": "str(<=4k)",
+            "eager_input_streaming": "bool",
+            "input_schema": {
+              "$schema": "str(<=64)",
+              "additionalProperties": "bool",
+              "properties": {
+                "annotations": {
+                  "additionalProperties": {
+                    "additionalProperties": "bool",
+                    "properties": {
+                      "notes": {
+                        "description": "str(<=64)",
+                        "type": "str(<=8)"
+                      },
+                      "preview": {
+                        "description": "str(<=512)",
+                        "type": "str(<=8)"
+                      }
+                    },
+                    "type": "str(<=8)"
+                  },
+                  "description": "str(<=512)",
+                  "propertyNames": {
+                    "type": "str(<=8)"
+                  },
+                  "type": "str(<=8)"
+                },
+                "answers": {
+                  "additionalProperties": {
+                    "type": "str(<=8)"
+                  },
+                  "description": "str(<=64)",
+                  "propertyNames": {
+                    "type": "str(<=8)"
+                  },
+                  "type": "str(<=8)"
+                },
+                "metadata": {
+                  "additionalProperties": "bool",
+                  "description": "str(<=512)",
+                  "properties": {
+                    "source": {
+                      "description": "str(<=512)",
+                      "type": "str(<=8)"
+                    }
+                  },
+                  "type": "str(<=8)"
+                },
+                "questions": {
+                  "description": "str(<=64)",
+                  "items": {
+                    "additionalProperties": "bool",
+                    "properties": {
+                      "header": {
+                        "description": "str(<=512)",
+                        "type": "str(<=8)"
+                      },
+                      "multiSelect": {
+                        "default": "bool",
+                        "description": "str(<=512)",
+                        "type": "str(<=8)"
+                      },
+                      "options": {
+                        "description": "str(<=512)",
+                        "items": {
+                          "additionalProperties": "bool",
+                          "properties": {
+                            "description": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "label": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            },
+                            "preview": {
+                              "description": "str(<=512)",
+                              "type": "str(<=8)"
+                            }
+                          },
+                          "required": {
+                            "array[2]": [
+                              "str(<=8)",
+                              "str(<=64)"
+                            ]
+                          },
+                          "type": "str(<=8)"
+                        },
+                        "maxItems": "int",
+                        "minItems": "int",
+                        "type": "str(<=8)"
+                      },
+                      "question": {
+                        "description": "str(<=512)",
+                        "type": "str(<=8)"
+                      }
+                    },
+                    "required": {
+                      "array[4]": [
+                        "str(<=8)",
+                        "str(<=64)"
+                      ]
+                    },
+                    "type": "str(<=8)"
+                  },
+                  "maxItems": "int",
+                  "minItems": "int",
+                  "type": "str(<=8)"
+                }
+              },
+              "required": {
+                "array[1]": [
+                  "str(<=64)"
+                ]
+              },
+              "type": "str(<=8)"
+            },
+            "name": "str(<=64)"
+          },
+          {
+            "description": "str(<=4k)",
+            "eager_input_streaming": "bool",
+            "input_schema": {
+              "$schema": "str(<=64)",
+              "additionalProperties": "bool",
+              "properties": {
+                "command": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "dangerouslyDisableSandbox": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                },
+                "description": {
+                  "description": "str(<=4k)",
+                  "type": "str(<=8)"
+                },
+                "run_in_background": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "timeout": {
+                  "description": "str(<=512)",
+                  "type": "str(<=8)"
+                }
+              },
+              "required": {
+                "array[1]": [
+                  "str(<=8)"
+                ]
+              },
+              "type": "str(<=8)"
+            },
+            "name": "str(<=8)"
+          },
+          {
+            "description": "str(<=512)",
+            "eager_input_streaming": "bool",
+            "input_schema": {
+              "$schema": "str(<=64)",
+              "additionalProperties": "bool",
+              "properties": {
+                "file_path": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "new_string": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "old_string": {
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                },
+                "replace_all": {
+                  "default": "bool",
+                  "description": "str(<=64)",
+                  "type": "str(<=8)"
+                }
+              },
+              "required": {
+                "array[3]": [
+                  "str(<=64)"
+                ]
+              },
+              "type": "str(<=8)"
+            },
+            "name": "str(<=8)"
+          }
+        ]
+      }
+    }
+  },
+  "shape.response": {
+    "content_encoding": "gzip",
+    "events": {
+      "content_block_delta": [
+        {
+          "delta": {
+            "estimated_tokens": "null",
+            "thinking": "str(0)",
+            "type": "str(<=64)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        },
+        {
+          "delta": {
+            "signature": "str(<=4k)",
+            "type": "str(<=64)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        },
+        {
+          "delta": {
+            "partial_json": "str(0)",
+            "type": "str(<=64)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "content_block_start": [
+        {
+          "content_block": {
+            "signature": "str(0)",
+            "thinking": "str(0)",
+            "type": "str(<=8)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        },
+        {
+          "content_block": {
+            "caller": {
+              "type": "str(<=8)"
+            },
+            "id": "str(<=64)",
+            "input": {},
+            "name": "str(<=8)",
+            "type": "str(<=8)"
+          },
+          "index": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "content_block_stop": [
+        {
+          "index": "int",
+          "type": "str(<=64)"
+        }
+      ],
+      "message_delta": [
+        {
+          "context_management": {
+            "applied_edits": {
+              "array[0]": []
+            }
+          },
+          "delta": {
+            "container": "null",
+            "safeguard_results": {
+              "array[1]": [
+                {
+                  "status": {
+                    "key_71": {
+                      "key_72": {
+                        "key_73": "str(<=8)",
+                        "type": "str(<=8)"
+                      }
+                    },
+                    "type": "str(<=8)"
+                  },
+                  "type": "str(<=8)"
+                }
+              ]
+            },
+            "stop_details": "null",
+            "stop_reason": "str(<=8)",
+            "stop_sequence": "null"
+          },
+          "type": "str(<=64)",
+          "usage": {
+            "cache_creation_input_tokens": "int",
+            "cache_read_input_tokens": "int",
+            "input_tokens": "int",
+            "iterations": {
+              "array[1]": [
+                {
+                  "cache_creation": {
+                    "ephemeral_1h_input_tokens": "int",
+                    "ephemeral_5m_input_tokens": "int"
+                  },
+                  "cache_creation_input_tokens": "int",
+                  "cache_read_input_tokens": "int",
+                  "input_tokens": "int",
+                  "output_tokens": "int",
+                  "type": "str(<=8)"
+                }
+              ]
+            },
+            "output_tokens": "int",
+            "output_tokens_details": {
+              "thinking_tokens": "int"
+            }
+          }
+        }
+      ],
+      "message_start": [
+        {
+          "message": {
+            "container": "null",
+            "content": {
+              "array[0]": []
+            },
+            "context_management": "null",
+            "diagnostics": "null",
+            "id": "str(<=64)",
+            "input_transformations": {
+              "array[0]": []
+            },
+            "model": "str(<=64)",
+            "role": "str(<=64)",
+            "stop_details": "null",
+            "stop_reason": "null",
+            "stop_sequence": "null",
+            "type": "str(<=8)",
+            "usage": {
+              "cache_creation": {
+                "ephemeral_1h_input_tokens": "int",
+                "ephemeral_5m_input_tokens": "int"
+              },
+              "cache_creation_input_tokens": "int",
+              "cache_read_input_tokens": "int",
+              "inference_geo": "str(<=8)",
+              "input_tokens": "int",
+              "output_tokens": "int",
+              "service_tier": "str(<=8)",
+              "speed": "str(<=8)"
+            }
+          },
+          "type": "str(<=64)"
+        }
+      ],
+      "message_stop": [
+        {
+          "type": "str(<=64)"
+        }
+      ],
+      "ping": [
+        {
+          "type": "str(<=8)"
+        }
+      ]
+    },
+    "kind": "sse"
+  }
 }

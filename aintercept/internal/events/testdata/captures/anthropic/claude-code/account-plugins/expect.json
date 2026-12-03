@@ -55,5 +55,17 @@
   "row.method": "GET",
   "row.path": "/api/oauth/organizations/00000000-0000-4000-8000-000000000001/plugins/list-plugins?enabled_only=true…(132 bytes)",
   "row.provider.request-id": "req_000XxxXxXxxxxxxxxXx0XXx4",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "14787d119cefd06f",
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "has_more": "bool",
+      "key_1": "bool",
+      "next_page": "null",
+      "plugins": {
+        "array[0]": []
+      }
+    }
+  }
 }

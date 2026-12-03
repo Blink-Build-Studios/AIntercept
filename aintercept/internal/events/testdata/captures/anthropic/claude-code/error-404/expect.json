@@ -138,5 +138,66 @@
   "row.stream": true,
   "row.thinking_type": "adaptive",
   "row.thread_type": "continue",
-  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000d\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000d\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "23cb3fe5261d7528",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {
+      "context_management": {
+        "edits": {
+          "array[1]": [
+            {
+              "keep": "str(<=8)",
+              "type": "str(<=64)"
+            }
+          ]
+        }
+      },
+      "diagnostics": {
+        "previous_message_id": "str(<=64)"
+      },
+      "max_tokens": "int",
+      "messages": {
+        "array[0]": []
+      },
+      "metadata": {
+        "user_id": "str(<=512)"
+      },
+      "model": "str(<=64)",
+      "output_config": {
+        "effort": "str(<=8)"
+      },
+      "stream": "bool",
+      "system": {
+        "array[1]": [
+          {
+            "text": "str(<=512)",
+            "type": "str(<=8)"
+          }
+        ]
+      },
+      "thinking": {
+        "display": "str(<=8)",
+        "type": "str(<=8)"
+      },
+      "thread": {
+        "previous_message_id": "str(<=64)",
+        "type": "str(<=8)"
+      }
+    }
+  },
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "error": {
+        "details": {
+          "error_code": "str(<=64)"
+        },
+        "message": "str(<=512)",
+        "type": "str(<=64)"
+      },
+      "request_id": "str(<=64)",
+      "type": "str(<=8)"
+    }
+  }
 }

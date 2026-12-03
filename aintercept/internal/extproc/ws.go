@@ -2,6 +2,7 @@ package extproc
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"regexp"
 	"strings"
@@ -18,6 +19,41 @@ const wsMessageCap = reqBufferCap
 // maxWSMessageTypes bounds the per-connection message-type tally.
 const maxWSMessageTypes = 64
 
+// A connection chosen for a schema sample (events.SampleWebSocket: its
+// endpoint isn't in the catalog, or is backlog) keeps the first message of
+// each type and direction, cut to wsSampleMessageCap, at most
+// wsSampleTypes of them: one response buffer's worth (512 KiB) at most per
+// connection, charged to the memory budget. Its structure is read at close,
+// on the drain goroutine (events.SampleIfUnrecognized).
+const (
+	wsSampleMessageCap = 16 << 10
+	wsSampleTypes      = 32
+)
+
+// wsSample is a connection's kept messages.
+type wsSample struct {
+	msgs  []events.WSMessageSample
+	seen  map[string]bool // direction:type
+	bytes int
+}
+
+// keep copies the first message of its type and direction.
+func (s *wsSample) keep(up bool, typ string, m wsframe.Message) {
+	key := fmt.Sprint(up) + ":" + typ
+	if s.seen[key] || len(s.msgs) >= wsSampleTypes {
+		return
+	}
+	s.seen[key] = true
+	p := m.Payload
+	cut := m.Truncated
+	if len(p) > wsSampleMessageCap {
+		p, cut = p[:wsSampleMessageCap], true
+	}
+	cp := append([]byte(nil), p...)
+	s.bytes += len(cp)
+	s.msgs = append(s.msgs, events.WSMessageSample{Up: up, Type: typ, Payload: cp, Truncated: cut})
+}
+
 // wsState tracks one upgraded WebSocket connection. Bytes in both directions
 // go through a decoder; complete messages are assembled into model turns
 // (client response.create … server response.completed), each emitted as a
@@ -29,6 +65,7 @@ type wsState struct {
 	conn       events.WSConnection
 	turn       *wsTurn
 	turnsTotal int
+	sample     *wsSample // nil: the connection isn't sampled
 }
 
 // wsTurn is one model turn in progress.
@@ -111,6 +148,18 @@ func (srv *Server) wsMessage(st *streamState, dir events.Direction, m wsframe.Me
 	key := string(dir) + ":" + typ
 	if _, ok := ws.conn.MessageTypes[key]; ok || len(ws.conn.MessageTypes) < maxWSMessageTypes {
 		ws.conn.MessageTypes[key]++
+	}
+	if ws.sample != nil && len(m.Payload) > 0 {
+		st := typ
+		switch {
+		case typ != "<non-json>":
+			st = events.SampleTypeName(typ)
+		case m.Opcode == wsframe.OpBinary:
+			st = "binary"
+		default:
+			st = "text"
+		}
+		ws.sample.keep(dir == events.DirInbound, st, m)
 	}
 
 	switch {
@@ -248,6 +297,11 @@ func (srv *Server) wsClose(st *streamState) {
 	// device/session from the upgrade's turn metadata); no bodies.
 	e.AttachBodies(nil, nil, "", st.respHeaders)
 	e.AttachRequestHeaders(st.reqHeaders)
+	if s := ws.sample; s != nil && len(s.msgs) > 0 {
+		e.AttachWSMessages(s.msgs)
+		srv.handOff(st, &e, s.bytes)
+		ws.sample = nil
+	}
 	srv.offer(st, e)
 }
 

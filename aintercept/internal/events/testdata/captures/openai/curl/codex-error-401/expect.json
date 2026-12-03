@@ -44,5 +44,16 @@
   "row.method": "POST",
   "row.path": "/backend-api/codex/responses",
   "row.provider.x-oai-request-id": "00000000-0000-4000-8000-000000000006",
-  "row.status": 401
+  "row.status": 401,
+  "shape.hash": "5ebc14204cc67889",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {}
+  },
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "detail": "str(<=64)"
+    }
+  }
 }

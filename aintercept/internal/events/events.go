@@ -252,6 +252,9 @@ type Event struct {
 	// held is the bytes of buffered body this event carries, charged to the
 	// observer's memory budget until the processor has extracted from them.
 	held int64
+	// wsMsgs are a WebSocket connection's messages kept for its schema
+	// sample (PhaseWSConnection; AttachWSMessages).
+	wsMsgs []WSMessageSample
 }
 
 // Hold records that the event now owns n bytes charged to the memory budget;
@@ -273,6 +276,11 @@ func (e *Event) AttachBodies(req, resp []byte, respEncoding string, respHeaders 
 	e.respHeaders = respHeaders
 	e.deferExtract = true
 }
+
+// AttachWSMessages stores a WebSocket connection's sampled messages on its
+// PhaseWSConnection row, for the schema sample (SampleWebSocket). Like the
+// bodies, they're never serialized; the fingerprinter keeps only structure.
+func (e *Event) AttachWSMessages(ms []WSMessageSample) { e.wsMsgs = ms }
 
 // RequestOptions are the provider settings the call's request asked for,
 // read per API (after extraction).
@@ -415,6 +423,7 @@ func (e *Event) clearBuffers() {
 	e.reqHeaders = nil
 	e.respHeaders = nil
 	e.clientEvents = nil
+	e.wsMsgs = nil
 	e.deferExtract = false
 }
 
@@ -429,10 +438,18 @@ func (e *Event) clearBuffers() {
 // it carries the correlation id, routing metadata, and the fingerprint, and is
 // meant for a separate schema-sample sink.
 func (e *Event) SampleIfUnrecognized() (Event, bool) {
-	if !e.deferExtract || e.Phase != PhaseComplete {
+	if !e.deferExtract || (e.Phase != PhaseComplete && e.Phase != PhaseWSConnection) {
 		return Event{}, false
 	}
-	reason := e.recognitionGap()
+	// A WebSocket connection is sampled by its messages (SampleWebSocket
+	// chose it); a connection row without them is not a transaction.
+	if e.Phase == PhaseWSConnection && len(e.wsMsgs) == 0 {
+		return Event{}, false
+	}
+	reason := "websocket"
+	if e.Phase == PhaseComplete {
+		reason = e.recognitionGap()
+	}
 	if reason == "" {
 		return Event{}, false
 	}
@@ -459,6 +476,7 @@ func (e *Event) SampleIfUnrecognized() (Event, bool) {
 		Method:            e.Method,
 		Path:              e.Path,
 		Status:            e.Status,
+		Transport:         e.Transport,
 		KeyHash:           e.KeyHash,
 		KeyHint:           e.KeyHint,
 		Model:             e.Model, // may be set even when usage missed, and vice-versa

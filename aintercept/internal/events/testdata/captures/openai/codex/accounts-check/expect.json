@@ -90,5 +90,45 @@
   "row.method": "GET",
   "row.path": "/backend-api/wham/accounts/check",
   "row.provider.x-oai-request-id": "00000000-0000-4000-8000-00000000000f",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "2337af35ef5e546e",
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "accounts": {
+        "array[1]": [
+          {
+            "id": "str(<=64)",
+            "is_deactivated": "bool",
+            "key_1": "str(<=512)",
+            "key_11": "str(<=8)",
+            "key_12": "bool",
+            "key_13": "bool",
+            "key_14": "bool",
+            "key_15": "str(<=8)",
+            "key_16": "str(<=8)",
+            "key_17": "null",
+            "key_18": "null",
+            "key_2": "str(<=8)",
+            "key_3": "str(<=8)",
+            "key_4": "str(<=8)",
+            "key_5": "bool",
+            "key_6": "bool",
+            "key_7": {
+              "key_10": "str(<=8)",
+              "key_8": "bool",
+              "key_9": "bool"
+            },
+            "name": "null"
+          }
+        ]
+      },
+      "key_19": "str(<=64)",
+      "key_20": {
+        "array[1]": [
+          "str(<=64)"
+        ]
+      }
+    }
+  }
 }

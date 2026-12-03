@@ -51,5 +51,28 @@
   "row.method": "GET",
   "row.path": "/api/oauth/profile",
   "row.provider.request-id": "req_000XxxXXxXxxXXXX0xX0XXx3",
-  "row.status": 403
+  "row.status": 403,
+  "shape.hash": "eea3e4d3a3748c58",
+  "shape.response": {
+    "content_encoding": "br",
+    "kind": "json",
+    "skeleton": {
+      "error": {
+        "key_1": {
+          "key_2": {
+            "array[2]": [
+              "str(<=8)"
+            ]
+          },
+          "key_3": "str(<=8)",
+          "key_4": "str(<=8)",
+          "key_5": "str(<=8)"
+        },
+        "message": "str(<=512)",
+        "type": "str(<=64)"
+      },
+      "key_6": "str(<=64)",
+      "type": "str(<=8)"
+    }
+  }
 }

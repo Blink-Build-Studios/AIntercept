@@ -63,10 +63,14 @@ type EndpointReport struct {
 // ShapeVariant is one distinct body skeleton and how often it was seen.
 type ShapeVariant struct {
 	Kind            string          `json:"kind"`
+	Framing         string          `json:"framing,omitempty"`
 	ContentEncoding string          `json:"content_encoding,omitempty"`
 	Count           int             `json:"count"`
 	Skeleton        json.RawMessage `json:"skeleton,omitempty"`
-	Truncated       bool            `json:"truncated,omitempty"`
+	// Events and Messages are a stream's skeletons by type (events.BodyShape).
+	Events    map[string][]json.RawMessage `json:"events,omitempty"`
+	Messages  map[string][]json.RawMessage `json:"messages,omitempty"`
+	Truncated bool                         `json:"truncated,omitempty"`
 }
 
 // Report is the full redacted deliverable: every distinct unrecognized endpoint
@@ -198,20 +202,29 @@ func (a *Aggregator) foldShape(dst map[string]*ShapeVariant, bs *events.BodyShap
 		return
 	}
 	skel := bs.Skeleton
-	if a.redactKeys && len(skel) > 0 {
-		skel = redactSkeletonKeys(skel)
+	evs, msgs := bs.Events, bs.Messages
+	if a.redactKeys {
+		if len(skel) > 0 {
+			skel = redactSkeletonKeys(skel)
+		}
+		evs, msgs = redactStreamKeys(evs), redactStreamKeys(msgs)
 	}
-	// Dedup key: kind + encoding + skeleton bytes.
-	dk := bs.Kind + "|" + bs.ContentEncoding + "|" + string(skel)
+	// Dedup key: kind + framing + encoding + skeleton bytes + the stream's
+	// types and skeletons (json.Marshal sorts a map's keys).
+	streams, _ := json.Marshal([]any{evs, msgs})
+	dk := bs.Kind + "|" + bs.Framing + "|" + bs.ContentEncoding + "|" + string(skel) + "|" + string(streams)
 	if v := dst[dk]; v != nil {
 		v.Count++
 		return
 	}
 	dst[dk] = &ShapeVariant{
 		Kind:            bs.Kind,
+		Framing:         bs.Framing,
 		ContentEncoding: bs.ContentEncoding,
 		Count:           1,
 		Skeleton:        skel,
+		Events:          evs,
+		Messages:        msgs,
 		Truncated:       bs.Truncated,
 	}
 }

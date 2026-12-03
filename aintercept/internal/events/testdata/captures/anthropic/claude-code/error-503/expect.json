@@ -157,5 +157,53 @@
   "row.session_id": "00000000-0000-4000-8000-000000000004",
   "row.status": 503,
   "row.stream": true,
-  "row.user_id": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000006\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000006\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "07b3b7bbfea906ac",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {
+      "max_tokens": "int",
+      "messages": {
+        "array[1]": [
+          {
+            "content": {
+              "array[1]": [
+                {
+                  "text": "str(<=4k)",
+                  "type": "str(<=8)"
+                }
+              ]
+            },
+            "role": "str(<=8)"
+          }
+        ]
+      },
+      "metadata": {
+        "user_id": "str(<=512)"
+      },
+      "model": "str(<=64)",
+      "output_config": {
+        "effort": "str(<=8)"
+      },
+      "stream": "bool",
+      "system": {
+        "array[3]": [
+          {
+            "text": "str(<=512)",
+            "type": "str(<=8)"
+          },
+          {
+            "text": "str(<=64)",
+            "type": "str(<=8)"
+          }
+        ]
+      },
+      "tools": {
+        "array[0]": []
+      }
+    }
+  },
+  "shape.response": {
+    "kind": "text"
+  }
 }

@@ -59,5 +59,80 @@
   "row.provider.anthropic-workspace-id": "wrkspc_00XxXxxxXx00XXXxXxXx0XX5",
   "row.provider.request-id": "req_000XxXxxx0XXxXxxxXxx0XX7",
   "row.provider_org_id": "00000000-0000-4000-8000-000000000004",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "aaa667fe903f550e",
+  "shape.request": {
+    "framing": "connect",
+    "kind": "protobuf",
+    "messages": {
+      "message": [
+        {
+          "1": "string(<=64)",
+          "3": "varint",
+          "4": {
+            "22": "varint",
+            "24": "varint",
+            "28": "varint",
+            "33": "varint",
+            "46": "varint",
+            "6": "varint"
+          },
+          "5": "string(<=8)",
+          "8": "string(<=64)"
+        }
+      ]
+    }
+  },
+  "shape.response": {
+    "framing": "connect",
+    "kind": "protobuf",
+    "messages": {
+      "end": [
+        {
+          "error": {
+            "code": "str(<=64)",
+            "details": {
+              "array[2]": [
+                {
+                  "debug": {
+                    "message": "str(<=64)"
+                  },
+                  "type": "str(<=64)",
+                  "value": "str(<=64)"
+                },
+                {
+                  "debug": {
+                    "domain": "str(<=64)",
+                    "metadata": {
+                      "error_type": "str(<=64)",
+                      "error_visibility": "str(<=64)",
+                      "is_retryable": "str(<=8)"
+                    },
+                    "reason": "str(<=64)"
+                  },
+                  "type": "str(<=64)",
+                  "value": "str(<=512)"
+                }
+              ]
+            },
+            "message": "str(<=64)"
+          },
+          "metadata": {
+            "Request-Id": {
+              "array[1]": [
+                "str(<=64)"
+              ]
+            }
+          }
+        }
+      ],
+      "message": [
+        {
+          "1": {
+            "6": "empty"
+          }
+        }
+      ]
+    }
+  }
 }

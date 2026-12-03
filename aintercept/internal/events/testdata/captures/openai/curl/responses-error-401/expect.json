@@ -45,5 +45,21 @@
   "row.path": "/v1/responses",
   "row.provider.openai-processing-ms": "0",
   "row.provider.x-request-id": "req_x000xx000x000x0xx0000x0x00xx0x04",
-  "row.status": 401
+  "row.status": 401,
+  "shape.hash": "34a86b32b26d2c69",
+  "shape.request": {
+    "kind": "json",
+    "skeleton": {}
+  },
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "error": {
+        "code": "null",
+        "message": "str(<=64)",
+        "param": "null",
+        "type": "str(<=64)"
+      }
+    }
+  }
 }

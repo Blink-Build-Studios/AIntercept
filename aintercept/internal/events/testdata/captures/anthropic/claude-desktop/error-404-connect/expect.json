@@ -62,5 +62,46 @@
   "row.provider.anthropic-workspace-id": "wrkspc_00XxXxxxXx00XXXxXxXx0XX9",
   "row.provider.request-id": "req_000XxX0X00XxxxXXXXXXxx11",
   "row.provider_org_id": "00000000-0000-4000-8000-000000000008",
-  "row.status": 404
+  "row.status": 404,
+  "shape.hash": "a7414afa35be294f",
+  "shape.request": {
+    "kind": "protobuf",
+    "skeleton": {
+      "1": "string(<=64)",
+      "2": "string(<=64)",
+      "3": "string(<=64)",
+      "5": "string(<=64)"
+    }
+  },
+  "shape.response": {
+    "content_encoding": "zstd",
+    "kind": "json",
+    "skeleton": {
+      "code": "str(<=64)",
+      "details": {
+        "array[2]": [
+          {
+            "key_1": {
+              "message": "str(<=64)"
+            },
+            "type": "str(<=64)",
+            "value": "str(<=64)"
+          },
+          {
+            "key_1": {
+              "domain": "str(<=8)",
+              "key_2": "str(<=8)",
+              "metadata": {
+                "key_3": "str(<=8)",
+                "key_4": "str(<=8)"
+              }
+            },
+            "type": "str(<=64)",
+            "value": "str(<=512)"
+          }
+        ]
+      },
+      "message": "str(<=64)"
+    }
+  }
 }
