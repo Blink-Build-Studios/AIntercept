@@ -34,8 +34,8 @@ func pbget(b []byte, path ...int) []byte {
 		}
 		var next []byte
 		for _, f := range fs {
-			if f.num == num {
-				next = f.val
+			if f.Num == num {
+				next = f.Val
 				break
 			}
 		}

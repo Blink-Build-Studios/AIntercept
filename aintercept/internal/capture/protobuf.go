@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pbwire"
 )
 
 // Protobuf without a schema (claude.ai's Connect-RPC): a body is walked field
@@ -87,58 +89,11 @@ func structural(s string) bool {
 	return digits <= 2
 }
 
-type pbf struct {
-	num, typ int
-	val      []byte
-}
-
-func pbParse(b []byte) ([]pbf, error) {
-	var out []pbf
-	for i := 0; i < len(b); {
-		tag, n := binary.Uvarint(b[i:])
-		if n <= 0 {
-			return nil, errors.New("bad tag")
-		}
-		i += n
-		num, typ := int(tag>>3), int(tag&7)
-		if num == 0 {
-			return nil, errors.New("field 0")
-		}
-		start, end := i, 0
-		switch typ {
-		case 0:
-			_, n := binary.Uvarint(b[i:])
-			if n <= 0 {
-				return nil, errors.New("bad varint")
-			}
-			end = i + n
-		case 1:
-			end = i + 8
-		case 5:
-			end = i + 4
-		case 2:
-			l, n := binary.Uvarint(b[i:])
-			if n <= 0 || l > uint64(len(b)-i-n) {
-				return nil, errors.New("bad length")
-			}
-			start, end = i+n, i+n+int(l)
-		default:
-			return nil, errors.New("bad wire type")
-		}
-		if end > len(b) {
-			return nil, errors.New("short")
-		}
-		out = append(out, pbf{num, typ, b[start:end]})
-		i = end
-	}
-	return out, nil
-}
+// pbParse splits a message into its fields (pbwire.Fields).
+func pbParse(b []byte) ([]pbwire.Field, error) { return pbwire.Fields(b) }
 
 // isMessage reports whether a value parses whole as a message.
-func isMessage(b []byte) bool {
-	_, err := pbParse(b)
-	return len(b) > 0 && err == nil
-}
+func isMessage(b []byte) bool { return pbwire.IsMessage(b) }
 
 func isText(b []byte) bool {
 	if !utf8.Valid(b) {
@@ -162,12 +117,12 @@ func (a *Anonymizer) proto(b []byte, path string) ([]byte, error) {
 	}
 	var out []byte
 	for _, f := range fs {
-		p := strconv.Itoa(f.num)
+		p := strconv.Itoa(f.Num)
 		if path != "" {
 			p = path + "." + p
 		}
-		val := f.val
-		if f.typ == 2 {
+		val := f.Val
+		if f.Type == pbwire.Len {
 			switch {
 			case isText(val):
 				val = []byte(a.protoString(p, string(val)))
@@ -179,11 +134,7 @@ func (a *Anonymizer) proto(b []byte, path string) ([]byte, error) {
 				val = make([]byte, len(val))
 			}
 		}
-		out = binary.AppendUvarint(out, uint64(f.num)<<3|uint64(f.typ))
-		if f.typ == 2 {
-			out = binary.AppendUvarint(out, uint64(len(val)))
-		}
-		out = append(out, val...)
+		out = pbwire.Append(out, f.Num, f.Type, val)
 	}
 	return out, nil
 }
@@ -217,17 +168,13 @@ func (a *Anonymizer) protoString(path, s string) string {
 // compressed one decompressed, anonymized and compressed again), the
 // end-of-stream message as JSON.
 func (a *Anonymizer) Connect(body []byte) ([]byte, error) {
+	envs, rest := pbwire.Envelopes(body, 0)
+	if len(rest) > 0 {
+		return nil, errors.New("a cut envelope")
+	}
 	var out []byte
-	for i := 0; i < len(body); {
-		if i+5 > len(body) {
-			return nil, errors.New("a cut envelope")
-		}
-		flags, n := body[i], int(binary.BigEndian.Uint32(body[i+1:i+5]))
-		if i+5+n > len(body) {
-			return nil, errors.New("a cut envelope")
-		}
-		msg := body[i+5 : i+5+n]
-		i += 5 + n
+	for _, env := range envs {
+		flags, msg := env.Flags, env.Data
 		var err error
 		if flags&1 != 0 {
 			zr, zerr := gzip.NewReader(bytes.NewReader(msg))
@@ -254,9 +201,9 @@ func (a *Anonymizer) Connect(body []byte) ([]byte, error) {
 			_ = zw.Close()
 			msg = z.Bytes()
 		}
-		env := []byte{flags, 0, 0, 0, 0}
-		binary.BigEndian.PutUint32(env[1:], uint32(len(msg)))
-		out = append(append(out, env...), msg...)
+		hdr := []byte{flags, 0, 0, 0, 0}
+		binary.BigEndian.PutUint32(hdr[1:], uint32(len(msg)))
+		out = append(append(out, hdr...), msg...)
 	}
 	return out, nil
 }

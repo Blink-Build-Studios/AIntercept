@@ -85,14 +85,14 @@ func (b *builder) parseClaudeAIRPC(r *Request) bool {
 		return false
 	}
 	for _, f := range fs {
-		if f.typ != pbLen {
+		if f.Type != pbLen {
 			continue
 		}
-		switch f.num {
+		switch f.Num {
 		case rpcActionSend:
-			b.rpcSend(r, f.val)
+			b.rpcSend(r, f.Val)
 		case rpcActionControl:
-			b.rpcControl(f.val)
+			b.rpcControl(f.Val)
 		}
 	}
 	return true
