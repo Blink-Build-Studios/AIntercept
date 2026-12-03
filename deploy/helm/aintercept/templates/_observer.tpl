@@ -129,7 +129,10 @@ is the whole ingest stack, Envoy and the observer together, scaled as one
     {{- $probe := .Values.observer.pathProbe | default dict }}
     {{- if $probe.enabled }}
     # ── Interception-path health check (/healthz/path) ──
-    - { name: OBSERVER_PROBE_HOSTS, value: {{ .Values.interception.allowlist | quote }} }
+    - { name: OBSERVER_PROBE_HOSTS, value: {{ include "aintercept.allowlistCSV" . | quote }} }
+    # The hosts the catch-all serves: probed with the TLS handshake only,
+    # unless pathProbe.targets names them.
+    - { name: OBSERVER_PROBE_TLS_ONLY, value: {{ include "aintercept.catchallHosts" . | fromJsonArray | join "," | quote }} }
     - { name: OBSERVER_PROBE_TARGET, value: {{ $probe.target | default "envoy:443" | quote }} }
     - { name: OBSERVER_PROBE_TARGETS, value: {{ join "," $probe.targets | quote }} }
     - { name: OBSERVER_PROBE_INTERVAL, value: {{ $probe.interval | default "15s" | quote }} }

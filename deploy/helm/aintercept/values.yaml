@@ -121,11 +121,12 @@ imagePullSecret: ""
 interception:
   # Hostnames Envoy will intercept + mint leaf certs for: a hostname, or
   # "*.<domain>" for every host one label under it. Envoy's filter chain is
-  # generated from this list. A host with a dedicated route in
-  # files/envoy.multi.yaml goes to its own clusters; any other goes through the
-  # catch-all to the dynamic forward proxy, observe only (docs/PROVIDERS.md,
-  # "Adding a domain without code"). The steps for a new domain, including the
-  # intermediate's name constraints, are there.
+  # generated from this list. A host with a dedicated route
+  # (aintercept.dedicatedRoutes) goes to its own clusters; any other goes
+  # through the catch-all to the dynamic forward proxy, observe only
+  # (docs/PROVIDERS.md, "Adding a domain without code"). The steps for a new
+  # domain, including the intermediate's name constraints, are there.
+  # Removing a host removes its routes too ("Removing a provider").
   allowlist: "api.anthropic.com,api.openai.com,generativelanguage.googleapis.com,chatgpt.com,ab.chatgpt.com,ws.chatgpt.com,*.oaiusercontent.com,bzr.openai.com,claude.ai,a.claude.ai,cloudflare-ech.com"
   # Leaf cert lifetime. certsvc mints short-lived leaves and PROACTIVELY renews
   # them (background scan every renewScanInterval, re-minting any leaf within
@@ -471,7 +472,10 @@ observer:
     # endpoint /cdn-cgi/trace: it proves the path reaches the real edge without
     # loading the app, so the probe never looks like a scraper from the same
     # egress IP as users. A wildcard entry needs a concrete host here or it
-    # isn't probed.
+    # isn't probed. A host the catch-all serves (no dedicated route) gets only
+    # the TLS handshake and leaf check, no request, unless it's named here;
+    # /healthz/path reports each host's mode (tls or http). An entry for a
+    # host that isn't allowlisted is ignored.
     targets:
       - "chatgpt.com=chatgpt.com/cdn-cgi/trace"
       - "ab.chatgpt.com=ab.chatgpt.com/cdn-cgi/trace"

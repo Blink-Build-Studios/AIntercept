@@ -26,9 +26,8 @@ the key is in KMS).
   `chatgpt.com`, `oaiusercontent.com` (ChatGPT file uploads),
   `generativelanguage.googleapis.com`, and `cloudflare-ech.com` (the ECH
   public name, see `docs/INTERCEPTION_ISSUES.md` C4). If the intermediate
-  can't cover one, drop that host from the allowlist and its virtual host and
-  clusters from `files/envoy.multi.yaml` (the chart refuses an allowlist
-  missing a host that has a dedicated route).
+  can't cover one, drop that host from the allowlist: its routes go with it
+  (`docs/PROVIDERS.md`, "Removing a provider").
 - **A new domain must be inside the constraints.** Adding one is
   configuration (`docs/PROVIDERS.md`, "Adding a domain without code"), and
   the constraints are not changed by it: certsvc's startup check refuses to
@@ -176,7 +175,10 @@ The observer probes every allowlisted host through Envoy every
 `observer.pathProbe.interval`. Each probe does a TLS handshake with the
 provider's SNI, verified against the interception root, checks that the served
 leaf has at least `minLeafValidity` left, and sends one request that must be
-answered by the real provider.
+answered by the real provider. A host the catch-all serves (one with no
+dedicated route) gets the handshake and the leaf check only, unless
+`observer.pathProbe.targets` names it; each host's result says its `mode`
+(`tls` or `http`).
 
 - `GET http://observer:9001/healthz/path` → `200` when every host passes,
   `503` otherwise, with JSON per-host detail. (`/healthz` stays the observer's

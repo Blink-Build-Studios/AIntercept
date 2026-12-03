@@ -89,6 +89,9 @@ func main() {
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.Printf("fixture: %s %s %s", r.Proto, r.Method, r.URL.Path)
+		// Like any origin, it names itself: the path probe tells a provider's
+		// answer from Envoy's own by this header (probe.IsLocalReply).
+		w.Header().Set("Server", "fixture")
 		next.ServeHTTP(w, r)
 	})
 }

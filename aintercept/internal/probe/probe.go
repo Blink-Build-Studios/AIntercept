@@ -1,8 +1,10 @@
 // Package probe checks the interception path end to end, the way a laptop
 // uses it: a TLS handshake to the proxy with the provider's hostname as SNI,
 // verified against the interception root, then one HTTP request that must be
-// answered by the real provider. It is what an automatic kill switch (or any
-// monitor) polls to decide whether the proxy can carry traffic.
+// answered by the real provider. A host the catch-all serves (an unknown
+// client's) gets the handshake only, unless a target opts it in to the
+// request. It is what an automatic kill switch (or any monitor) polls to decide
+// whether the proxy can carry traffic.
 package probe
 
 import (
@@ -16,24 +18,30 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
 
 // Target is one probe: the allowlist entry it covers, and the hostname and path
 // to request. Path defaults to "/". A wildcard entry ("*.example.com") names a
-// concrete host under it to probe.
+// concrete host under it to probe. TLSOnly probes the handshake and the served
+// leaf, and sends no request.
 type Target struct {
-	Entry string `json:"entry,omitempty"`
-	Host  string `json:"host"`
-	Path  string `json:"path,omitempty"`
+	Entry   string `json:"entry,omitempty"`
+	Host    string `json:"host"`
+	Path    string `json:"path,omitempty"`
+	TLSOnly bool   `json:"tls_only,omitempty"`
 }
 
 // ParseTargets builds probe targets from allowlist entries and overrides of the
 // form "entry=host/path" (e.g. "claude.ai=claude.ai/cdn-cgi/trace" or
 // "*.oaiusercontent.com=sdmntprcentralus.oaiusercontent.com/"). Wildcard
-// entries without an override are skipped: they name no single host.
-func ParseTargets(entries, overrides []string) []Target {
+// entries without an override are skipped: they name no single host. Entries
+// in tlsOnly (the hosts the catch-all serves: no cookieless GET to an unknown
+// host from every pod) are probed with the handshake only, unless an override
+// names them.
+func ParseTargets(entries, overrides, tlsOnly []string) []Target {
 	ov := map[string]Target{}
 	for _, o := range overrides {
 		entry, url, ok := strings.Cut(o, "=")
@@ -50,6 +58,8 @@ func ParseTargets(entries, overrides []string) []Target {
 		case ok:
 		case strings.HasPrefix(e, "*."):
 			continue
+		case slices.Contains(tlsOnly, e):
+			t = Target{Host: e, TLSOnly: true}
 		default:
 			t = Target{Host: e, Path: "/"}
 		}
@@ -63,6 +73,9 @@ func ParseTargets(entries, overrides []string) []Target {
 type Result struct {
 	Host string `json:"host"`
 	Path string `json:"path,omitempty"`
+	// Mode is how the host was probed: ModeHTTP (the handshake and a request
+	// the provider must answer) or ModeTLS (the handshake and the leaf only).
+	Mode string `json:"mode"`
 	OK   bool   `json:"ok"`
 	// Error says which stage failed: the TLS handshake (cert service or Envoy
 	// listener), the leaf's remaining validity, or the upstream hop.
@@ -101,13 +114,54 @@ func Marker(salt string) string {
 	return hex.EncodeToString(mac.Sum(nil))[:32]
 }
 
+// Probe modes (Result.Mode).
+const (
+	ModeHTTP = "http"
+	ModeTLS  = "tls"
+)
+
+// Probe probes a target once: Check, or CheckTLS for a TLS-only target.
+func (p *Prober) Probe(ctx context.Context, t Target) Result {
+	if t.TLSOnly {
+		return p.CheckTLS(ctx, t.Host)
+	}
+	return p.Check(ctx, t.Host, t.Path)
+}
+
+// CheckTLS probes host's handshake through the proxy: certsvc's leaf for it,
+// verified against the interception root, with at least MinLeafValidity left.
+func (p *Prober) CheckTLS(ctx context.Context, host string) (res Result) {
+	start := time.Now()
+	res.Host, res.Mode = host, ModeTLS
+	defer func() { res.LatencyMS = time.Since(start).Milliseconds() }()
+
+	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
+	defer cancel()
+	d := &tls.Dialer{Config: &tls.Config{RootCAs: p.Roots, ServerName: host, NextProtos: []string{"h2", "http/1.1"}}}
+	c, err := d.DialContext(ctx, "tcp", p.Target)
+	if err != nil {
+		res.Error = fmt.Sprintf("TLS handshake through proxy: %v", err)
+		return res
+	}
+	defer c.Close()
+	if certs := c.(*tls.Conn).ConnectionState().PeerCertificates; len(certs) > 0 {
+		res.LeafNotAfter = certs[0].NotAfter
+		if left := time.Until(res.LeafNotAfter); left < p.MinLeafValidity {
+			res.Error = fmt.Sprintf("served leaf expires in %s (minimum %s): cert renewal is stalled", left.Round(time.Second), p.MinLeafValidity)
+			return res
+		}
+	}
+	res.OK = true
+	return res
+}
+
 // Check probes host once at path ("/" when empty).
 func (p *Prober) Check(ctx context.Context, host, path string) (res Result) {
 	start := time.Now()
 	if path == "" {
 		path = "/"
 	}
-	res.Host, res.Path = host, path
+	res.Host, res.Path, res.Mode = host, path, ModeHTTP
 	defer func() { res.LatencyMS = time.Since(start).Milliseconds() }()
 
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)

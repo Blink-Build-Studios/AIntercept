@@ -43,13 +43,13 @@ func (m *Monitor) round(ctx context.Context) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out[i] = m.Prober.Check(ctx, t.Host, t.Path)
+			out[i] = m.Prober.Probe(ctx, t)
 		}()
 	}
 	wg.Wait()
 	for _, r := range out {
 		if !r.OK {
-			slog.Error("path probe failed", "host", r.Host, "error", r.Error, "status", r.Status)
+			slog.Error("path probe failed", "host", r.Host, "mode", r.Mode, "error", r.Error, "status", r.Status)
 		}
 	}
 	m.mu.Lock()

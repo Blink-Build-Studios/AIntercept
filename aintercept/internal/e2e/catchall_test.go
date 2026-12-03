@@ -15,6 +15,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -34,6 +35,7 @@ var (
 	catchallEnvoy  = envOr("E2E_CATCHALL_ENVOY", "localhost:10443")
 	catchallRoot   = envOr("E2E_CATCHALL_ROOT", "../../../test/interceptor/out/catchall/ca/root-ca.crt")
 	catchallEvents = envOr("E2E_CATCHALL_EVENTS", "../../../test/interceptor/out/events-catchall.ndjson")
+	catchallHealth = envOr("E2E_CATCHALL_HEALTH", "http://localhost:19011/healthz/path")
 )
 
 // fixtureMarker is in every answer from the fixture's "/" (fixture/cmd/fixture).
@@ -212,4 +214,49 @@ func TestCatchallWebSocket(t *testing.T) {
 	}
 	_, _ = c.Write(wsframe.Encode(wsframe.OpClose, nil, true))
 	waitObserved(t, "new.example.test", "/ws")
+}
+
+// The path probe, on hosts the catch-all serves: TLS-only without a target
+// (it passes on the handshake and leaf alone, even for an upstream that would
+// fail a request), the HTTP request with one (which fails for a bad upstream).
+// /healthz/path says which.
+func TestCatchallPathProbe(t *testing.T) {
+	want := map[string]struct {
+		mode string
+		ok   bool
+	}{
+		"new.example.test":       {"tls", true},
+		"untrusted.example.test": {"tls", true},
+		"a.wild.example.test":    {"http", true},
+		"wrongname.example.test": {"http", false},
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		resp, err := http.Get(catchallHealth)
+		if err == nil {
+			var body struct {
+				Hosts []struct {
+					Host, Mode string
+					OK         bool
+				} `json:"hosts"`
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			last = string(b)
+			if json.Unmarshal(b, &body) == nil && len(body.Hosts) == len(want) {
+				bad := false
+				for _, h := range body.Hosts {
+					if w, ok := want[h.Host]; !ok || w.mode != h.Mode || w.ok != h.OK {
+						bad = true
+					}
+				}
+				if !bad {
+					return
+				}
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatalf("/healthz/path never showed %v; last: %s", want, last)
 }

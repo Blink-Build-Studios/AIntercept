@@ -111,9 +111,11 @@ services:
       # The upstreams' test CA stands in for the system trust store, which the
       # chart's clusters verify against.
       - ./out/catchall/upstream/ca.crt:/etc/ssl/certs/ca-certificates.crt:ro
-    ports: ["10443:443"]
+    ports: ["10443:443", "19011:9001"] # 9001: the observer's /healthz/path
   # Its observer, in its network namespace (the chart's Envoy reaches the
-  # observer on 127.0.0.1:9000, the other container in its pod).
+  # observer on 127.0.0.1:9000, the other container in its pod). Its path
+  # probe covers the test hosts, all served by the catch-all: TLS-only unless
+  # a target names them.
   catchall-observer:
     image: aintercept-test/aintercept:dev
     depends_on: [catchall-envoy]
@@ -128,7 +130,13 @@ services:
       OBSERVER_KEY_HASH_SALT: e2e-salt
       OBSERVER_SCHEMA_SAMPLING: "false"
       OBSERVER_IDENTITY_LOOKUP: "false"
-    volumes: ["./out:/out"]
+      OBSERVER_PROBE_HOSTS: "new.example.test,*.wild.example.test,untrusted.example.test,wrongname.example.test"
+      OBSERVER_PROBE_TLS_ONLY: "new.example.test,*.wild.example.test,untrusted.example.test,wrongname.example.test"
+      OBSERVER_PROBE_TARGETS: "*.wild.example.test=a.wild.example.test/,wrongname.example.test=wrongname.example.test/"
+      OBSERVER_PROBE_TARGET: "127.0.0.1:443"
+      OBSERVER_PROBE_ROOTS: /ca/ca-chain.crt
+      OBSERVER_PROBE_INTERVAL: "2s"
+    volumes: ["./out:/out", "./out/catchall/ca:/ca:ro"]
   # Upstreams for the new hosts, which Envoy resolves through Docker's DNS
   # (envoy.upstreamDnsResolvers: 127.0.0.11). Its certificate names
   # new.example.test and *.wild.example.test, not wrongname.example.test.

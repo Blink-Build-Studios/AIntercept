@@ -272,12 +272,115 @@ func TestAllowlistEntriesAreHostnames(t *testing.T) {
 	}
 }
 
-// A host with a dedicated route stays in the allowlist (dropping one means
-// removing its virtual host and clusters too).
-func TestDedicatedHostsStayAllowlisted(t *testing.T) {
-	out := renderFails(t, allowlistSet(slices.DeleteFunc(defaultAllowlist(t), func(h string) bool { return h == "api.openai.com" })))
-	if !strings.Contains(out, `"api.openai.com"`) || !strings.Contains(out, "dedicated route") {
-		t.Errorf("failure %q doesn't say api.openai.com has a dedicated route", strings.TrimSpace(out))
+// The hosts the other components are given follow the allowlist: certsvc
+// mints for it, the path probe probes it, and probes the hosts the catch-all
+// serves with the TLS handshake only (OBSERVER_PROBE_TLS_ONLY) unless
+// observer.pathProbe.targets names them.
+func TestComponentsFollowTheAllowlist(t *testing.T) {
+	for name, c := range map[string]struct {
+		set            []string
+		allow, tlsOnly string
+	}{
+		"default":   {nil, strings.Join(defaultAllowlist(t), ","), ""},
+		"new hosts": {[]string{withNewHosts(t)}, strings.Join(append(defaultAllowlist(t), newHosts...), ","), strings.Join(newHosts, ",")},
+		"removed":   {[]string{allowlistSet(without(defaultAllowlist(t), "chatgpt.com"))}, strings.Join(without(defaultAllowlist(t), "chatgpt.com"), ","), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			docs := render(t, c.set...)
+			obs := envOf(container(docs, "Deployment", "envoy", "observer"))
+			if obs["OBSERVER_PROBE_HOSTS"] != c.allow {
+				t.Errorf("OBSERVER_PROBE_HOSTS = %v, want %q", obs["OBSERVER_PROBE_HOSTS"], c.allow)
+			}
+			if obs["OBSERVER_PROBE_TLS_ONLY"] != c.tlsOnly {
+				t.Errorf("OBSERVER_PROBE_TLS_ONLY = %v, want %q", obs["OBSERVER_PROBE_TLS_ONLY"], c.tlsOnly)
+			}
+			if got := envOf(container(docs, "Deployment", "certsvc", "certsvc"))["CERT_ALLOWLIST"]; got != c.allow {
+				t.Errorf("CERT_ALLOWLIST = %v, want %q", got, c.allow)
+			}
+		})
+	}
+}
+
+func without(hosts []string, drop ...string) []string {
+	return slices.DeleteFunc(slices.Clone(hosts), func(h string) bool { return slices.Contains(drop, h) })
+}
+
+// goldenWithout is the golden's dedicated part less some virtual hosts and
+// clusters: what removing those providers from the allowlist must leave.
+func goldenWithout(t *testing.T, vhosts, clusters []string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(goldenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g map[string]any
+	if err := yaml.Unmarshal(b, &g); err != nil {
+		t.Fatal(err)
+	}
+	drop := func(list any, names []string) []any {
+		return slices.DeleteFunc(slices.Clone(asList(list)), func(x any) bool { n, _ := get(x, "name").(string); return slices.Contains(names, n) })
+	}
+	out, err := yaml.Marshal(map[string]any{
+		"http_filters":  g["http_filters"],
+		"virtual_hosts": drop(g["virtual_hosts"], vhosts),
+		"clusters":      drop(g["clusters"], clusters),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Removing a built-in provider is configuration too: dropping its hosts from
+// the allowlist removes their filter chain entries, virtual hosts and
+// clusters, and nothing else. An enforce scope on a removed host is refused.
+func TestRemovedProvider(t *testing.T) {
+	for name, c := range map[string]struct {
+		hosts, vhosts, clusters []string
+	}{
+		"chatgpt.com": {[]string{"chatgpt.com"}, []string{"chatgpt"}, []string{"upstream_chatgpt", "upstream_chatgpt_ws"}},
+		"openai":      {[]string{"api.openai.com", "bzr.openai.com"}, []string{"openai", "openai_bzr"}, []string{"upstream_openai", "upstream_openai_ws", "upstream_openai_bzr", "upstream_openai_bzr_ws"}},
+		// The wildcard's cluster is the dynamic forward proxy, which stays.
+		"*.oaiusercontent.com": {[]string{"*.oaiusercontent.com"}, []string{"wildcard_oaiusercontent_com"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			allow := without(defaultAllowlist(t), c.hosts...)
+			cfg := envoyConfig(t, allowlistSet(allow))
+			fc := get(cfg, "static_resources", "listeners", "0", "filter_chains", "0")
+			if got := strs(get(fc, "filter_chain_match", "server_names")); !slices.Equal(got, allow) {
+				t.Errorf("server_names = %v, want %v", got, allow)
+			}
+			got, err := yaml.Marshal(dedicated(cfg))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := goldenWithout(t, c.vhosts, c.clusters); !bytes.Equal(got, want) {
+				t.Errorf("removing %v changed more than its virtual hosts and clusters", c.hosts)
+			}
+			out := renderFails(t, allowlistSet(allow), "interceptor.endpoint=ic:9100", "interceptor.enforce[0].host="+c.hosts[0])
+			if !strings.Contains(out, "isn't in interception.allowlist") {
+				t.Errorf("enforce on removed %s: failure %q", c.hosts[0], strings.TrimSpace(out))
+			}
+		})
+	}
+}
+
+// With every built-in provider removed, only the catch-all is left, on the
+// dynamic forward proxy.
+func TestOnlyTheCatchall(t *testing.T) {
+	cfg := envoyConfig(t, allowlistSet(newHosts))
+	hcm := httpConnectionManager(cfg)
+	if got := names(get(hcm, "route_config", "virtual_hosts")); !slices.Equal(got, []string{"catchall"}) {
+		t.Errorf("virtual hosts = %v, want only the catchall", got)
+	}
+	var upstreams []string
+	for _, n := range names(get(cfg, "static_resources", "clusters")) {
+		if strings.HasPrefix(n, "upstream_") {
+			upstreams = append(upstreams, n)
+		}
+	}
+	if !slices.Equal(upstreams, []string{"upstream_dynamic", "upstream_dynamic_ws"}) {
+		t.Errorf("upstream clusters = %v, want only the dynamic forward proxy's", upstreams)
 	}
 }
 
@@ -300,8 +403,10 @@ func dedicated(cfg map[string]any) map[string]any {
 // before the catch-all, whatever the allowlist adds: an upgrade changes
 // nothing for a host that has its own route. (-update rewrites the golden,
 // for a deliberate change to a dedicated route.)
+const goldenFile = "testdata/dedicated-routes.golden.yaml"
+
 func TestDedicatedRoutesUnchanged(t *testing.T) {
-	const golden = "testdata/dedicated-routes.golden.yaml"
+	golden := goldenFile
 	got, err := yaml.Marshal(dedicated(envoyConfig(t)))
 	if err != nil {
 		t.Fatal(err)
