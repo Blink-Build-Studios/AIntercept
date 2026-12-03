@@ -3,7 +3,13 @@
 # Downstream: terminates TLS on :443. The leaf certificate for each allowlisted
 # SNI hostname is fetched from the Go cert service over SDS, which mints it on
 # demand. Per-SNI selection is done with filter_chain_match.server_names, the
-# stock-Envoy mechanism for choosing a cert by SNI at handshake time.
+# stock-Envoy mechanism for choosing a cert by SNI at handshake time. Both are
+# generated from interception.allowlist.
+#
+# Routing: a host with a dedicated route (aintercept.dedicatedRoutes, rendered
+# when the host is allowlisted) goes to its own virtual host and clusters. Every other allowlisted host goes through the catch-all virtual
+# host to the dynamic forward proxy, observe only: a new domain is
+# configuration, not code (docs/PROVIDERS.md, "Adding a domain without code").
 #
 # Telemetry: an ext_proc filter in observability mode streams request/response
 # headers and body chunks to the Go observer without waiting on it ("send and
@@ -23,6 +29,10 @@
 # client's /etc/hosts override can never contaminate Envoy's upstream
 # resolution or create a loop. Upstream TLS is verified against the system
 # public root bundle shipped in the Envoy image.
+
+{{- $allow := include "aintercept.allowlist" . | fromJsonArray }}
+{{- $catchall := include "aintercept.catchallHosts" . | fromJsonArray }}
+{{- $dedicated := include "aintercept.dedicatedRoutes" . | fromJsonArray }}
 
 node:
   id: aintercept
@@ -56,23 +66,16 @@ static_resources:
           typed_config:
             "@type": type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector
       filter_chains:
-        # One filter chain matches all intercepted providers. Envoy selects the
-        # right leaf by SNI across the three SDS secret configs (each named for a
-        # hostname); the cert service mints each on demand. Routing to the right
-        # upstream is by :authority (see virtual_hosts below).
+        # One filter chain matches every intercepted host: interception.allowlist,
+        # generated. Envoy selects the right leaf by SNI across the SDS secret
+        # configs (each named for a host); the cert service mints each on
+        # demand. Routing to the right upstream is by :authority (see
+        # virtual_hosts below).
         - filter_chain_match:
             server_names:
-              - "api.anthropic.com"
-              - "api.openai.com"
-              - "generativelanguage.googleapis.com"
-              - "chatgpt.com"
-              - "ab.chatgpt.com"
-              - "cloudflare-ech.com"
-              - "bzr.openai.com"
-              - "a.claude.ai"
-              - "ws.chatgpt.com"
-              - "claude.ai"
-              - "*.oaiusercontent.com"
+{{- range $allow }}
+              - {{ . | quote }}
+{{- end }}
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:
@@ -81,7 +84,9 @@ static_resources:
                 alpn_protocols: ["h2", "http/1.1"]
                 # Multiple SDS secrets; Envoy picks by SNI. Secret name == host.
                 tls_certificate_sds_secret_configs:
-                  - name: "api.anthropic.com"
+{{- range $i, $host := $allow }}
+                  - name: {{ $host | quote }}
+{{- if not $i }}
                     sds_config: &sds
                       # Wait for every host's leaf before the listener goes
                       # live (/ready stays NOT ready). With the default 15s
@@ -95,26 +100,10 @@ static_resources:
                         grpc_services:
                           - envoy_grpc:
                               cluster_name: certsvc
-                  - name: "api.openai.com"
+{{- else }}
                     sds_config: *sds
-                  - name: "generativelanguage.googleapis.com"
-                    sds_config: *sds
-                  - name: "chatgpt.com"
-                    sds_config: *sds
-                  - name: "ab.chatgpt.com"
-                    sds_config: *sds
-                  - name: "cloudflare-ech.com"
-                    sds_config: *sds
-                  - name: "bzr.openai.com"
-                    sds_config: *sds
-                  - name: "a.claude.ai"
-                    sds_config: *sds
-                  - name: "ws.chatgpt.com"
-                    sds_config: *sds
-                  - name: "claude.ai"
-                    sds_config: *sds
-                  - name: "*.oaiusercontent.com"
-                    sds_config: *sds
+{{- end }}
+{{- end }}
           filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
@@ -146,6 +135,21 @@ static_resources:
                         text_format_source:
                           inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %PATH(WQ:ORIG_OR_PATH)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% %RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)% \"%REQ(X-FORWARDED-FOR)%\" \"%REQ(USER-AGENT)%\" \"%REQ(X-REQUEST-ID)%\" \"%REQ(:AUTHORITY)%\" \"%UPSTREAM_HOST%\"\n"
                 http_filters:
+{{- if $catchall }}
+                  # The catch-all's :authority check, off except on the catchall
+                  # virtual host: a request whose :authority isn't its SNI (or
+                  # isn't one of the catch-all's hosts) gets 421 Misdirected
+                  # Request, so the dynamic forward proxy never goes anywhere
+                  # the allowlist doesn't name.
+                  - name: aintercept.authority
+                    disabled: true
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      source_codes:
+                        authority:
+                          inline_string: |
+                            {{- include "aintercept.authorityCheck" . | nindent 28 }}
+{{- end }}
                   # ext_proc tees decrypted traffic to the Go observer.
                   - name: envoy.filters.http.ext_proc
                     typed_config:
@@ -202,7 +206,8 @@ static_resources:
                           cluster_name: observer
 {{- end }}
                   # Resolves the upstream for wildcard hosts (e.g. per-region file-upload
-                  # hosts) from :authority; a no-op for routes to the fixed clusters.
+                  # hosts) and the catch-all from :authority; a no-op for routes to
+                  # the fixed clusters.
                   - name: envoy.filters.http.dynamic_forward_proxy
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.dynamic_forward_proxy.v3.FilterConfig
@@ -237,122 +242,39 @@ static_resources:
                   # Route to the matching upstream by the original hostname. A
                   # client reaching api.openai.com (DNS-overridden to the proxy)
                   # keeps :authority = api.openai.com, which selects the openai
-                  # cluster. Streaming preserved (timeout 0, long idle).
+                  # cluster. Streaming preserved (timeout 0, long idle). One
+                  # virtual host per dedicated route (aintercept.dedicatedRoutes)
+                  # whose host is allowlisted, then the catch-all.
                   virtual_hosts:
-                    - name: anthropic
-                      domains: ["api.anthropic.com"]
+{{- range $r := $dedicated }}
+{{- if has $r.host $allow }}
+                    - name: {{ $r.name }}
+                      domains: [{{ $r.host | quote }}]
                       routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "api.anthropic.com" "cluster" "upstream_anthropic" "ws" "upstream_anthropic_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_anthropic_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_anthropic, timeout: 0s, idle_timeout: 300s }
-                    - name: openai
-                      domains: ["api.openai.com"]
+{{- include "aintercept.enforceRoutes" (dict "host" $r.host "cluster" $r.cluster "ws" $r.ws "values" $.Values) | nindent 24 }}
+                        {{- include "aintercept.upstreamRoutes" $r | trim | nindent 24 }}
+{{- end }}
+{{- end }}
+{{- if $catchall }}
+                    # The catch-all: every allowlisted host with no virtual host
+                    # above, listed (generated from interception.allowlist; never
+                    # "*"), to the dynamic forward proxy, which resolves the host
+                    # the request names through envoy.upstreamDnsResolvers and
+                    # verifies its certificate against that name. Observe only:
+                    # interceptor.enforce needs a dedicated route. Its own
+                    # virtual hosts above take precedence for every other host.
+                    - name: catchall
+                      domains:
+{{- range $catchall }}
+                        - {{ . | quote }}
+{{- end }}
+                      typed_per_filter_config:
+                        aintercept.authority:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.LuaPerRoute
+                          name: authority
                       routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "api.openai.com" "cluster" "upstream_openai" "ws" "upstream_openai_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_openai_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_openai, timeout: 0s, idle_timeout: 300s }
-                    - name: chatgpt
-                      domains: ["chatgpt.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "chatgpt.com" "cluster" "upstream_chatgpt" "ws" "upstream_chatgpt_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_chatgpt_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_chatgpt, timeout: 0s, idle_timeout: 300s }
-                    - name: chatgpt_ab
-                      domains: ["ab.chatgpt.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "ab.chatgpt.com" "cluster" "upstream_chatgpt_ab" "ws" "upstream_chatgpt_ab_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_chatgpt_ab_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_chatgpt_ab, timeout: 0s, idle_timeout: 300s }
-                    # ECH: with Encrypted Client Hello the outer SNI is the
-                    # provider's public name. Completing that handshake as the
-                    # public name (with no ECH retry configs) makes the browser
-                    # retry without ECH, sending the real SNI (RFC 9849, the
-                    # "split mode"/middlebox fallback). No requests are expected
-                    # on this host itself.
-                    - name: ech_public_name
-                      domains: ["cloudflare-ech.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "cloudflare-ech.com" "cluster" "upstream_ech_public_name" "ws" "upstream_ech_public_name_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_ech_public_name_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_ech_public_name, timeout: 0s, idle_timeout: 300s }
-                    - name: openai_bzr
-                      domains: ["bzr.openai.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "bzr.openai.com" "cluster" "upstream_openai_bzr" "ws" "upstream_openai_bzr_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_openai_bzr_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_openai_bzr, timeout: 0s, idle_timeout: 300s }
-                    - name: claude_analytics
-                      domains: ["a.claude.ai"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "a.claude.ai" "cluster" "upstream_claude_analytics" "ws" "upstream_claude_analytics_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_claude_analytics_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_claude_analytics, timeout: 0s, idle_timeout: 300s }
-                    - name: chatgpt_wshost
-                      domains: ["ws.chatgpt.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "ws.chatgpt.com" "cluster" "upstream_chatgpt_wshost" "ws" "upstream_chatgpt_wshost_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_chatgpt_wshost_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_chatgpt_wshost, timeout: 0s, idle_timeout: 300s }
-                    - name: claude_web
-                      domains: ["claude.ai"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "claude.ai" "cluster" "upstream_claude_web" "ws" "upstream_claude_web_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_claude_web_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_claude_web, timeout: 0s, idle_timeout: 300s }
-                    # Wildcard: the upstream is whatever *.oaiusercontent.com host the client named,
-                    # resolved by the forward-proxy filter and verified against that name.
-                    - name: wildcard_oaiusercontent_com
-                      domains: ["*.oaiusercontent.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "*.oaiusercontent.com" "cluster" "upstream_dynamic" "ws" "" "values" .Values) | nindent 24 }}
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_dynamic, timeout: 0s, idle_timeout: 300s }
-                    - name: gemini
-                      domains: ["generativelanguage.googleapis.com"]
-                      routes:
-{{- include "aintercept.enforceRoutes" (dict "host" "generativelanguage.googleapis.com" "cluster" "upstream_gemini" "ws" "upstream_gemini_ws" "values" .Values) | nindent 24 }}
-                        - match:
-                            prefix: "/"
-                            headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-                          route: { cluster: upstream_gemini_ws, timeout: 0s, idle_timeout: 300s }
-                        - match: { prefix: "/" }
-                          route: { cluster: upstream_gemini, timeout: 0s, idle_timeout: 300s }
+                        {{- include "aintercept.upstreamRoutes" (include "aintercept.upstreamFor" (dict "root" . "host" (first $catchall)) | fromJson) | trim | nindent 24 }}
+{{- end }}
 
   clusters:
     # The Go SDS cert service (gRPC, HTTP/2).
@@ -397,659 +319,37 @@ static_resources:
                   address:
                     socket_address: { address: 127.0.0.1, port_value: 9000 }
 
-    # Authentic upstreams: the REAL provider APIs, one cluster each.
-    #
-    # CRITICAL (all three): upstream TLS verification is ON against the public
-    # root bundle. We never trust our interception CA here and never disable
-    # verification. LOGICAL_DNS + a pinned public resolver guarantees Envoy
-    # resolves the real provider regardless of any client /etc/hosts override,
-    # closing the proxy-loop risk. The SNI and SAN match are per provider.
-    - name: upstream_anthropic
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      # AWS NAT gateways (and other stateful NATs/firewalls) silently expire an
-      # idle TCP flow (350 s on AWS) and answer the next packet with a RST, so a
-      # pooled upstream connection that sat idle past that fails the next
-      # request in ~2 ms with 503 UC. TCP keepalive keeps the flow alive while a
-      # connection is open; idle_timeout (below) closes unused ones well first.
-      upstream_connection_options: &upstream_tcp_keepalive
-        tcp_keepalive: { keepalive_time: 60, keepalive_interval: 20, keepalive_probes: 3 }
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: &pinned_dns
-        name: envoy.network.dns_resolver.cares
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.network.dns_resolver.cares.v3.CaresDnsResolverConfig
-          use_resolvers_as_fallback: false
-          resolvers:
-            {{- include "aintercept.upstreamResolvers" . | nindent 12 }}
-          dns_resolver_options:
-            use_tcp_for_dns_lookups: false
-      typed_extension_protocol_options: &upstream_http
-        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
-          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
-          # Close an upstream connection after 60 s with no requests: well
-          # inside NAT idle timeouts (AWS NAT gateway: 350 s), so Envoy never
-          # reuses a connection the network path has already forgotten.
-          common_http_protocol_options:
-            idle_timeout: 60s
-          auto_config:
-            # allow_connect enables HTTP/2 extended CONNECT (RFC 8441), which is
-            # how a WebSocket upgrade is carried when Envoy speaks h2 upstream.
-            # Browser-like HTTP/2 settings (Chrome's HPACK table and window
-            # sizes): bot management fingerprints the upstream connection,
-            # which Envoy originates. See docs/INTERCEPTION_ISSUES.md B2.
-            http2_protocol_options:
-              allow_connect: true
-              hpack_table_size: 65536
-              initial_stream_window_size: 6291456
-              initial_connection_window_size: 15728640
-            http_protocol_options: {}
-      load_assignment:
-        cluster_name: upstream_anthropic
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: api.anthropic.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: api.anthropic.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            # Chrome's TLS parameters: TLS 1.3, its cipher order, curves (incl.
-            # the X25519MLKEM768 hybrid) and signature algorithms. Envoy's default
-            # is a TLS 1.2-only, 6-cipher hello that no browser sends; bot management
-            # scores that against the client's browser User-Agent. Matches Chrome's
-            # JA4 cipher hash; GREASE and a few browser-only extensions can't be set.
-            tls_params: &upstream_tls_params
-              tls_minimum_protocol_version: TLSv1_2
-              tls_maximum_protocol_version: TLSv1_3
-              cipher_suites: [ECDHE-ECDSA-AES128-GCM-SHA256, ECDHE-RSA-AES128-GCM-SHA256, ECDHE-ECDSA-AES256-GCM-SHA384, ECDHE-RSA-AES256-GCM-SHA384, ECDHE-ECDSA-CHACHA20-POLY1305, ECDHE-RSA-CHACHA20-POLY1305, ECDHE-RSA-AES128-SHA, ECDHE-RSA-AES256-SHA, AES128-GCM-SHA256, AES256-GCM-SHA384, AES128-SHA, AES256-SHA]
-              ecdh_curves: [X25519MLKEM768, X25519, P-256, P-384]
-              signature_algorithms: [ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256, rsa_pkcs1_sha256, ecdsa_secp384r1_sha384, rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512, rsa_pkcs1_sha512]
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: api.anthropic.com }
+    # Authentic upstreams: the REAL provider APIs, one cluster per dedicated
+    # route whose host is allowlisted (aintercept.upstreamCluster: verified
+    # TLS to that host, resolved through envoy.upstreamDnsResolvers), and the
+    # dynamic forward proxy for wildcard hosts and the catch-all.
+{{- range $r := $dedicated }}
+{{- if eq $r.cluster "upstream_dynamic" }}
 
-    - name: upstream_openai
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_openai
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: api.openai.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: api.openai.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: api.openai.com }
+    # Wildcard hosts and the catch-all: one dynamic forward-proxy cluster. The
+    # upstream SNI and the SAN check both come from the request's :authority
+    # (auto_sni / auto_san_validation), so the provider's cert must match the
+    # host the client asked for; only hosts matching a wildcard vhost or the
+    # catch-all's list ever reach it.
+    {{- include "aintercept.dynamicCluster" (dict "name" "upstream_dynamic") | nindent 4 }}
+{{- if $catchall }}
 
-    - name: upstream_chatgpt
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_chatgpt
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: chatgpt.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: chatgpt.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: chatgpt.com }
+    # The catch-all's WebSocket sibling: the same dynamic forward proxy and
+    # verification, HTTP/1.1 only, for upgrade routes (as the *_ws clusters).
+    {{- include "aintercept.dynamicCluster" (dict "name" "upstream_dynamic_ws" "http1" true) | nindent 4 }}
+{{- end }}
+{{- else if has $r.host $allow }}
 
-    - name: upstream_chatgpt_ab
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_chatgpt_ab
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: ab.chatgpt.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: ab.chatgpt.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: ab.chatgpt.com }
-
-    - name: upstream_ech_public_name
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_ech_public_name
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: cloudflare-ech.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: cloudflare-ech.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: cloudflare-ech.com }
-
-    - name: upstream_openai_bzr
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_openai_bzr
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: bzr.openai.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: bzr.openai.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: bzr.openai.com }
-
-    - name: upstream_claude_analytics
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_claude_analytics
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: a.claude.ai, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: a.claude.ai
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: a.claude.ai }
-
-    - name: upstream_chatgpt_wshost
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_chatgpt_wshost
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: ws.chatgpt.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: ws.chatgpt.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: ws.chatgpt.com }
-
-    - name: upstream_claude_web
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_claude_web
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: claude.ai, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: claude.ai
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: claude.ai }
-
-    # Wildcard hosts: one dynamic forward-proxy cluster. The upstream SNI and the
-    # SAN check both come from the request's :authority (auto_sni /
-    # auto_san_validation), so the provider's cert must match the host the client
-    # asked for; only hosts matching a wildcard vhost ever reach it.
-    - name: upstream_dynamic
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      lb_policy: CLUSTER_PROVIDED
-      cluster_type:
-        name: envoy.clusters.dynamic_forward_proxy
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.clusters.dynamic_forward_proxy.v3.ClusterConfig
-          dns_cache_config: *dfp_cache
-      typed_extension_protocol_options:
-        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
-          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
-          # Close an upstream connection after 60 s with no requests: well
-          # inside NAT idle timeouts (AWS NAT gateway: 350 s), so Envoy never
-          # reuses a connection the network path has already forgotten.
-          common_http_protocol_options:
-            idle_timeout: 60s
-          upstream_http_protocol_options: { auto_sni: true, auto_san_validation: true }
-          auto_config:
-            http2_protocol_options: {}
-            http_protocol_options: {}
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-
-    - name: upstream_gemini
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http
-      load_assignment:
-        cluster_name: upstream_gemini
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: generativelanguage.googleapis.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: generativelanguage.googleapis.com
-          common_tls_context:
-            alpn_protocols: ["h2", "http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: generativelanguage.googleapis.com }
+    {{- include "aintercept.upstreamCluster" (dict "name" $r.cluster "host" $r.host "root" $) | nindent 4 }}
+{{- end }}
+{{- end }}
 
     # WebSocket siblings: same verified upstreams, HTTP/1.1 only, for upgrade
     # routes. (WebSocket over HTTP/2 needs RFC 8441 extended CONNECT, which the
     # providers reject.)
-    - name: upstream_anthropic_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: &upstream_http1
-        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
-          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
-          # Close an upstream connection after 60 s with no requests: well
-          # inside NAT idle timeouts (AWS NAT gateway: 350 s), so Envoy never
-          # reuses a connection the network path has already forgotten.
-          common_http_protocol_options:
-            idle_timeout: 60s
-          explicit_http_config:
-            http_protocol_options: {}
-      load_assignment:
-        cluster_name: upstream_anthropic_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: api.anthropic.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: api.anthropic.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: api.anthropic.com }
+{{- range $r := $dedicated }}
+{{- if and $r.ws (has $r.host $allow) }}
 
-    - name: upstream_openai_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_openai_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: api.openai.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: api.openai.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: api.openai.com }
-
-    - name: upstream_chatgpt_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_chatgpt_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: chatgpt.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: chatgpt.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: chatgpt.com }
-
-    - name: upstream_chatgpt_ab_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_chatgpt_ab_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: ab.chatgpt.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: ab.chatgpt.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: ab.chatgpt.com }
-
-    - name: upstream_ech_public_name_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_ech_public_name_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: cloudflare-ech.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: cloudflare-ech.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: cloudflare-ech.com }
-
-    - name: upstream_openai_bzr_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_openai_bzr_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: bzr.openai.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: bzr.openai.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: bzr.openai.com }
-
-    - name: upstream_claude_analytics_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_claude_analytics_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: a.claude.ai, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: a.claude.ai
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: a.claude.ai }
-
-    - name: upstream_chatgpt_wshost_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_chatgpt_wshost_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: ws.chatgpt.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: ws.chatgpt.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: ws.chatgpt.com }
-
-    - name: upstream_claude_web_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_claude_web_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: claude.ai, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: claude.ai
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: claude.ai }
-
-    - name: upstream_gemini_ws
-      type: LOGICAL_DNS
-      connect_timeout: 5s
-      upstream_connection_options: *upstream_tcp_keepalive
-      dns_lookup_family: V4_PREFERRED
-      typed_dns_resolver_config: *pinned_dns
-      typed_extension_protocol_options: *upstream_http1
-      load_assignment:
-        cluster_name: upstream_gemini_ws
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: generativelanguage.googleapis.com, port_value: 443 }
-      transport_socket:
-        name: envoy.transport_sockets.tls
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-          sni: generativelanguage.googleapis.com
-          common_tls_context:
-            alpn_protocols: ["http/1.1"]
-            tls_params: *upstream_tls_params
-            validation_context:
-              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
-              match_typed_subject_alt_names:
-                - san_type: DNS
-                  matcher: { exact: generativelanguage.googleapis.com }
+    {{- include "aintercept.upstreamCluster" (dict "name" $r.ws "host" $r.host "http1" true "root" $) | nindent 4 }}
+{{- end }}
+{{- end }}

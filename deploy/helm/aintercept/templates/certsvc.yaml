@@ -55,7 +55,7 @@ spec:
           env:
             - { name: CERTSVC_LISTEN, value: "0.0.0.0:18000" }
             - { name: CERTSVC_HTTP_LISTEN, value: "0.0.0.0:18001" }
-            - { name: CERT_ALLOWLIST, value: {{ .Values.interception.allowlist | quote }} }
+            - { name: CERT_ALLOWLIST, value: {{ include "aintercept.allowlistCSV" . | quote }} }
             - { name: INTERMEDIATE_CERT, value: "/secrets/ca/intermediate-ca.crt" }
             {{- if $kms.keyId }}
             # The intermediate's private key lives in KMS; certsvc asks KMS to sign

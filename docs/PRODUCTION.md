@@ -22,14 +22,18 @@ the key is in KMS).
 - **Name-constrain the intermediate** to the routed domains (`nameConstraints =
   critical, permitted;DNS:anthropic.com, …`; a domain covers its subdomains).
   Clients then reject any certificate for another site even if the key leaks.
-  Adding a domain outside the constraints means issuing a new intermediate.
   The default allowlist needs: `anthropic.com`, `claude.ai`, `openai.com`,
   `chatgpt.com`, `oaiusercontent.com` (ChatGPT file uploads),
   `generativelanguage.googleapis.com`, and `cloudflare-ech.com` (the ECH
   public name, see `docs/INTERCEPTION_ISSUES.md` C4). If the intermediate
-  can't cover one, drop that host from both the allowlist and
-  `files/envoy.multi.yaml`. The chart refuses to render when the two differ,
-  and certsvc refuses to start on a host outside the constraints.
+  can't cover one, drop that host from the allowlist: its routes go with it
+  (`docs/PROVIDERS.md`, "Removing a provider").
+- **A new domain must be inside the constraints.** Adding one is
+  configuration (`docs/PROVIDERS.md`, "Adding a domain without code"), and
+  the constraints are not changed by it: certsvc's startup check refuses to
+  start on a host outside them, naming it, and the rollout stalls with the old
+  pods serving. A domain outside them means re-signing the intermediate with
+  the domain added. Devices trust the root, so they need no change.
 - **`requireNameConstraints` counts permitted names only.** An intermediate
   with only excluded names (e.g. `excluded;DNS:.mil`) can sign for almost
   anything and is rejected.
@@ -171,7 +175,10 @@ The observer probes every allowlisted host through Envoy every
 `observer.pathProbe.interval`. Each probe does a TLS handshake with the
 provider's SNI, verified against the interception root, checks that the served
 leaf has at least `minLeafValidity` left, and sends one request that must be
-answered by the real provider.
+answered by the real provider. A host the catch-all serves (one with no
+dedicated route) gets the handshake and the leaf check only, unless
+`observer.pathProbe.targets` names it; each host's result says its `mode`
+(`tls` or `http`).
 
 - `GET http://observer:9001/healthz/path` → `200` when every host passes,
   `503` otherwise, with JSON per-host detail. (`/healthz` stays the observer's

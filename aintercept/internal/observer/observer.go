@@ -441,8 +441,10 @@ func loadKeyHashSalt() string {
 func startPathProbe(mux *http.ServeMux, salt string) func() {
 	// OBSERVER_PROBE_TARGETS overrides what is requested per allowlist entry
 	// ("entry=host/path"): a gentle path for bot-protected web hosts, a
-	// concrete host for a wildcard entry (skipped without one).
-	targets := probe.ParseTargets(envList("OBSERVER_PROBE_HOSTS"), envList("OBSERVER_PROBE_TARGETS"))
+	// concrete host for a wildcard entry (skipped without one). The entries in
+	// OBSERVER_PROBE_TLS_ONLY (the hosts the catch-all serves) get the
+	// handshake only, unless a target names them.
+	targets := probe.ParseTargets(envList("OBSERVER_PROBE_HOSTS"), envList("OBSERVER_PROBE_TARGETS"), envList("OBSERVER_PROBE_TLS_ONLY"))
 	if len(targets) == 0 {
 		return func() {}
 	}

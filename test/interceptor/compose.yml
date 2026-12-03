@@ -5,10 +5,16 @@
 # its records in ./out/events-v2.ndjson). Both observers look
 # credentials up at the fixture (OBSERVER_IDENTITY_TEST_ORIGIN). Records land in ./out/events.ndjson and, through the observer's
 # writer and its spool (./out/spool), in an S3 emulator (moto).
+#
+# Beside it, the catch-all stack (catchall_test.go): the chart's own Envoy
+# config, which the script renders with test hosts added to
+# interception.allowlist, with TLS on both sides (certsvc mints the leaves;
+# certificates in ./out/catchall).
 name: aintercept-interceptor-test
 services:
   fixture:
     build: ../../fixture
+    image: aintercept-test/fixture:dev
     environment:
       FIXTURE_PLAIN_LISTEN: "0.0.0.0:8080"
       FIXTURE_TLS: "off"
@@ -84,3 +90,76 @@ services:
     depends_on: [observer, observer-v2, fixture]
     volumes: ["./envoy.yaml:/etc/envoy/envoy.yaml:ro"]
     ports: ["10000:10000"]
+
+  # ── The catch-all (docs/PROVIDERS.md, "Adding a domain without code") ──────
+  certsvc:
+    image: aintercept-test/aintercept:dev
+    depends_on: [redact]
+    command: ["certsvc"]
+    user: "0"
+    environment:
+      CERT_ALLOWLIST: ${CATCHALL_ALLOWLIST:-} # set by scripts/test-interceptor.sh
+      INTERMEDIATE_CERT: /certs/intermediate-ca.crt
+      INTERMEDIATE_KEY: /certs/intermediate-ca.key
+      CA_CHAIN: /certs/ca-chain.crt
+    volumes: ["./out/catchall/ca:/certs:ro"]
+  catchall-envoy:
+    image: envoyproxy/envoy:v1.39.6@sha256:1fde8efee875e4e4f6a39a90fe49d9338e1caacce5762034ef9fb4bbb9ad6aed
+    depends_on: [certsvc, upstream, untrusted-upstream]
+    volumes:
+      - ./out/catchall/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      # The upstreams' test CA stands in for the system trust store, which the
+      # chart's clusters verify against.
+      - ./out/catchall/upstream/ca.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    ports: ["10443:443", "19011:9001"] # 9001: the observer's /healthz/path
+  # Its observer, in its network namespace (the chart's Envoy reaches the
+  # observer on 127.0.0.1:9000, the other container in its pod). Its path
+  # probe covers the test hosts, all served by the catch-all: TLS-only unless
+  # a target names them.
+  catchall-observer:
+    image: aintercept-test/aintercept:dev
+    depends_on: [catchall-envoy]
+    network_mode: service:catchall-envoy
+    command: ["observer"]
+    user: "0"
+    environment:
+      OBSERVER_GRPC_LISTEN: "0.0.0.0:9000"
+      OBSERVER_HTTP_LISTEN: "0.0.0.0:9001"
+      OBSERVER_CAPTURE_FILE: /out/events-catchall.ndjson
+      INTERCEPTION_MODE: content-free
+      OBSERVER_KEY_HASH_SALT: e2e-salt
+      OBSERVER_SCHEMA_SAMPLING: "false"
+      OBSERVER_IDENTITY_LOOKUP: "false"
+      OBSERVER_PROBE_HOSTS: "new.example.test,*.wild.example.test,untrusted.example.test,wrongname.example.test"
+      OBSERVER_PROBE_TLS_ONLY: "new.example.test,*.wild.example.test,untrusted.example.test,wrongname.example.test"
+      OBSERVER_PROBE_TARGETS: "*.wild.example.test=a.wild.example.test/,wrongname.example.test=wrongname.example.test/"
+      OBSERVER_PROBE_TARGET: "127.0.0.1:443"
+      OBSERVER_PROBE_ROOTS: /ca/ca-chain.crt
+      OBSERVER_PROBE_INTERVAL: "2s"
+    volumes: ["./out:/out", "./out/catchall/ca:/ca:ro"]
+  # Upstreams for the new hosts, which Envoy resolves through Docker's DNS
+  # (envoy.upstreamDnsResolvers: 127.0.0.11). Its certificate names
+  # new.example.test and *.wild.example.test, not wrongname.example.test.
+  upstream:
+    image: aintercept-test/fixture:dev
+    user: "0"
+    environment:
+      FIXTURE_LISTEN: "0.0.0.0:443"
+      FIXTURE_CERT: /tls/leaf.crt
+      FIXTURE_KEY: /tls/leaf.key
+    volumes: ["./out/catchall/upstream:/tls:ro"]
+    networks:
+      default:
+        aliases: [new.example.test, a.wild.example.test, wrongname.example.test]
+  # An upstream whose certificate Envoy doesn't trust.
+  untrusted-upstream:
+    image: aintercept-test/fixture:dev
+    user: "0"
+    environment:
+      FIXTURE_LISTEN: "0.0.0.0:443"
+      FIXTURE_CERT: /tls/leaf.crt
+      FIXTURE_KEY: /tls/leaf.key
+    volumes: ["./out/catchall/untrusted:/tls:ro"]
+    networks:
+      default:
+        aliases: [untrusted.example.test]

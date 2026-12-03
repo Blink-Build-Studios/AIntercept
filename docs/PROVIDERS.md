@@ -10,6 +10,82 @@ The examples are the providers supported today: Anthropic (`api.anthropic.com`,
 Claude Code), OpenAI (`api.openai.com`), the ChatGPT backend (`chatgpt.com`,
 Codex), Gemini (`generativelanguage.googleapis.com`) and claude.ai.
 
+A new client starts with no code at all: route its traffic to the proxy and
+let it be observed (next section). What arrives says what to build.
+
+## Adding a domain without code
+
+A domain in the allowlist is intercepted, observed and forwarded with no
+change to the Envoy config. Nothing is parsed yet: that's what the rest of
+this document adds, and the traffic shows what it needs.
+
+1. **Allowlist.** Add the hosts to `interception.allowlist` and `helm
+   upgrade`. An entry is a hostname, or `*.<domain>` for every host one label
+   under it (`*.example.com` covers `a.example.com`, not `a.b.example.com`,
+   as certsvc's leaf does). The chart generates Envoy's filter chain from the
+   list (a server name and a certificate from certsvc for each entry), and
+   sends each host without a dedicated route (§1) through the catch-all
+   virtual host, which lists those hosts (never `*`), to the dynamic forward
+   proxy:
+   - it connects to the host the request names, resolved through
+     `envoy.upstreamDnsResolvers` (never the clients' DNS, which points at
+     the proxy);
+   - it verifies the upstream's certificate against that name and the system
+     trust store (`auto_sni`, `auto_san_validation`): one that doesn't verify
+     fails the call with a 503, and nothing is forwarded unverified;
+   - HTTP/1.1, HTTP/2 (gRPC included), SSE and WebSocket go through, with the
+     dedicated routes' timeouts (none; 300 s idle);
+   - a request whose `:authority` isn't its connection's server name (SNI),
+     or is two labels under a wildcard entry, gets `421 Misdirected Request`
+     (a client that shared a connection between hosts retries on a new one),
+     so the proxy only ever goes where the list says.
+
+   The observer's path probe checks each new host with the TLS handshake
+   only: certsvc's leaf, through Envoy, verified against the interception
+   root and with `minLeafValidity` left. It sends no request, so an unknown
+   host never gets a cookieless `GET /` from every pod. To have a host's
+   upstream checked too, name it in `observer.pathProbe.targets`
+   (`entry=host/path`): it then gets the request, as the dedicated hosts do.
+   A wildcard entry is probed only with a target naming a concrete host.
+   `/healthz/path` says which mode (`tls` or `http`) each host had.
+2. **Name constraints.** If the intermediate CA is name-constrained
+   (`docs/PRODUCTION.md` §1), the domain must be inside the constraints:
+   certsvc's startup check refuses to start otherwise, naming the host, and
+   the rollout stalls with the old pods serving. A domain outside them means
+   re-signing the intermediate with it added. Devices trust the root, so they
+   need no change.
+3. **Steering.** Send the client's traffic for those hosts to the proxy, the
+   way the deployment steers the others: a DNS override, a hosts file, a PAC
+   file. That's outside AIntercept: a host that's allowlisted but not steered
+   stays silent.
+4. **What to expect.** The calls show up with `kind = unknown` (the endpoint
+   catalog doesn't name them), and their bodies' shapes in the schema samples
+   as unrecognized (`docs/SCHEMA_REPORT.md`: structure only, never values).
+   After a day of traffic, run the coverage-review skill (`docs/MCP.md`): it
+   turns the new host's endpoints into issues, one per endpoint worth
+   parsing, which is where the sections below begin.
+
+The catch-all is observe only. `interceptor.enforce` needs a dedicated route,
+and the chart refuses an enforce host without one. A dedicated route also
+takes precedence over the catch-all for its host.
+
+## Removing a provider
+
+Removing a provider, built-in or not, is configuration too: drop its hosts
+from `interception.allowlist` and `helm upgrade`. Everything that lists
+hosts follows the allowlist:
+- Envoy: its filter chain entries and certificates go, and, for a host with
+  a dedicated route, its virtual host, clusters and enforce routes. Nothing
+  else in the config changes (`TestRemovedProvider`).
+- certsvc stops minting for it (`CERT_ALLOWLIST`).
+- The path probe stops probing it; a `observer.pathProbe.targets` entry for
+  it is ignored, so the defaults can stay.
+
+An `interceptor.enforce` scope on a removed host is refused: remove the scope
+too. Stop steering the host to the proxy as well, or its clients get a TLS
+failure: Envoy no longer serves it. Its parsing (the endpoint catalog,
+identity, the Interceptor's formats) stays in the code and is simply unused.
+
 ## The test rule
 
 **Every transformation, extraction and callback for a provider has a unit test
@@ -133,10 +209,10 @@ provider starts the same way: a case for each of its traffic shapes.
 
 | Where | What to add | Test |
 |---|---|---|
-| `deploy/helm/aintercept/values.yaml` `interception.allowlist`; `CERT_ALLOWLIST` in `docker-compose*.yml` and `deploy/kubernetes/certsvc.yaml` | The provider's hosts. certsvc mints a leaf for each. | `make up`, then a request through the proxy (`make verify`). |
-| `envoy/envoy*.yaml` (local, and the source `deploy/kubernetes/envoy.yaml`'s ConfigMap is made from), `deploy/helm/aintercept/files/envoy*.yaml` (the chart's) | A filter chain (SNI) and an upstream cluster per host, with both ext_proc filters. | `internal/chart` tests render the chart. |
+| `deploy/helm/aintercept/values.yaml` `interception.allowlist`; `CERT_ALLOWLIST` in `docker-compose*.yml` and `deploy/kubernetes/certsvc.yaml` | The provider's hosts. certsvc mints a leaf for each, and the chart's Envoy serves each: a host without a dedicated route goes through the catch-all ("Adding a domain without code"). | `make up`, then a request through the proxy (`make verify`). |
+| `aintercept.dedicatedRoutes` in `deploy/helm/aintercept/templates/_helpers.tpl` (the chart's); `envoy/envoy*.yaml` (local, and the source `deploy/kubernetes/envoy.yaml`'s ConfigMap is made from) | A dedicated route, for a host the Interceptor enforces on or one that needs upstream settings of its own: a row naming its virtual host, host and clusters. The chart renders the virtual host, the verified upstream cluster and its `_ws` sibling (`aintercept.upstreamCluster`) when the host is allowlisted, and generates the filter chain from the allowlist; the local configs list each host's filter chain entry, SDS secret, virtual host and clusters by hand. | `internal/chart` tests render the chart; `TestDedicatedRoutesUnchanged` pins the dedicated routes (`-update` for a deliberate change). |
 | The operator's intermediate CA | The hosts in its name constraints (`docs/PRODUCTION.md` §1). certsvc refuses to start when a host can't get a leaf clients accept. | certsvc's startup check. |
-| `observer.pathProbe.targets` | A gentle path for a bot-protected web host (`host=host/cdn-cgi/trace`), and a concrete host for a wildcard entry. | `/healthz/path` on a running observer. |
+| `observer.pathProbe.targets` | A gentle path for a bot-protected web host (`host=host/cdn-cgi/trace`), and a concrete host for a wildcard entry. A host the catch-all serves is probed with the TLS handshake only unless it's named here. | `/healthz/path` on a running observer (each host's `mode`). |
 
 ## 2. Credentials and redaction (`aintercept/internal/events/events.go`)
 
