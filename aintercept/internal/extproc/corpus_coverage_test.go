@@ -57,6 +57,10 @@ var corpusShapes = []string{
 	"anthropic/claude-code/error-529",
 	"anthropic/claude-code/error-midstream",
 	"anthropic/curl/error-401",
+	// Override mode (docs/OVERRIDE.md): a call through an alias host, next to
+	// its transparent twin (TestCorpusOverrideTwins).
+	"anthropic/claude-code/model-stream-override",
+	"openai/codex/model-ws-override",
 	// Speed and priority tiers (issue #118): Anthropic's fast mode and its refusal.
 	"anthropic/claude-code/model-fast",             // "speed": "fast", and the usage.speed that answers it
 	"anthropic/claude-code/model-fast-beta",        // a standard request with the fast-mode beta header, no speed

@@ -168,6 +168,10 @@ where the code reads it, not the account's numbers.
 
 ## Open work
 
+- Override mode (docs/OVERRIDE.md): each harness's base URL setting is documented but not yet verified
+  against a capture (Claude Code's `ANTHROPIC_BASE_URL`; Codex's `chatgpt_base_url` and `OPENAI_BASE_URL`,
+  and its `responses` WebSocket through the alias). An override call is recorded as its upstream's, so
+  every row above holds for it; the corpus's `*-override` twins are TODO (`KNOWN_GAPS`).
 - The UI for Codex (handoff §11J, CompAgents): the API serves the fields above; the screens are being built.
 - Shell and timezone (`facts.shell`, `facts.tz`) and Codex's generated title come from content (the environment block, the title call's response), which the API never reads (BUILD_PLAN §2).
 - Codex's drawer: a WebSocket turn opens on its own id; its decoded frames aren't shown yet.

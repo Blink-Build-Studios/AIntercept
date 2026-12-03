@@ -62,6 +62,8 @@ A client reaches its ordinary hostname (`api.anthropic.com`), but DNS, scoped to
 - **Observe mode:** Envoy sends a copy and never waits, so a slow or failed observer can't stall real traffic.
 - **Enforce mode:** Envoy forwards only what the observer returns.
 
+A client that can't trust the CA or have its DNS steered (CI, containers, servers) can opt in instead by setting its base URL to an alias host the deployment publishes: **override mode**, with the same rules and an organization gate ([`docs/OVERRIDE.md`](docs/OVERRIDE.md); off by default).
+
 The observer streams what it records to an S3-compatible store as raw files. The **workers** load each file into Postgres, in one common schema across providers with per-provider extensions, and refresh the rollups the pages read. The **query API** (Python, FastAPI over Postgres) serves the pages, and the **UI** (React) reads the API.
 
 See [`docs/architecture.md`](docs/architecture.md) for the design rationale (telemetry mechanism, dynamic certs, DNS isolation, scaling model). [`docs/harness-parity.md`](docs/harness-parity.md) covers what each coding agent sends and how it maps onto the common schema, and [`docs/limitations.md`](docs/limitations.md) is an honest account of what is tested versus assumed.

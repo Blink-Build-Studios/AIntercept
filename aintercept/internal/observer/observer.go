@@ -39,6 +39,7 @@ import (
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/identity"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/interceptor"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/membudget"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/override"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/probe"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
 )
@@ -238,6 +239,11 @@ func Run() {
 	identityCtx, stopIdentity := context.WithCancel(context.Background())
 	defer stopIdentity()
 	ids, stopIDs := setupIdentity(identityCtx, idCfg, instanceID, func(e events.Event) { proc.Offer(e) })
+	// Override mode (docs/OVERRIDE.md): the alias map and the org gate.
+	gate, err := overrideFromEnv(ids, idCfg)
+	if err != nil {
+		fatal("override settings", "err", err)
+	}
 	procCfg.OnComplete = func(e *events.Event) {
 		ids.Observe(e)
 		if ic != nil && !e.Synthetic {
@@ -290,6 +296,7 @@ func Run() {
 		Identities:          ids,
 		IdentityWait:        idCfg.wait,
 		EnforceIdentityWait: idCfg.enforceWait,
+		Override:            gate,
 	})
 
 	// Bound concurrent ext_proc streams (one per in-flight transaction). This
@@ -309,7 +316,7 @@ func Run() {
 	}
 
 	// HTTP side: liveness + stats, for probes and operators.
-	mux := statsMux(proc, budget, ic, writer, ids)
+	mux := statsMux(proc, budget, ic, writer, ids, gate)
 	mux.HandleFunc("/prestop", preStop(envDefault("OBSERVER_ENVOY_ADMIN", "127.0.0.1:9901"),
 		time.Duration(envInt("OBSERVER_PRESTOP_TIMEOUT_SECONDS", 600))*time.Second))
 	stopPathProbe := startPathProbe(mux, keyHashSalt)
@@ -475,7 +482,7 @@ func startPathProbe(mux *http.ServeMux, salt string) func() {
 	return cancel
 }
 
-func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache) *http.ServeMux {
+func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache, gate *override.Gate) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -506,13 +513,19 @@ func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.
 			s := ids.Stats()
 			is = &s
 		}
+		var ovs *override.Stats
+		if gate != nil {
+			s := gate.Stats()
+			ovs = &s
+		}
 		_ = json.NewEncoder(w).Encode(struct {
 			events.Stats
 			Memory      budgetStats         `json:"memory"`
 			Interceptor *interceptor.Stats  `json:"interceptor,omitempty"`
 			Writer      *events.WriterStats `json:"writer,omitempty"`
 			Identity    *identity.Stats     `json:"identity,omitempty"`
-		}{proc.Stats(), statsOf(budget), ics, ws, is})
+			Override    *override.Stats     `json:"override,omitempty"`
+		}{proc.Stats(), statsOf(budget), ics, ws, is, ovs})
 	})
 	return mux
 }

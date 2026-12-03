@@ -208,6 +208,13 @@ type Event struct {
 	// InterceptMode is "enforce" when the call went through the enforcing
 	// ext_proc filter (a customer Interceptor could act on it); "" otherwise.
 	InterceptMode string `json:"intercept_mode,omitempty"`
+	// Alias is the override-mode alias host the call arrived through (its
+	// Host is the alias's upstream); OrgCheck the org gate's verdict
+	// (override.Check*). Both empty for transparent interception
+	// (docs/OVERRIDE.md). Set on request-header, complete, WebSocket and
+	// disconnect rows.
+	Alias    string `json:"alias,omitempty"`
+	OrgCheck string `json:"org_check,omitempty"`
 	// clientEvents are parsed from an analytics request during deferred
 	// extraction; the processor fans each out as its own row.
 	clientEvents []ClientEvent

@@ -276,6 +276,49 @@ static_resources:
                         {{- include "aintercept.upstreamRoutes" (include "aintercept.upstreamFor" (dict "root" . "host" (first $catchall)) | fromJson) | trim | nindent 24 }}
 {{- end }}
 
+{{- if (.Values.override | default dict).enabled }}
+{{- $o := .Values.override }}
+
+    # Override mode (docs/OVERRIDE.md): clients that set their base URL to an
+    # alias host. One virtual host per alias (aintercept.overrideAliases), to
+    # its upstream's own routes and clusters with :authority rewritten, behind
+    # the org gate; the transparent listener above is unchanged. Plain HTTP
+    # behind a TLS-terminating ingress, or TLS from override.listener.tls.
+    # Peers in override.trustedProxies may name the client's IP; any other
+    # peer is the client.
+    - name: override_listener
+      address:
+        socket_address: { address: 0.0.0.0, port_value: {{ $o.listener.port | int }} }
+      filter_chains:
+{{- range $trusted := ternary (list true false) (list false) (not (empty $o.trustedProxies)) }}
+        - {{- if $trusted }}
+          filter_chain_match:
+            direct_source_prefix_ranges:
+{{- range $o.trustedProxies }}
+{{- $cidr := splitList "/" (toString .) }}
+              - { address_prefix: {{ first $cidr | quote }}, prefix_len: {{ last $cidr | int }} }
+{{- end }}
+{{- end }}
+{{- if $o.listener.tls.secretName }}
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                alpn_protocols: ["h2", "http/1.1"]
+                # The Secret's certificate, from files Envoy watches: a renewal
+                # (cert-manager's) is picked up without a restart.
+                tls_certificate_sds_secret_configs:
+                  - name: override_tls
+                    sds_config:
+                      resource_api_version: V3
+                      path_config_source: { path: /etc/envoy/override-sds.yaml }
+{{- end }}
+          filters:
+            {{- include "aintercept.overrideHCM" (dict "root" $ "trusted" $trusted) | nindent 12 }}
+{{- end }}
+{{- end }}
+
   clusters:
     # The Go SDS cert service (gRPC, HTTP/2).
     - name: certsvc

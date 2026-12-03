@@ -14,6 +14,21 @@ shape anthropic/claude-code/error-529: no 529 (overloaded) in any capture
 shape anthropic/claude-code/error-midstream: no event stream that ends in an error event in any capture
 shape openai/codex/error-ws: no response.failed or error event on a Codex WebSocket in any capture (model-ws-interrupted is the only turn that didn't complete)
 
+# Override mode (docs/OVERRIDE.md, #140). TODO(#140): no call through an override
+# alias has been captured; the deployment owner captures them when override is
+# turned on (docs/OVERRIDE.md, "Verifying a client"): Claude Code with
+# ANTHROPIC_BASE_URL set to an alias of api.anthropic.com, and Codex with its
+# ChatGPT base URL set to an alias of chatgpt.com (its WebSocket turn), each in
+# full interception mode, then capture-fixture into <twin>-override.
+# TestCorpusThroughAnAlias replays every transparent case through the override
+# path meanwhile.
+shape anthropic/claude-code/model-stream-override: no capture through an override alias yet (TODO #140: needs Claude Code with ANTHROPIC_BASE_URL set to an alias, captured in full mode)
+shape openai/codex/model-ws-override: no capture through an override alias yet (TODO #140: needs Codex with its ChatGPT base URL set to an alias, captured in full mode)
+field row.alias: no capture through an override alias yet (TODO #140; TestCorpusThroughAnAlias replays the transparent cases through it)
+field row.org_check: no capture through an override alias yet (TODO #140; TestCorpusThroughAnAlias replays the transparent cases through it)
+field call.alias: no capture through an override alias yet (TODO #140; TestCorpusThroughAnAlias replays the transparent cases through it)
+field call.org_check: no capture through an override alias yet (TODO #140; TestCorpusThroughAnAlias replays the transparent cases through it)
+
 # Gemini: the captures hold only the observer's own probes of the host.
 shape gemini/api/model-generate: no Gemini traffic in any capture (only the observer's probes)
 shape gemini/api/model-stream: no Gemini traffic in any capture (only the observer's probes)

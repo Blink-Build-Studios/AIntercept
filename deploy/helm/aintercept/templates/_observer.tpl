@@ -29,6 +29,20 @@ is the whole ingest stack, Envoy and the observer together, scaled as one
     - { name: OBSERVER_RAW_FLUSH_BYTES, value: {{ .Values.observer.rawFiles.flushBytes | int | quote }} }
     - { name: OBSERVER_RAW_FLUSH_SECONDS, value: {{ .Values.observer.rawFiles.flushSeconds | int | quote }} }
     - { name: OBSERVER_CLIENT_IP_HEADERS, value: {{ .Values.observer.clientIPHeaders | default list | join "," | quote }} }
+    {{- $override := .Values.override | default dict }}
+    {{- if $override.enabled }}
+    # ── Override mode (docs/OVERRIDE.md): the aliases and the org gate ──
+    {{- $aliases := list }}
+    {{- range include "aintercept.overrideAliases" . | fromJsonArray }}
+    {{- $aliases = append $aliases (printf "%s=%s" .host .upstream) }}
+    {{- end }}
+    {{- $orgs := $override.organizations | default dict }}
+    - { name: OBSERVER_OVERRIDE_ALIASES, value: {{ join "," $aliases | quote }} }
+    - { name: OBSERVER_OVERRIDE_ORGANIZATIONS_ANTHROPIC, value: {{ $orgs.anthropic | default list | join "," | quote }} }
+    - { name: OBSERVER_OVERRIDE_ORGANIZATIONS_OPENAI, value: {{ $orgs.openai | default list | join "," | quote }} }
+    - { name: OBSERVER_OVERRIDE_ORGANIZATIONS_CHATGPT, value: {{ $orgs.chatgpt | default list | join "," | quote }} }
+    - { name: OBSERVER_OVERRIDE_ALLOW_ANY_ORGANIZATION, value: {{ $override.allowAnyOrganization | default false | toString | quote }} }
+    {{- end }}
     - name: OBSERVER_INSTANCE
       valueFrom:
         fieldRef: { fieldPath: metadata.name }

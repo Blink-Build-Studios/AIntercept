@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
@@ -316,12 +317,29 @@ func (chatGPT) Lookup(ctx context.Context, c *http.Client, origin, token string)
 			list = append(list, a)
 		}
 	}
+	var owner *Owner
+	var member []string
 	for _, a := range list {
-		if (a.ID == claims.AccountID || a.AccountID == claims.AccountID) && !a.IsDeactivated {
-			return &Owner{AccountID: claims.AccountID, Email: claims.Email, Name: claims.Name, Org: a.Name}, nil
+		if a.IsDeactivated {
+			continue
+		}
+		id := a.ID
+		if id == "" {
+			id = a.AccountID
+		}
+		if id != "" && !slices.Contains(member, id) {
+			member = append(member, id)
+		}
+		if owner == nil && (a.ID == claims.AccountID || a.AccountID == claims.AccountID) {
+			owner = &Owner{AccountID: claims.AccountID, Email: claims.Email, Name: claims.Name, Org: a.Name}
 		}
 	}
-	return nil, nil // the token doesn't reach the account its claims name
+	if owner == nil {
+		return nil, nil // the token doesn't reach the account its claims name
+	}
+	slices.Sort(member)
+	owner.Memberships = strings.Join(member, " ") // the workspaces the token reaches: the org gate's memberships
+	return owner, nil
 }
 
 // ── claude.ai ────────────────────────────────────────────────────────────────

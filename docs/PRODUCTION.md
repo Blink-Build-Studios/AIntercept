@@ -525,6 +525,16 @@ api:
 headers (`anthropic-organization-id`, `openai-organization`). Compare it against
 the organization's own org IDs downstream.
 
+## 6a. Override mode (opt in by base URL)
+
+Clients that can't trust the interception CA or have their DNS steered (CI,
+containers, servers, laptops off the fleet) can set a base URL to an alias host
+instead: `override` in the chart, off by default. Its org gate refuses calls
+whose credential the provider places in an organization outside your lists,
+and fails open like observe mode. Everything about it, including the
+Cloudflare tunnel example and each client's setting, is in
+[docs/OVERRIDE.md](OVERRIDE.md).
+
 ## 7. AWS identity and secrets
 
 Nothing in the chart provisions AWS resources; it consumes them.

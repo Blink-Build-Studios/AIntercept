@@ -308,6 +308,7 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 		c.p.Host, c.p.Method, c.p.Path = e.Host, e.Method, e.Path
 		c.p.Synthetic = e.Synthetic
 		c.p.IP, c.p.KeyHash, c.p.KeyHint = e.IP, e.KeyHash, e.KeyHint
+		c.p.Alias, c.p.OrgCheck = e.Alias, e.OrgCheck
 		c.p.WebSocket = strings.EqualFold(e.Headers["upgrade"], "websocket")
 		c.p.ClientJSON = canon.Marshal(canon.Pick(e.Headers, canon.PendingClientHeaders))
 		c.headers = e.Headers

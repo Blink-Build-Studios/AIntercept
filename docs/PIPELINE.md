@@ -143,6 +143,7 @@ they build, to read.
 | `request_id`, `client_request_id`, `message_id`, `parent_message_id` | For prev/next |
 | `raw_key`, `raw_offset`, `raw_len` | The raw file and the byte range of this call's gzip member (§2.1) |
 | `inference` | Whether it's a model call to a provider, whatever the client (`canon.IsInference`: the endpoint catalog's `model` channel, `events/endpoints.json`, but for a probe, count_tokens, a Codex prewarm or a read; handoff §11U). Written by ingest, never derived in SQL. Calls from before migration 0002 are false: attribution's trend starts at that deploy |
+| `alias`, `org_check` | Override mode (docs/OVERRIDE.md): the alias host the call came through (`host` is its upstream) and the org gate's verdict (`allowed`, `denied`, `unknown`, `mismatch`, `unchecked`, `skipped`). From the record; NULL for transparent calls and calls from before migration 0005 |
 
 **Indexes:** `(scope_session_id, start_ns)`, `(session_id, start_ns)`,
 `(prompt_id, start_ns)`, `(key_hash, start_ns)`, `(request_id)`,

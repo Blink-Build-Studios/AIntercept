@@ -1,0 +1,28 @@
+# Override mode's end-to-end test (aintercept/internal/e2e/override_test.go):
+# a stand-in for the ingress in front of the override listener (a Cloudflare
+# tunnel's connector). It passes each connection through to the listener
+# unchanged, from 10.250.0.10, the address override.trustedProxies names, so a
+# client header it carries (cf-connecting-ip) is trusted; a connection straight
+# to the listener comes from anywhere else, and its copy isn't.
+static_resources:
+  listeners:
+    - name: tunnel
+      address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.tcp_proxy
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+                stat_prefix: tunnel
+                cluster: override
+  clusters:
+    - name: override
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: override
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: override-envoy, port_value: 8080 }

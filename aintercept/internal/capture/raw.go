@@ -196,6 +196,9 @@ func FromRaw(path string, o Options) (*Case, *Anonymizer, error) {
 	if req.IP == "" {
 		c.Request.IP = ""
 	}
+	if req.Alias != "" { // an override call: the alias is the deployment's, never kept
+		c.Request.Alias, c.Request.OrgCheck = OverrideAlias, req.OrgCheck
+	}
 	if c.Request.Headers, err = a.Headers(req.Headers); err != nil {
 		return nil, nil, err
 	}
