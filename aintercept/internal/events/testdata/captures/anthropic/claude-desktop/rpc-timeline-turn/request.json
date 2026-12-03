@@ -21,7 +21,7 @@
     "anthropic-client-total-memory-gb": "16",
     "anthropic-client-version": "6.28899.6",
     "anthropic-desktop-topbar": "1",
-    "connect-accept-encoding": "xxxx",
+    "connect-accept-encoding": "gzip",
     "connect-protocol-version": "1",
     "content-length": "121",
     "content-type": "application/connect+proto",

@@ -177,9 +177,12 @@ func contains(list []string, s string) bool {
 var arrayKey = regexp.MustCompile(`^array\[\d+\]$`)
 
 // ShapeOf is a fingerprint's shape: a short hash of its request's and
-// response's body kinds and leaf key paths (a.b[].c, as the client-event
-// registry writes them). Values never enter it, so two bodies with the same
-// keys share a shape. "" when the fingerprint has no body at all.
+// response's body kinds (and framing) and leaf key paths (a.b[].c, as the
+// client-event registry writes them; a protobuf field's numbers in place of
+// keys). A stream's event and message types are paths too
+// (events[content_block_delta].delta.text), so a new type is a new shape.
+// Values never enter it, so two bodies with the same keys share a shape.
+// "" when the fingerprint has no body at all.
 func ShapeOf(fp *SchemaFingerprint) string {
 	if fp == nil || (fp.Request == nil && fp.Response == nil) {
 		return ""
@@ -193,14 +196,33 @@ func ShapeOf(fp *SchemaFingerprint) string {
 			lines = append(lines, half.name+" none")
 			continue
 		}
-		lines = append(lines, half.name+" kind="+half.b.Kind)
+		kind := half.name + " kind=" + half.b.Kind
+		if half.b.Framing != "" {
+			kind += " framing=" + half.b.Framing
+		}
+		lines = append(lines, kind)
+		seen := map[string]bool{}
 		var v any
 		if len(half.b.Skeleton) > 0 && json.Unmarshal(half.b.Skeleton, &v) == nil {
-			seen := map[string]bool{}
 			skeletonPaths(v, "", seen)
-			for p := range seen {
-				lines = append(lines, half.name+" "+p)
+		}
+		for _, stream := range []struct {
+			name string
+			m    map[string][]json.RawMessage
+		}{{"events", half.b.Events}, {"messages", half.b.Messages}} {
+			for typ, vs := range stream.m {
+				p := stream.name + "[" + typ + "]"
+				seen[p] = true
+				for _, sk := range vs {
+					var v any
+					if json.Unmarshal(sk, &v) == nil {
+						skeletonPaths(v, p, seen)
+					}
+				}
 			}
+		}
+		for p := range seen {
+			lines = append(lines, half.name+" "+p)
 		}
 	}
 	sort.Strings(lines)
@@ -208,13 +230,15 @@ func ShapeOf(fp *SchemaFingerprint) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// skeletonPaths collects a skeleton's leaf key paths.
+// skeletonPaths collects a skeleton's leaf key paths. A JSON array
+// ({"array[n]": [...]}) and a repeated protobuf field ({"repeated": [...]})
+// are p[].
 func skeletonPaths(v any, p string, out map[string]bool) {
 	switch x := v.(type) {
 	case map[string]any:
 		if len(x) == 1 {
 			for k, c := range x {
-				if els, ok := c.([]any); ok && arrayKey.MatchString(k) {
+				if els, ok := c.([]any); ok && (arrayKey.MatchString(k) || k == "repeated") {
 					if len(els) == 0 {
 						out[p+"[]"] = true
 					}

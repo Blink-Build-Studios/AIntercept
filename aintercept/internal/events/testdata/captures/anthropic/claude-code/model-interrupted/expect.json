@@ -335,5 +335,21 @@
       "tool": "Bash"
     }
   ],
-  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000e\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000e\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "1c650344f5168925",
+  "shape.request.keys": {
+    "context_management": "object",
+    "diagnostics": "object",
+    "max_tokens": "int",
+    "messages": "array",
+    "metadata": "object",
+    "model": "str(<=64)",
+    "output_config": "object",
+    "stream": "bool",
+    "system": "array",
+    "thinking": "object",
+    "thread": "object"
+  },
+  "shape.request.kind": "json",
+  "shape.response.kind": "sse"
 }

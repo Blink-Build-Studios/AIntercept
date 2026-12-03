@@ -114,6 +114,9 @@
     "name": "Xxxxx Xxxxxxx",
     "org": ""
   },
+  "shape.hash": "991e12962e066659",
+  "shape.request.kind": "ws",
+  "shape.response.kind": "ws",
   "turn1.call.client": "exec",
   "turn1.call.client_request_id": "00000000-0000-4000-8000-000000000004",
   "turn1.call.client_version": "0.164.0",

@@ -426,7 +426,7 @@ def test_mcp_with_a_dev_token(pg):
             r = c.post("/mcp", headers={**ACCEPT, **auth}, json=INIT)
             assert r.status_code == 200 and r.json()["result"]["serverInfo"]["name"] == "aintercept"
             names = {t["name"] for t in call(c, auth, "tools/list").json()["result"]["tools"]}
-            assert names == {"sql", "schema", "raw_list", "raw_read", "schema_samples", "catalog"}
+            assert names == {"sql", "schema", "raw_list", "raw_read", "schema_samples", "shape", "catalog"}
             res = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT 41 + 1 AS answer"}})
             out = res.json()["result"]
             assert not out.get("isError") and out["structuredContent"]["rows"] == [[42]]
@@ -479,7 +479,7 @@ def test_mcp_refuses_to_start(pg, keys, env, auth, match):  # noqa: F811
 
 def test_mcp_docs_name_every_tool():
     doc = (pathlib.Path(__file__).resolve().parents[2] / "docs" / "MCP.md").read_text()
-    for name in ("sql", "schema", "raw_list", "raw_read", "schema_samples", "catalog"):
+    for name in ("sql", "schema", "raw_list", "raw_read", "schema_samples", "shape", "catalog"):
         assert f"`{name}`" in doc, name
 
 

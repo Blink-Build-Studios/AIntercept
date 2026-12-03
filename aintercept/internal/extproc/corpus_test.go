@@ -36,6 +36,7 @@ import (
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/identity"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/interceptor"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/interceptor/interceptortest"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pbwire"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/process"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/wsframe"
@@ -183,13 +184,20 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	}
 	ic := interceptortest.NewClient(t, fake, interceptor.Config{Content: true, Deadline: 5 * time.Second}, nil)
 	sink := &memSink{}
+	var shapes []*events.SchemaFingerprint
 	proc := events.NewProcessor(sink, events.ProcessorConfig{BufferSize: 1 << 14, OnComplete: func(e *events.Event) {
+		// The schema sampler's structure of the call (sampled or not), and of
+		// a WebSocket connection's messages.
+		if fp := events.Fingerprint(e); fp != nil && (fp.Request != nil || fp.Response != nil) {
+			shapes = append(shapes, fp)
+		}
 		ids.Observe(e)
 		rec, final := interceptor.Record(e, ids)
 		ic.Complete(rec, final)
 	}})
 	srv := New(Config{Processor: proc, InstanceID: "corpus", KeyHashSalt: corpusSalt, CaptureFullBodies: true,
 		Interceptor: ic, Identities: ids, IdentityWait: 5 * time.Second})
+	srv.sampleWS = func(string, string, string) bool { return true } // every connection's messages, for the shape below
 	st := &streamState{correlationID: "corpus-call"}
 
 	hdrs := requestHeaders(c)
@@ -237,6 +245,7 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	observeRecords(out, recs)
 	observeConvo(out, c)
 	observeInterceptor(out, fake, starts, ic.Stats())
+	observeShapes(t, out, c, shapes)
 	mu.Lock()
 	observeLearned(out, learned)
 	mu.Unlock()
@@ -726,4 +735,186 @@ func shorten(v any) any {
 		return v
 	}
 	return walk(v)
+}
+
+// shapeCases are the cases that exist to test the schema sampler's kinds
+// (docs/SCHEMA_REPORT.md, "Body kinds"): their expect.json holds each half's
+// whole structure. Every other case holds its shape hash, each half's kind
+// and, for JSON, its top-level keys' types.
+var shapeCases = corpusSet(
+	"anthropic/claude-desktop/rpc-send",              // Connect unary
+	"anthropic/claude-desktop/rpc-timeline-turn",     // Connect streaming, compressed messages
+	"anthropic/claude-desktop/rpc-timeline-approval", // Connect streaming
+	"anthropic/claude-desktop/rpc-timeline-error",    // Connect streaming, an end-of-stream error
+	"anthropic/claude-code/model-stream-tools",       // SSE, every event type
+	"anthropic/claude-code/model-thinking",           // SSE, several structures of one type
+	"openai/codex/model-ws",                          // WebSocket message types
+	"openai/codex/catalog-models-cut",                // JSON cut at the response buffer
+)
+
+// observeShapes records the schema sampler's structure of the case
+// (docs/SCHEMA_REPORT.md): its shape hash and, per half, its kind and
+// structure (whole for shapeCases). A WebSocket case's is its connection's
+// messages. And it checks the sample carries no value from the case's bodies.
+func observeShapes(t *testing.T, out map[string]any, c *capture.Case, fps []*events.SchemaFingerprint) {
+	t.Helper()
+	var fp *events.SchemaFingerprint
+	for _, f := range fps {
+		ws := f.Request != nil && f.Request.Kind == "ws" || f.Response != nil && f.Response.Kind == "ws"
+		if ws == (len(c.WS) > 0) {
+			fp = f
+			break
+		}
+	}
+	if fp == nil {
+		return
+	}
+	out["shape.hash"] = fp.Shape
+	whole := shapeCases[c.Name(corpusRoot)]
+	for name, bs := range map[string]*events.BodyShape{"request": fp.Request, "response": fp.Response} {
+		switch {
+		case bs == nil:
+		case whole:
+			m := toMap(bs)
+			delete(m, "byte_len") // measured
+			out["shape."+name] = m
+		default:
+			out["shape."+name+".kind"] = bs.Kind
+			if keys := topLevelTypes(bs.Skeleton); keys != nil {
+				out["shape."+name+".keys"] = keys
+			}
+		}
+	}
+	assertNoBodyValues(t, c, fp)
+}
+
+// assertNoBodyValues fails when a string value of the case's bodies (8 bytes
+// or more; JSON, SSE data, WebSocket messages, protobuf strings) appears whole
+// in the fingerprint. A value that is also a key of the body, or a stream's
+// event or message type (kept by design), is skipped.
+func assertNoBodyValues(t *testing.T, c *capture.Case, fp *events.SchemaFingerprint) {
+	t.Helper()
+	values, keys := map[string]bool{}, map[string]bool{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			if len(x) >= 8 {
+				values[x] = true
+			}
+		case []any:
+			for _, el := range x {
+				walk(el)
+			}
+		case map[string]any:
+			for k, el := range x {
+				keys[k] = true
+				walk(el)
+			}
+		}
+	}
+	addJSON := func(b []byte) {
+		var v any
+		if json.Unmarshal(b, &v) == nil {
+			walk(v)
+		}
+	}
+	for _, body := range [][]byte{c.ReqBody, c.RespBody} {
+		addJSON(body)
+		for _, line := range bytes.Split(body, []byte("\n")) {
+			if p, ok := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:")); ok {
+				addJSON(bytes.TrimSpace(p))
+			}
+		}
+		protoValues(body, values)
+		rest := body
+		for {
+			env, next, ok := pbwire.Next(rest)
+			if !ok {
+				break
+			}
+			rest = next
+			d := env.Data
+			if env.Flags&pbwire.FlagCompressed != 0 {
+				if zr, err := gzip.NewReader(bytes.NewReader(d)); err == nil {
+					var buf bytes.Buffer
+					if _, err := buf.ReadFrom(zr); err == nil {
+						d = buf.Bytes()
+					}
+				}
+			}
+			protoValues(d, values)
+			addJSON(d)
+		}
+	}
+	for _, m := range c.WS {
+		addJSON(m.Msg)
+	}
+	for _, bs := range []*events.BodyShape{fp.Request, fp.Response} {
+		if bs == nil {
+			continue
+		}
+		for typ := range bs.Events {
+			keys[typ] = true
+		}
+		for typ := range bs.Messages {
+			keys[typ] = true
+		}
+	}
+	b, _ := json.Marshal(fp)
+	for v := range values {
+		if keys[v] {
+			continue
+		}
+		q, _ := json.Marshal(v)
+		if bytes.Contains(b, q) {
+			t.Errorf("the schema sample carries a value of the case's body (%d bytes)", len(v))
+		}
+	}
+}
+
+// protoValues adds a protobuf message's printable strings (8 bytes or more),
+// at any depth.
+func protoValues(b []byte, out map[string]bool) {
+	fs, err := pbwire.Fields(b)
+	if err != nil {
+		return
+	}
+	for _, f := range fs {
+		if f.Type != pbwire.Len {
+			continue
+		}
+		if len(f.Val) >= 8 && utf8.Valid(f.Val) {
+			out[string(f.Val)] = true
+		}
+		protoValues(f.Val, out)
+	}
+}
+
+// topLevelTypes is a JSON skeleton's top-level keys and their types (an
+// object or array by name, a scalar by its type), or nil.
+func topLevelTypes(sk json.RawMessage) map[string]string {
+	var top map[string]any
+	if json.Unmarshal(sk, &top) != nil || len(top) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for k, v := range top {
+		switch x := v.(type) {
+		case string:
+			out[k] = x
+		case map[string]any:
+			out[k] = "object"
+			if len(x) == 1 {
+				for ak := range x {
+					if strings.HasPrefix(ak, "array[") {
+						out[k] = "array"
+					}
+				}
+			}
+		default:
+			out[k] = "?"
+		}
+	}
+	return out
 }

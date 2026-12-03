@@ -1,0 +1,815 @@
+{
+  "call.client": "tui",
+  "call.client_version": "0.166.0",
+  "call.host": "chatgpt.com",
+  "call.ip": "192.0.2.2",
+  "call.key_hash": "fe9d5e85565ef9f46ddbba09b4ee0713",
+  "call.key_hint": "eyJhbG…ture",
+  "call.kind": "catalog",
+  "call.method": "GET",
+  "call.path": "/backend-api/codex/models?client_version=0.166.0",
+  "call.person_id": "00000000-0000-4000-8000-000000000002",
+  "call.product": "codex",
+  "call.status": 200,
+  "call.user_agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color (codex-tui; 0.166.0)",
+  "interceptor.callbacks": [
+    "start",
+    "complete"
+  ],
+  "on_call_complete.call.api": "API_CHATGPT_BACKEND",
+  "on_call_complete.call.client.product": "codex",
+  "on_call_complete.call.client.user_agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color (codex-tui; 0.166.0)",
+  "on_call_complete.call.host": "chatgpt.com",
+  "on_call_complete.call.identity.email": "person4@example.com",
+  "on_call_complete.call.identity.email_source": "IDENTITY_SOURCE_CLAIMS",
+  "on_call_complete.call.identity.ip": "192.0.2.2",
+  "on_call_complete.call.identity.key_hash": "fe9d5e85565ef9f46ddbba09b4ee0713",
+  "on_call_complete.call.identity.key_hint": "eyJhbG…ture",
+  "on_call_complete.call.identity.name": "Xxxxx Xxxx",
+  "on_call_complete.call.identity.reported_account_id": "00000000-0000-4000-8000-000000000002",
+  "on_call_complete.call.identity.session_id": "authsess_XX0X0XXXXXxxXXxxxxXxXXx7",
+  "on_call_complete.call.method": "GET",
+  "on_call_complete.call.mode": "MODE_OBSERVE",
+  "on_call_complete.call.path": "/backend-api/codex/models?client_version=0.166.0",
+  "on_call_complete.call.provider": "PROVIDER_OPENAI",
+  "on_call_complete.call.transport": "TRANSPORT_HTTP",
+  "on_call_complete.response.status": 200,
+  "on_call_start.call.api": "API_CHATGPT_BACKEND",
+  "on_call_start.call.client.headers.chatgpt-account-id": "00000000-0000-4000-8000-000000000002",
+  "on_call_start.call.client.headers.originator": "codex-tui",
+  "on_call_start.call.client.headers.user-agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color (codex-tui; 0.166.0)",
+  "on_call_start.call.client.headers.version": "0.166.0",
+  "on_call_start.call.client.product": "codex",
+  "on_call_start.call.client.user_agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color (codex-tui; 0.166.0)",
+  "on_call_start.call.host": "chatgpt.com",
+  "on_call_start.call.identity.email": "person4@example.com",
+  "on_call_start.call.identity.email_source": "IDENTITY_SOURCE_CLAIMS",
+  "on_call_start.call.identity.ip": "192.0.2.2",
+  "on_call_start.call.identity.key_hash": "fe9d5e85565ef9f46ddbba09b4ee0713",
+  "on_call_start.call.identity.key_hint": "eyJhbG…ture",
+  "on_call_start.call.identity.name": "Xxxxx Xxxx",
+  "on_call_start.call.identity.reported_account_id": "00000000-0000-4000-8000-000000000002",
+  "on_call_start.call.identity.session_id": "authsess_XX0X0XXXXXxxXXxxxxXxXXx7",
+  "on_call_start.call.method": "GET",
+  "on_call_start.call.mode": "MODE_OBSERVE",
+  "on_call_start.call.path": "/backend-api/codex/models?client_version=0.166.0",
+  "on_call_start.call.provider": "PROVIDER_OPENAI",
+  "on_call_start.call.transport": "TRANSPORT_HTTP",
+  "record.account": {
+    "account_id": "00000000-0000-4000-8000-000000000002",
+    "email": "person4@example.com",
+    "name": "Xxxxx Xxxx",
+    "org": ""
+  },
+  "row.account_uuid": "00000000-0000-4000-8000-000000000002",
+  "row.auth.account_id": "00000000-0000-4000-8000-000000000002",
+  "row.auth.client_id": "app_XXxxxXXX00x0XxXxXx0xxxx6",
+  "row.auth.email": "person4@example.com",
+  "row.auth.expires_at": 1796411180,
+  "row.auth.issuer": "https://auth.openai.com",
+  "row.auth.name": "Xxxxx Xxxx",
+  "row.auth.plan": "value_1",
+  "row.auth.session_id": "authsess_XX0X0XXXXXxxXXxxxxXxXXx7",
+  "row.auth.subject": "xxxx0|000000000000000000000005",
+  "row.auth.user_id": "user-0X0Xx0xXxXXxxx0xX0xxXx03",
+  "row.client.chatgpt-account-id": "00000000-0000-4000-8000-000000000002",
+  "row.client.originator": "codex-tui",
+  "row.client.user-agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color (codex-tui; 0.166.0)",
+  "row.client.version": "0.166.0",
+  "row.host": "chatgpt.com",
+  "row.ip": "192.0.2.2",
+  "row.key_hash": "fe9d5e85565ef9f46ddbba09b4ee0713",
+  "row.key_hint": "eyJhbG…ture",
+  "row.method": "GET",
+  "row.path": "/backend-api/codex/models?client_version=0.166.0",
+  "row.provider.x-oai-request-id": "req_0xx0x00x00x000x000x00x0xx000x014",
+  "row.status": 200,
+  "shape.hash": "927eff0e73dc503f",
+  "shape.response": {
+    "kind": "json",
+    "skeleton": {
+      "models": {
+        "array[7]": [
+          {
+            "description": "str(<=64)",
+            "display_name": "str(<=8)",
+            "key_1": "bool",
+            "key_10": "bool",
+            "key_11": "str(<=8)",
+            "key_12": "str(<=8)",
+            "key_13": "str(<=8)",
+            "key_14": "null",
+            "key_15": "bool",
+            "key_16": "bool",
+            "key_17": "bool",
+            "key_18": "bool",
+            "key_19": "bool",
+            "key_2": "bool",
+            "key_20": "null",
+            "key_21": "bool",
+            "key_22": "bool",
+            "key_23": "bool",
+            "key_24": "bool",
+            "key_25": "bool",
+            "key_26": "null",
+            "key_27": "null",
+            "key_28": "int",
+            "key_29": "int",
+            "key_3": "str(<=8)",
+            "key_30": "null",
+            "key_31": "str(<=8)",
+            "key_32": "str(<=8)",
+            "key_33": "str(<=8)",
+            "key_34": {
+              "array[6]": [
+                {
+                  "description": "str(<=64)",
+                  "key_35": "str(<=8)"
+                }
+              ]
+            },
+            "key_36": "str(<=8)",
+            "key_37": "str(<=8)",
+            "key_38": "str(<=8)",
+            "key_39": "bool",
+            "key_4": "str(<=8)",
+            "key_40": "null",
+            "key_41": "null",
+            "key_42": "int",
+            "key_43": {
+              "key_44": "str(>4k)",
+              "key_45": "null",
+              "key_46": "null",
+              "key_47": "null",
+              "key_48": {
+                "key_49": "null",
+                "key_50": "str(<=512)",
+                "key_51": "null",
+                "key_52": "null"
+              },
+              "key_53": {
+                "default": "str(<=4k)",
+                "key_54": "null"
+              },
+              "key_55": {
+                "key_56": "null",
+                "key_57": "null",
+                "key_58": "null",
+                "key_59": "str(<=512)",
+                "key_60": "null"
+              },
+              "key_61": {
+                "key_9": "null",
+                "role": {
+                  "key_62": "str(<=4k)",
+                  "key_63": "str(<=4k)"
+                }
+              },
+              "key_64": "null",
+              "key_65": {
+                "enabled": "bool",
+                "key_66": "bool",
+                "key_67": "int",
+                "key_68": "str(<=4k)",
+                "key_69": "str(<=4k)",
+                "key_70": "str(<=4k)",
+                "key_71": "int"
+              },
+              "key_72": {
+                "key_73": "str(<=4k)",
+                "key_74": "null",
+                "key_75": "null",
+                "key_76": "null",
+                "key_77": "null",
+                "key_78": "null",
+                "key_79": "null",
+                "key_80": "null",
+                "key_81": "null"
+              },
+              "key_82": {
+                "key_83": "str(>4k)",
+                "key_84": "str(>4k)"
+              },
+              "tools": "null"
+            },
+            "key_5": "str(<=8)",
+            "key_6": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_7": "bool",
+            "key_8": {
+              "key_9": "str(<=8)",
+              "limit": "int"
+            },
+            "key_85": {
+              "array[5]": [
+                "str(<=8)"
+              ]
+            },
+            "key_86": {
+              "array[25]": [
+                "str(<=8)"
+              ]
+            },
+            "key_87": "bool",
+            "key_88": "bool",
+            "key_89": "null",
+            "key_90": {
+              "array[2]": [
+                {
+                  "description": "str(<=64)",
+                  "id": "str(<=8)",
+                  "name": "str(<=8)"
+                }
+              ]
+            },
+            "key_91": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_92": "bool",
+            "key_93": "bool",
+            "key_94": "str(>4k)",
+            "key_95": {
+              "key_96": {
+                "array[1]": [
+                  "str(<=8)"
+                ]
+              },
+              "key_97": "str(<=8)"
+            },
+            "slug": "str(<=64)"
+          },
+          {
+            "description": "str(<=64)",
+            "display_name": "str(<=8)",
+            "key_1": "bool",
+            "key_10": "bool",
+            "key_11": "str(<=8)",
+            "key_12": "str(<=8)",
+            "key_13": "str(<=8)",
+            "key_14": "null",
+            "key_15": "bool",
+            "key_16": "bool",
+            "key_17": "bool",
+            "key_18": "bool",
+            "key_19": "bool",
+            "key_2": "bool",
+            "key_20": "null",
+            "key_21": "bool",
+            "key_22": "bool",
+            "key_23": "bool",
+            "key_24": "bool",
+            "key_25": "bool",
+            "key_26": "null",
+            "key_27": "null",
+            "key_28": "int",
+            "key_29": "int",
+            "key_3": "str(<=8)",
+            "key_30": "null",
+            "key_31": "str(<=8)",
+            "key_32": "str(<=8)",
+            "key_33": "str(<=8)",
+            "key_34": {
+              "array[6]": [
+                {
+                  "description": "str(<=64)",
+                  "key_35": "str(<=8)"
+                }
+              ]
+            },
+            "key_36": "str(<=8)",
+            "key_37": "str(<=8)",
+            "key_38": "str(<=8)",
+            "key_39": "bool",
+            "key_4": "str(<=8)",
+            "key_40": "null",
+            "key_41": "null",
+            "key_42": "int",
+            "key_43": {
+              "key_44": "str(>4k)",
+              "key_45": "null",
+              "key_46": "null",
+              "key_47": "null",
+              "key_48": "null",
+              "key_53": {
+                "default": "str(<=4k)",
+                "key_54": "null"
+              },
+              "key_55": {
+                "key_56": "null",
+                "key_57": "null",
+                "key_58": "null",
+                "key_59": "str(<=512)",
+                "key_60": "null"
+              },
+              "key_61": {
+                "key_9": "null",
+                "role": {
+                  "key_62": "str(<=4k)",
+                  "key_63": "str(<=4k)"
+                }
+              },
+              "key_64": "null",
+              "key_65": {
+                "enabled": "bool",
+                "key_66": "bool",
+                "key_67": "int",
+                "key_68": "str(<=4k)",
+                "key_69": "str(<=4k)",
+                "key_70": "str(<=4k)",
+                "key_71": "int"
+              },
+              "key_72": "null",
+              "key_82": {
+                "key_83": "str(>4k)",
+                "key_84": "str(>4k)"
+              },
+              "tools": "null"
+            },
+            "key_5": "str(<=8)",
+            "key_6": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_7": "bool",
+            "key_8": {
+              "key_9": "str(<=8)",
+              "limit": "int"
+            },
+            "key_85": {
+              "array[5]": [
+                "str(<=8)"
+              ]
+            },
+            "key_86": {
+              "array[25]": [
+                "str(<=8)"
+              ]
+            },
+            "key_87": "bool",
+            "key_88": "bool",
+            "key_89": "null",
+            "key_90": {
+              "array[1]": [
+                {
+                  "description": "str(<=64)",
+                  "id": "str(<=8)",
+                  "name": "str(<=8)"
+                }
+              ]
+            },
+            "key_91": {
+              "array[1]": [
+                "str(<=8)"
+              ]
+            },
+            "key_92": "bool",
+            "key_93": "bool",
+            "key_94": "str(>4k)",
+            "key_95": {
+              "key_96": {
+                "array[1]": [
+                  "str(<=8)"
+                ]
+              },
+              "key_97": "str(<=8)"
+            },
+            "slug": "str(<=64)"
+          },
+          {
+            "description": "str(<=512)",
+            "display_name": "str(<=64)",
+            "key_1": "bool",
+            "key_10": "bool",
+            "key_11": "str(<=8)",
+            "key_12": "str(<=8)",
+            "key_13": "str(<=8)",
+            "key_14": "null",
+            "key_15": "bool",
+            "key_16": "bool",
+            "key_17": "bool",
+            "key_18": "bool",
+            "key_19": "bool",
+            "key_2": "bool",
+            "key_20": "null",
+            "key_21": "bool",
+            "key_22": "bool",
+            "key_23": "bool",
+            "key_24": "bool",
+            "key_25": "bool",
+            "key_26": "null",
+            "key_27": "null",
+            "key_28": "int",
+            "key_29": "int",
+            "key_3": "str(<=8)",
+            "key_30": "null",
+            "key_31": "str(<=8)",
+            "key_32": "str(<=8)",
+            "key_33": "str(<=8)",
+            "key_34": {
+              "array[6]": [
+                {
+                  "description": "str(<=64)",
+                  "key_35": "str(<=8)"
+                }
+              ]
+            },
+            "key_36": "str(<=8)",
+            "key_37": "str(<=8)",
+            "key_38": "str(<=8)",
+            "key_39": "bool",
+            "key_4": "str(<=8)",
+            "key_40": "null",
+            "key_41": "null",
+            "key_42": "int",
+            "key_43": {
+              "key_44": "str(>4k)",
+              "key_45": "null",
+              "key_46": "str(>4k)",
+              "key_47": "null",
+              "key_48": {
+                "key_49": "null",
+                "key_50": "str(<=512)",
+                "key_51": "null",
+                "key_52": "null"
+              },
+              "key_53": {
+                "default": "str(<=4k)",
+                "key_54": "null"
+              },
+              "key_55": {
+                "key_56": "null",
+                "key_57": "null",
+                "key_58": "null",
+                "key_59": "str(<=512)",
+                "key_60": "null"
+              },
+              "key_61": {
+                "key_9": "null",
+                "role": {
+                  "key_62": "str(<=4k)",
+                  "key_63": "str(<=4k)"
+                }
+              },
+              "key_64": "null",
+              "key_65": {
+                "enabled": "bool",
+                "key_66": "bool",
+                "key_67": "int",
+                "key_68": "str(<=4k)",
+                "key_69": "str(<=4k)",
+                "key_70": "str(<=4k)",
+                "key_71": "int"
+              },
+              "key_72": {
+                "key_73": "str(<=4k)",
+                "key_74": "null",
+                "key_75": "null",
+                "key_76": "null",
+                "key_77": "null",
+                "key_78": "null",
+                "key_79": "null",
+                "key_80": "null",
+                "key_81": "null"
+              },
+              "key_82": {
+                "key_83": "str(>4k)",
+                "key_84": "str(>4k)"
+              },
+              "tools": "null"
+            },
+            "key_5": "str(<=8)",
+            "key_6": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_7": "bool",
+            "key_8": {
+              "key_9": "str(<=8)",
+              "limit": "int"
+            },
+            "key_85": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_86": {
+              "array[28]": [
+                "str(<=8)"
+              ]
+            },
+            "key_87": "bool",
+            "key_88": "bool",
+            "key_89": "null",
+            "key_90": {
+              "array[1]": [
+                {
+                  "description": "str(<=64)",
+                  "id": "str(<=8)",
+                  "name": "str(<=8)"
+                }
+              ]
+            },
+            "key_91": {
+              "array[1]": [
+                "str(<=8)"
+              ]
+            },
+            "key_92": "bool",
+            "key_93": "bool",
+            "key_94": "str(>4k)",
+            "key_95": {
+              "key_96": {
+                "array[1]": [
+                  "str(<=8)"
+                ]
+              },
+              "key_97": "str(<=8)"
+            },
+            "slug": "str(<=64)"
+          },
+          {
+            "description": "str(<=64)",
+            "display_name": "str(<=8)",
+            "key_1": "bool",
+            "key_10": "bool",
+            "key_11": "str(<=8)",
+            "key_12": "str(<=8)",
+            "key_13": "null",
+            "key_14": "null",
+            "key_15": "bool",
+            "key_16": "bool",
+            "key_17": "bool",
+            "key_18": "bool",
+            "key_19": "bool",
+            "key_2": "bool",
+            "key_20": "null",
+            "key_21": "bool",
+            "key_22": "bool",
+            "key_23": "bool",
+            "key_24": "bool",
+            "key_25": "bool",
+            "key_26": "null",
+            "key_27": "null",
+            "key_28": "int",
+            "key_29": "int",
+            "key_3": "str(<=8)",
+            "key_30": "null",
+            "key_31": "str(<=8)",
+            "key_32": "str(<=8)",
+            "key_33": "str(<=8)",
+            "key_34": {
+              "array[5]": [
+                {
+                  "description": "str(<=64)",
+                  "key_35": "str(<=8)"
+                }
+              ]
+            },
+            "key_36": "str(<=8)",
+            "key_37": "str(<=8)",
+            "key_38": "str(<=8)",
+            "key_39": "bool",
+            "key_4": "str(<=8)",
+            "key_40": "null",
+            "key_41": "null",
+            "key_42": "int",
+            "key_43": {
+              "key_44": "str(>4k)",
+              "key_45": "null",
+              "key_46": "null",
+              "key_47": "null",
+              "key_48": "null",
+              "key_53": "null",
+              "key_55": "null",
+              "key_61": "null",
+              "key_64": "null",
+              "key_65": {
+                "enabled": "bool",
+                "key_66": "bool",
+                "key_67": "int",
+                "key_68": "str(<=4k)",
+                "key_69": "str(<=4k)",
+                "key_70": "str(<=4k)",
+                "key_71": "int"
+              },
+              "key_72": "null",
+              "key_82": "null",
+              "tools": "null"
+            },
+            "key_5": "str(<=8)",
+            "key_6": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_7": "bool",
+            "key_8": {
+              "key_9": "str(<=8)",
+              "limit": "int"
+            },
+            "key_85": {
+              "array[0]": []
+            },
+            "key_86": {
+              "array[28]": [
+                "str(<=8)"
+              ]
+            },
+            "key_87": "bool",
+            "key_88": "bool",
+            "key_89": "null",
+            "key_90": {
+              "array[1]": [
+                {
+                  "description": "str(<=64)",
+                  "id": "str(<=8)",
+                  "name": "str(<=8)"
+                }
+              ]
+            },
+            "key_91": {
+              "array[1]": [
+                "str(<=8)"
+              ]
+            },
+            "key_92": "bool",
+            "key_93": "bool",
+            "key_94": "str(>4k)",
+            "key_95": {
+              "key_96": {
+                "array[1]": [
+                  "str(<=8)"
+                ]
+              },
+              "key_97": "str(<=8)"
+            },
+            "slug": "str(<=64)"
+          },
+          {
+            "description": "str(<=64)",
+            "display_name": "str(<=8)",
+            "key_1": "bool",
+            "key_10": "bool",
+            "key_11": "str(<=8)",
+            "key_12": "str(<=8)",
+            "key_13": "str(<=8)",
+            "key_14": "null",
+            "key_15": "bool",
+            "key_16": "bool",
+            "key_17": "bool",
+            "key_18": "bool",
+            "key_19": "bool",
+            "key_2": "bool",
+            "key_20": "null",
+            "key_21": "bool",
+            "key_22": "bool",
+            "key_23": "bool",
+            "key_24": "bool",
+            "key_25": "bool",
+            "key_26": "null",
+            "key_27": "null",
+            "key_28": "int",
+            "key_29": "int",
+            "key_3": "str(<=8)",
+            "key_30": "null",
+            "key_31": "str(<=8)",
+            "key_32": "str(<=8)",
+            "key_33": "str(<=8)",
+            "key_34": {
+              "array[6]": [
+                {
+                  "description": "str(<=64)",
+                  "key_35": "str(<=8)"
+                }
+              ]
+            },
+            "key_36": "str(<=8)",
+            "key_37": "str(<=8)",
+            "key_38": "str(<=8)",
+            "key_39": "bool",
+            "key_4": "str(<=8)",
+            "key_40": {
+              "message": "str(<=512)"
+            },
+            "key_41": "null",
+            "key_42": "int",
+            "key_43": {
+              "key_44": "str(>4k)",
+              "key_45": "null",
+              "key_46": "str(>4k)",
+              "key_47": "null",
+              "key_48": {
+                "key_49": "null",
+                "key_50": "str(<=512)",
+                "key_51": "null",
+                "key_52": "null"
+              },
+              "key_53": {
+                "default": "str(<=4k)",
+                "key_54": "null"
+              },
+              "key_55": {
+                "key_56": "null",
+                "key_57": "null",
+                "key_58": "null",
+                "key_59": "str(<=512)",
+                "key_60": "null"
+              },
+              "key_61": {
+                "key_9": "null",
+                "role": {
+                  "key_62": "str(<=4k)",
+                  "key_63": "str(<=4k)"
+                }
+              },
+              "key_64": "null",
+              "key_65": {
+                "enabled": "bool",
+                "key_66": "bool",
+                "key_67": "int",
+                "key_68": "str(<=4k)",
+                "key_69": "str(<=4k)",
+                "key_70": "str(<=4k)",
+                "key_71": "int"
+              },
+              "key_72": {
+                "key_73": "str(<=4k)",
+                "key_74": "null",
+                "key_75": "null",
+                "key_76": "null",
+                "key_77": "null",
+                "key_78": "null",
+                "key_79": "null",
+                "key_80": "null",
+                "key_81": "null"
+              },
+              "key_82": {
+                "key_83": "str(>4k)",
+                "key_84": "str(>4k)"
+              },
+              "tools": "null"
+            },
+            "key_5": "str(<=8)",
+            "key_6": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_7": "bool",
+            "key_8": {
+              "key_9": "str(<=8)",
+              "limit": "int"
+            },
+            "key_85": {
+              "array[2]": [
+                "str(<=8)"
+              ]
+            },
+            "key_86": {
+              "array[28]": [
+                "str(<=8)"
+              ]
+            },
+            "key_87": "bool",
+            "key_88": "bool",
+            "key_89": "null",
+            "key_90": {
+              "array[1]": [
+                {
+                  "description": "str(<=64)",
+                  "id": "str(<=8)",
+                  "name": "str(<=8)"
+                }
+              ]
+            },
+            "key_91": {
+              "array[1]": [
+                "str(<=8)"
+              ]
+            },
+            "key_92": "bool",
+            "key_93": "bool",
+            "key_94": "str(>4k)",
+            "key_95": {
+              "key_96": {
+                "array[1]": [
+                  "str(<=8)"
+                ]
+              },
+              "key_97": "str(<=8)"
+            },
+            "slug": "str(<=64)"
+          }
+        ]
+      }
+    },
+    "truncated": true
+  }
+}

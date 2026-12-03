@@ -72,5 +72,15 @@
   "row.method": "POST",
   "row.path": "/api/event_logging/v2/batch",
   "row.provider.request-id": "req_000XxxXXX0XxxxXxxxXxxxx3",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "fc0a234689895010",
+  "shape.request.keys": {
+    "events": "array"
+  },
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "key_1": "int",
+    "key_2": "int"
+  },
+  "shape.response.kind": "json"
 }

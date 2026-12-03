@@ -34,7 +34,9 @@ import (
 // exchangeHeaders are response headers that describe the exchange, not the
 // account: kept as any header is.
 var exchangeHeaders = set(":status", "content-type", "content-encoding", "content-length", "transfer-encoding",
-	"connection", "upgrade", "sec-websocket-extensions", "set-cookie")
+	"connection", "upgrade", "sec-websocket-extensions", "set-cookie",
+	// gRPC's and Connect's per-message compression: protocol, as content-encoding is.
+	"grpc-encoding", "grpc-accept-encoding", "connect-content-encoding", "connect-accept-encoding")
 
 // ResponseHeaders anonymizes a response's headers: their names kept, their
 // values replaced unless they describe the exchange.

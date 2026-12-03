@@ -51,5 +51,12 @@
   "row.method": "GET",
   "row.path": "/api/oauth/profile",
   "row.provider.request-id": "req_000XxxXXxXxxXXXX0xX0XXx3",
-  "row.status": 403
+  "row.status": 403,
+  "shape.hash": "eea3e4d3a3748c58",
+  "shape.response.keys": {
+    "error": "object",
+    "key_6": "str(<=64)",
+    "type": "str(<=8)"
+  },
+  "shape.response.kind": "json"
 }

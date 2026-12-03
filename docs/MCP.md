@@ -95,6 +95,7 @@ Every tool only reads.
 | `raw_list` | The raw files of a UTC day (`YYYY-MM-DD`), or one hour (`HH`), paged by `after` | 1,000 keys a call |
 | `raw_read` | One raw file's records. Optionally only a call's member (`offset`, `length`: `calls.raw_offset`, `raw_len`) or one `correlation_id`'s lines, paged by `skip`. A recorded body (`body_b64`) is decoded beside it (`body_text`) when it's text, plain or gzip/deflate; others stay encoded | 200 records; 64 KB a value; 64 MB an object |
 | `schema_samples` | The observers' structure-only samples (keys and types, no values: `docs/SCHEMA_REPORT.md`) from a UTC hour `since` (`YYYY-MM-DDTHH`) to `until`, by `host`, a `path_contains` substring and a `reason` substring | 500 samples; 8 days a call |
+| `shape` | One endpoint's schema samples (`host`, `method`, a `path_template`: `*` or `{name}` one segment, a final `**` the rest) from a UTC hour `since` to `until`, merged into a schema definition. JSON bodies: a JSON Schema (2020-12), each property's types with counts (`x-types`), presence (`x-presence`: seen in n of m; `required` when n = m) and string length buckets (`x-length`). Protobuf: the field tree by number, with the same counts and wire-type unions. SSE events, WebSocket messages and gRPC/Connect stream messages: a schema per type, and how many samples carried it. Also the samples read, their statuses, reasons and shape hashes, how many bodies were cut, and the endpoint's catalog entry. Structure only | 8 days (a longer window is cut to its last 8, with a note); 5,000 samples read, then `truncated` and a note |
 | `catalog` | The endpoint catalog this build runs (`aintercept/internal/events/endpoints.json`): each endpoint's channel and status | |
 
 **How `sql` stays read-only:**
@@ -107,8 +108,8 @@ Every tool only reads.
 
 Results are JSON. Timestamps are Unix nanoseconds, as the tables have them.
 
-**The object store:** `raw_list` and `schema_samples` list keys, and
-`schema_samples` reads whole objects under `schema-samples/`. On AWS, the API's
+**The object store:** `raw_list`, `schema_samples` and `shape` list keys,
+and `schema_samples` and `shape` read whole objects under `schema-samples/`. On AWS, the API's
 role then needs `s3:ListBucket` on the bucket for the `raw/` and
 `schema-samples/` prefixes, and `s3:GetObject` on `schema-samples/` as well as
 `raw/`.

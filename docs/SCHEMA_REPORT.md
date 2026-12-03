@@ -16,8 +16,12 @@ and sends back the JSON. The report contains structure only:
 - **JSON bodies** → a skeleton where every object **key is kept** but every scalar
   **value is replaced by its type** (`str(<=64)`, `int`, `bool`, …). No value is
   ever present.
-- **Non-JSON bodies** → a classification (`sse`/`text`/`binary`/`empty`) + length.
-  Compressed bodies are `binary` (never decoded).
+- **Protobuf, SSE, WebSocket and cut JSON bodies** → their structure too (see
+  "Body kinds" below): field numbers and wire types, a skeleton per event or
+  message type, a cut body's prefix.
+- **Other bodies** → a classification (`text`/`binary`/`empty`) + length. A
+  compressed body is decoded first (gzip, br, zstd); one in another encoding
+  is `binary`.
 - **Headers** → names only, except a small allowlist of non-secret SDK/version
   markers whose values are kept. The sensitive set (authorization, cookies, …) is
   never present.
@@ -97,10 +101,43 @@ before downloading them, so repeat runs are cheap.
 }
 ```
 
+A stream's variant carries `events` or `messages` (by type) in place of
+`skeleton`, and a framed body its `framing`.
+
 Endpoints are ordered busiest-first, so the shapes worth adding capture for are at
 the top. To extend coverage, map the skeleton's keys to the extractor in
 `aintercept/internal/events/` (model via `usage.go`/`ModelFromPath`, usage via
 `applyUsageJSON`, tools via `tools.go`).
+
+## Body kinds
+
+Each half of a sample (`request`, `response`) is a `BodyShape`: its `kind`,
+`byte_len`, `content_encoding`, and its structure. Every kind keeps the same
+contract: keys, field numbers, type names and length buckets (`0`, `<=8`,
+`<=64`, `<=512`, `<=4k`, `>4k`), never a value. One sample's structure is
+capped at 2,000 nodes and depth 40; `truncated: true` says a cap was hit or
+the body was cut.
+
+| `kind` | When | Structure |
+|---|---|---|
+| `json` | A JSON body, or one cut at the observer's buffer (512 KiB for a response, 4 MiB for a request; `truncated: true`, the prefix's skeleton, read by a tolerant parser that stops at the cut). A gRPC or Connect body in JSON (`+json`) too, with `framing` and `messages`. | `skeleton`: keys verbatim, scalars `str(<bucket>)`, `int`, `float`, `bool`, `null`; an array `{"array[n]": [its distinct element shapes]}`. |
+| `protobuf` | `application/proto`, `application/x-protobuf` (Connect unary, plain): one message. `application/grpc`, `application/grpc+proto`: gRPC's 5-byte prefix, `grpc-encoding` gzip. `application/connect+proto`: Connect streaming's envelope. A reply labelled otherwise to a Connect or gRPC request (claude.ai's timeline says `text/event-stream`) is read as its request's framing. | A field tree, without a schema: `{"1": "string(<=64)", "2": {"1": "varint", "3": {"repeated": [{"1": "string(<=8)"}]}}, "4": "bytes(>4k)"}`. Wire types `varint`, `fixed32`, `fixed64`; a length-delimited value is `string(<bucket>)` when it's printable UTF-8 (checked, never kept), else a nested message when it parses whole as one, else `bytes(<bucket>)`; `empty` is zero-length. A bare message is in `skeleton`; a framed body (`framing`: `grpc` or `connect`) in `messages`: `message`, and Connect's end-of-stream JSON as `end`. |
+| `sse` | An event stream. | `events`: per event type (its `event:` line, else its data's `type`, else `message`), the distinct skeletons of its data. |
+| `ws` | A WebSocket connection on an endpoint the catalog doesn't name, or names as backlog: one sample per connection, at its close (reason `websocket`). The request half is the client's messages, the response half the server's. | `messages`: per message type (a JSON message's `type`, else `text` or `binary`), the first message's skeleton (JSON's, or a binary message's protobuf tree), cut at 16 KiB. |
+| `text`, `binary`, `empty` | Anything else. | None: the length only. |
+
+A stream keeps at most 32 types and 8 distinct structures (variants) per
+type, and its variants' nodes count against the one cap. Two structures are
+the same variant when their leaf paths and base types match (a 3-byte and a
+3,000-byte string are both `str`). An event or message type is kept only when
+it reads as a protocol's name (letters, digits and `._-:/`, at most 64
+characters and three digits); anything else is `other`.
+
+The structure is built on the observer's drain goroutine, from the bodies it
+buffered anyway, and only for a transaction it's about to sample: linear in
+those bytes, capped by the node and depth caps, fail-open. A WebSocket
+connection chosen for a sample holds its first message of each type (at most
+32 of 16 KiB, charged to the memory budget) until it closes.
 
 ## The endpoint catalog and the report's lists
 
@@ -116,8 +153,10 @@ calls, a remote session's events, metrics, config, …) and its **status**:
 | `ignored` | Reviewed and judged to carry nothing. `reason` says why; `shapes` lists the shapes reviewed. | Only at a shape not in `shapes`. |
 | `counted` | Seen, never read or stored: no body buffered or parsed, no `calls` row, only a count per credential per day (`docs/COUNTED_ENDPOINTS.md`). `reason` says why. | Never. |
 
-A **shape** is a hash of a sample's body kinds and leaf key paths (`a.b[].c`),
-never its values (`events.ShapeOf`). Nothing the catalog doesn't name is
+A **shape** is a hash of a sample's body kinds (and framing) and leaf key
+paths (`a.b[].c`; a protobuf field's numbers; a stream's types, as
+`events[message_start].message.id`), never its values (`events.ShapeOf`). A
+new event or message type is a new shape. Nothing the catalog doesn't name is
 presumed known: it is sampled as before.
 
 The catalog is also each request's channel: the pipeline stores it as

@@ -61,5 +61,19 @@
   "row.provider.anthropic-workspace-id": "wrkspc_00XxXxxxXx00XXXxXxXx0XX6",
   "row.provider.request-id": "req_000XxXXXXxXxx0XxxXXX0Xx8",
   "row.provider_org_id": "00000000-0000-4000-8000-000000000005",
-  "row.status": 429
+  "row.status": 429,
+  "shape.hash": "8723cbe999dd00e8",
+  "shape.request.keys": {
+    "1": "string(<=64)",
+    "14": "varint",
+    "3": "varint",
+    "5": "string(<=8)"
+  },
+  "shape.request.kind": "protobuf",
+  "shape.response.keys": {
+    "code": "str(<=64)",
+    "details": "array",
+    "message": "str(<=64)"
+  },
+  "shape.response.kind": "json"
 }

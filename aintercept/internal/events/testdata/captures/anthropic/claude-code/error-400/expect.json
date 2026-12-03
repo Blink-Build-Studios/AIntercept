@@ -141,5 +141,26 @@
   "row.stream": true,
   "row.thinking_type": "adaptive",
   "row.thread_type": "continue",
-  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000d\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000d\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "c1e4f47f0e91378f",
+  "shape.request.keys": {
+    "context_management": "object",
+    "diagnostics": "object",
+    "max_tokens": "int",
+    "messages": "array",
+    "metadata": "object",
+    "model": "str(<=64)",
+    "output_config": "object",
+    "stream": "bool",
+    "system": "array",
+    "thinking": "object",
+    "thread": "object"
+  },
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "error": "object",
+    "request_id": "str(<=64)",
+    "type": "str(<=8)"
+  },
+  "shape.response.kind": "json"
 }

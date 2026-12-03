@@ -74,5 +74,14 @@
   "row.ip": "192.0.2.2",
   "row.method": "POST",
   "row.path": "/otlp/v1/metrics",
-  "row.status": 202
+  "row.status": 202,
+  "shape.hash": "14485594bf71fd38",
+  "shape.request.keys": {
+    "resourceMetrics": "array"
+  },
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "key_1": "bool"
+  },
+  "shape.response.kind": "json"
 }

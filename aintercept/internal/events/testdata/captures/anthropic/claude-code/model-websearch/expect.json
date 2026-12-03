@@ -390,5 +390,19 @@
       "tool": "web_search"
     }
   ],
-  "row.user_id": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000014\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000014\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "415e9650b72244f8",
+  "shape.request.keys": {
+    "max_tokens": "int",
+    "messages": "array",
+    "metadata": "object",
+    "model": "str(<=64)",
+    "output_config": "object",
+    "stream": "bool",
+    "system": "array",
+    "tool_choice": "object",
+    "tools": "array"
+  },
+  "shape.request.kind": "json",
+  "shape.response.kind": "sse"
 }

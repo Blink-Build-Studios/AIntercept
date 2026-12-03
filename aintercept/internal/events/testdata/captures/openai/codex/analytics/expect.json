@@ -93,5 +93,17 @@
   "row.method": "POST",
   "row.path": "/backend-api/codex/analytics-events/events",
   "row.provider.x-oai-request-id": "req_x00x0xxxxx000000xx00x0x000xx0013",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "0ba744439d12fafb",
+  "shape.request.keys": {
+    "events": "array"
+  },
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "key_1": "int",
+    "key_2": "int",
+    "key_3": "int",
+    "status": "str(<=8)"
+  },
+  "shape.response.kind": "json"
 }

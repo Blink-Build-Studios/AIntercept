@@ -34,6 +34,36 @@ func redactSkeletonKeys(skeleton json.RawMessage) json.RawMessage {
 	return out
 }
 
+// redactStreamKeys scrubs a stream's types (they're names, as keys are) and
+// every skeleton's keys: types become "type(<bucket>)", numbered apart.
+func redactStreamKeys(m map[string][]json.RawMessage) map[string][]json.RawMessage {
+	if m == nil {
+		return nil
+	}
+	types := make([]string, 0, len(m))
+	for t := range m {
+		types = append(types, t)
+	}
+	sort.Strings(types)
+	out := make(map[string][]json.RawMessage, len(m))
+	used := map[string]int{}
+	for _, t := range types {
+		name := "type(" + keyLenBucket(len(t)) + ")"
+		if n := used[name]; n > 0 {
+			used[name]++
+			name = fmt.Sprintf("%s#%d", name, n)
+		} else {
+			used[name] = 1
+		}
+		vs := make([]json.RawMessage, len(m[t]))
+		for i, sk := range m[t] {
+			vs[i] = redactSkeletonKeys(sk)
+		}
+		out[name] = vs
+	}
+	return out
+}
+
 // redactValueKeys walks a decoded skeleton and buckets object keys. Values are
 // left as-is (they are already type strings). Arrays recurse into elements.
 func redactValueKeys(v interface{}) interface{} {

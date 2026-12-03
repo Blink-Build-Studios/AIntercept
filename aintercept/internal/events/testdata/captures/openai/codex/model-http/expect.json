@@ -885,5 +885,22 @@
       "name": "collaboration.wait_agent",
       "tool": "collaboration.wait_agent"
     }
-  ]
+  ],
+  "shape.hash": "854f76be21f6edd3",
+  "shape.request.keys": {
+    "access_programs": "object",
+    "client_metadata": "object",
+    "include": "array",
+    "input": "array",
+    "model": "str(<=64)",
+    "parallel_tool_calls": "bool",
+    "prompt_cache_key": "str(<=64)",
+    "reasoning": "object",
+    "store": "bool",
+    "stream": "bool",
+    "text": "object",
+    "tool_choice": "str(<=8)"
+  },
+  "shape.request.kind": "json",
+  "shape.response.kind": "sse"
 }

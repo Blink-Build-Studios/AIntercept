@@ -121,5 +121,21 @@
       "xxx.xxxxxxxxxxxxxxxxx.xxx"
     ],
     "results": 1
-  }
+  },
+  "shape.hash": "c8522c5abb4b305f",
+  "shape.request.keys": {
+    "commands": "object",
+    "id": "str(<=64)",
+    "key_1": "array",
+    "max_output_tokens": "int",
+    "model": "str(<=64)",
+    "settings": "object"
+  },
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "key_12": "str(<=4k)",
+    "key_13": "str(<=4k)",
+    "results": "array"
+  },
+  "shape.response.kind": "json"
 }

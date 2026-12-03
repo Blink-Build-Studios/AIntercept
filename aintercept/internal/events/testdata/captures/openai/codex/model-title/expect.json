@@ -373,6 +373,9 @@
     "name": "Xxxxx Xxxxxxx",
     "org": ""
   },
+  "shape.hash": "966c9783b8d03f8b",
+  "shape.request.kind": "ws",
+  "shape.response.kind": "ws",
   "turn1.call.cache_read_tokens": 5504,
   "turn1.call.client": "tui",
   "turn1.call.client_request_id": "00000000-0000-4000-8000-000000000004",

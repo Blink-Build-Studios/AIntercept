@@ -34,8 +34,8 @@ func pbget(b []byte, path ...int) []byte {
 		}
 		var next []byte
 		for _, f := range fs {
-			if f.num == num {
-				next = f.val
+			if f.Num == num {
+				next = f.Val
 				break
 			}
 		}
@@ -95,5 +95,26 @@ func TestConnectAnonymizes(t *testing.T) {
 	}
 	if bytes.Contains(out, []byte("Jane")) || !bytes.Contains(out, []byte(`"code":"not_found"`)) || out[0] != 0 {
 		t.Fatalf("connect %q", out)
+	}
+}
+
+// gRPC's and Connect's encoding headers are protocol, not identity: kept, so
+// a replayed stream's compressed messages are read by what it declared.
+func TestEncodingHeadersKept(t *testing.T) {
+	a := NewAnonymizer()
+	h := map[string]string{"connect-accept-encoding": "gzip", "grpc-accept-encoding": "gzip,identity",
+		"connect-content-encoding": "gzip", "grpc-encoding": "gzip"}
+	req, err := a.Headers(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := a.ResponseHeaders(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range h {
+		if req[k] != v || resp[k] != v {
+			t.Errorf("%s: request %q, response %q; want %q", k, req[k], resp[k], v)
+		}
 	}
 }

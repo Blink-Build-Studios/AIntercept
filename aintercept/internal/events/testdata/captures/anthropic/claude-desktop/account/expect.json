@@ -76,5 +76,31 @@
   "row.method": "GET",
   "row.path": "/api/account",
   "row.provider.request-id": "req_000XxxXXxxx000X0xxxXXXX5",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "93b68c1e0bd5e095",
+  "shape.response.keys": {
+    "created_at": "str(<=64)",
+    "display_name": "str(<=8)",
+    "email_address": "str(<=64)",
+    "full_name": "str(<=64)",
+    "key_169": "array",
+    "key_170": "array",
+    "key_171": "str(<=64)",
+    "key_172": "object",
+    "key_404": "bool",
+    "key_405": "bool",
+    "key_406": "bool",
+    "key_407": "null",
+    "key_408": "array",
+    "key_409": "bool",
+    "key_410": "object",
+    "key_413": "bool",
+    "key_414": "object",
+    "memberships": "array",
+    "settings": "object",
+    "tagged_id": "str(<=64)",
+    "updated_at": "str(<=64)",
+    "uuid": "str(<=64)"
+  },
+  "shape.response.kind": "json"
 }

@@ -79,5 +79,22 @@
   "row.method": "GET",
   "row.path": "/backend-api/wham/usage",
   "row.provider.x-oai-request-id": "00000000-0000-4000-8000-000000000010",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "e700d1b3778fb072",
+  "shape.response.keys": {
+    "key_1": "str(<=64)",
+    "key_14": "null",
+    "key_15": "null",
+    "key_16": "object",
+    "key_2": "str(<=64)",
+    "key_20": "object",
+    "key_27": "object",
+    "key_3": "str(<=64)",
+    "key_30": "null",
+    "key_31": "null",
+    "key_32": "object",
+    "key_4": "str(<=8)",
+    "key_5": "object"
+  },
+  "shape.response.kind": "json"
 }

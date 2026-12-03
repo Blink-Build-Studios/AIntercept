@@ -51,5 +51,17 @@
   "row.method": "POST",
   "row.path": "/api/eval/sdk-xXXxxxXXXxXxXXX1",
   "row.provider.request-id": "req_000XxxxXXxX0XXxXXx0XxXx4",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "4dbbb347ae27020f",
+  "shape.request.keys": {
+    "attributes": "object",
+    "key_12": "object",
+    "key_13": "array",
+    "url": "str(0)"
+  },
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "features": "object"
+  },
+  "shape.response.kind": "json"
 }

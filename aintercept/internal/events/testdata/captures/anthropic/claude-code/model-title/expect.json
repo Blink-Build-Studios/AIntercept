@@ -203,5 +203,18 @@
   "row.status": 200,
   "row.stop_reason": "end_turn",
   "row.stream": true,
-  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000c\",\"account_uuid\":\"0000…(186 bytes)"
+  "row.user_id": "{\"device_id\":\"000000000000000000000000000000000000000000000000000000000000000c\",\"account_uuid\":\"0000…(186 bytes)",
+  "shape.hash": "ea2e382080719118",
+  "shape.request.keys": {
+    "max_tokens": "int",
+    "messages": "array",
+    "metadata": "object",
+    "model": "str(<=64)",
+    "output_config": "object",
+    "stream": "bool",
+    "system": "array",
+    "tools": "array"
+  },
+  "shape.request.kind": "json",
+  "shape.response.kind": "sse"
 }

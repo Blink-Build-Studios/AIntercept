@@ -19,7 +19,7 @@ import json
 import pathlib
 import re
 import zlib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 import botocore.exceptions
@@ -28,6 +28,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from aintercept_api import person, shapes
 from aintercept_api.objects import Source
 
 # Limits on what one tool call can take and return.
@@ -38,12 +39,15 @@ LINE_BYTES = 64 * 1024  # one raw line's characters (longer: cut, and it says so
 OBJECT_BYTES = 64 * 1024 * 1024  # an object raw_read or schema_samples decompresses (more: refused)
 SAMPLE_CAP = 500  # samples a schema_samples call returns
 LIST_CAP = 1000  # keys a raw_list call returns
+SHAPE_SAMPLE_CAP = 5000  # samples a shape call reads (more: truncated, and it says so)
+WINDOW_DAYS = 8  # the longest window schema_samples and shape read
 
 CATALOG = pathlib.Path(__file__).with_name("endpoints.json")
 
 INSTRUCTIONS = """Read-only access to an AIntercept deployment's logged traffic: Postgres (`sql`, `schema`),
 the observers' raw files (`raw_list`, `raw_read`), the structure-only samples of traffic it doesn't
-recognize (`schema_samples`) and the endpoint catalog (`catalog`). Start with `schema`. Times are Unix
+recognize (`schema_samples`, and `shape`: an endpoint's samples merged into a schema definition) and
+the endpoint catalog (`catalog`). Start with `schema`. Times are Unix
 nanoseconds (start_ns, end_ns). Calls are `calls` rows; a call's wire records are its raw file's
 lines (`calls.raw_key`, `raw_offset`, `raw_len`; `raw_read` with `correlation_id`). Results can include
 identifiers and, where the deployment records bodies, conversation content: keep them out of anything
@@ -163,47 +167,87 @@ class Tools:
         (docs/SCHEMA_REPORT.md), from the UTC hour `since` (YYYY-MM-DDTHH) to `until` (default: now),
         optionally by host, a path substring and a reason substring. Values are never in a sample:
         keys and types only."""
-        start = _hour(since)
-        end = _hour(until) if until else dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0)
-        if end < start:
-            raise ValueError("until is before since")
-        if end - start > dt.timedelta(days=8):
-            raise ValueError("at most 8 days per call: split the window")
-        src, cap = self._need_source(), min(max(int(limit), 1), SAMPLE_CAP)
+        start, end = _window(since, until)
+        if end - start > dt.timedelta(days=WINDOW_DAYS):
+            raise ValueError(f"at most {WINDOW_DAYS} days per call: split the window")
+        cap = min(max(int(limit), 1), SAMPLE_CAP)
         out: list[dict[str, Any]] = []
-        files = 0
-        t = start
-        while t <= end and len(out) < cap:
-            prefix = f"{self.prefix}schema-samples/dt={t:%Y-%m-%d}/hour={t:%H}/"
-            after = ""
-            while len(out) < cap:
-                page = src.list_keys(prefix, after, 1000)
-                if not page:
-                    break
-                for k, size in page:
-                    if size > OBJECT_BYTES:
-                        continue
-                    files += 1
-                    for line in _ndjson(src.get(k)):
-                        try:
-                            s = json.loads(line)
-                        except ValueError:
-                            continue
-                        fp = s.get("schema_fingerprint") or {}
-                        if host and s.get("host") != host:
-                            continue
-                        if path_contains and path_contains not in (s.get("path") or ""):
-                            continue
-                        if reason and reason not in (fp.get("reason") or ""):
-                            continue
-                        out.append(s)
-                        if len(out) >= cap:
-                            break
-                    if len(out) >= cap:
-                        break
-                after = page[-1][0]
-            t += dt.timedelta(hours=1)
-        return {"samples": out, "files_read": files, "truncated": len(out) >= cap}
+        reads = self._samples(start, end)
+        for s in reads:
+            fp = s.get("schema_fingerprint") or {}
+            if host and s.get("host") != host:
+                continue
+            if path_contains and path_contains not in (s.get("path") or ""):
+                continue
+            if reason and reason not in (fp.get("reason") or ""):
+                continue
+            out.append(s)
+            if len(out) >= cap:
+                break
+        return {"samples": out, "files_read": reads.files, "truncated": len(out) >= cap}
+
+    def shape(self, host: str, method: str, path_template: str, since: str, until: str = "") -> dict[str, Any]:
+        """An endpoint's schema samples from the UTC hour `since` (YYYY-MM-DDTHH) to `until` (default:
+        now), merged into a schema definition (docs/MCP.md, "shape"): JSON Schema 2020-12 for JSON
+        bodies, a field tree by number for protobuf, a schema per type for SSE events and WebSocket or
+        gRPC/Connect messages, each property's types and presence (seen in n of m) counted. The
+        endpoint is a host, a method and a path template: "*" or "{name}" is one segment, a final "**"
+        the rest. Also: the samples read, their statuses, reasons and shape hashes, how many bodies
+        were cut, and the endpoint's catalog entry. Structure only: keys, field numbers and types.
+        At most 8 days (a longer window is cut to its last 8) and 5,000 samples; past either the
+        result says truncated, and why."""
+        if not path_template.startswith("/"):
+            raise ValueError("path_template is a path: it starts with /")
+        start, end = _window(since, until)
+        notes: list[str] = []
+        if end - start > dt.timedelta(days=WINDOW_DAYS):
+            start = end - dt.timedelta(days=WINDOW_DAYS)
+            notes.append(f"the window is cut to its last {WINDOW_DAYS} days (from {start:%Y-%m-%dT%H})")
+        tmpl = _segments(path_template)
+        m = method.upper()
+        picked: list[dict[str, Any]] = []
+        statuses: dict[str, int] = {}
+        reasons: dict[str, int] = {}
+        hashes: dict[str, int] = {}
+        catalog_ids: dict[str, int] = {}
+        full = False
+        for s in self._samples(start, end):
+            if s.get("host") != host or str(s.get("method") or "").upper() != m:
+                continue
+            if not _template_match(tmpl, _segments(str(s.get("path") or ""))):
+                continue
+            if len(picked) >= SHAPE_SAMPLE_CAP:
+                full = True
+                break
+            picked.append(s)
+            fp = s.get("schema_fingerprint") or {}
+            for counts, key in (
+                (statuses, str(s.get("status"))),
+                (reasons, fp.get("reason")),
+                (hashes, fp.get("shape")),
+                (catalog_ids, fp.get("catalog_id")),
+            ):
+                if key:
+                    counts[key] = counts.get(key, 0) + 1
+        if full:
+            notes.append(f"stopped at {SHAPE_SAMPLE_CAP} samples: narrow the window for the rest")
+        example = re.sub(r"\{[^/]*\}|\*\*?", "x", path_template)
+        return {
+            "endpoint": {"host": host, "method": m, "path_template": path_template},
+            "window": {"since": f"{start:%Y-%m-%dT%H}", "until": f"{end:%Y-%m-%dT%H}"},
+            "samples": len(picked),
+            "truncated": bool(notes),
+            "notes": notes,
+            "statuses": statuses,
+            "reasons": reasons,
+            "shapes": hashes,
+            "catalog_ids": catalog_ids,
+            "catalog": person.entry_of(host, m, example),
+            **shapes.merge(picked),
+        }
+
+    def _samples(self, start: dt.datetime, end: dt.datetime) -> _SampleReader:
+        return _SampleReader(self._need_source(), self.prefix, start, end)
 
     # --- what's covered ------------------------------------------------------------------------
 
@@ -211,6 +255,59 @@ class Tools:
         """The endpoint catalog this build runs (aintercept/internal/events/endpoints.json): every
         known endpoint, its channel and status (parsed, backlog, ignored, counted)."""
         return dict(json.loads(CATALOG.read_text()))
+
+
+class _SampleReader:
+    """The schema samples of each UTC hour from start to end, in order, read as they're iterated (a
+    caller that stops early reads no more). files counts the objects read."""
+
+    def __init__(self, src: Source, prefix: str, start: dt.datetime, end: dt.datetime) -> None:
+        self.src, self.prefix, self.start, self.end, self.files = src, prefix, start, end, 0
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        t = self.start
+        while t <= self.end:
+            prefix = f"{self.prefix}schema-samples/dt={t:%Y-%m-%d}/hour={t:%H}/"
+            after = ""
+            while page := self.src.list_keys(prefix, after, 1000):
+                for k, size in page:
+                    if size > OBJECT_BYTES:
+                        continue
+                    self.files += 1
+                    for line in _ndjson(self.src.get(k)):
+                        try:
+                            s = json.loads(line)
+                        except ValueError:
+                            continue
+                        if isinstance(s, dict):
+                            yield s
+                after = page[-1][0]
+            t += dt.timedelta(hours=1)
+
+
+def _window(since: str, until: str) -> tuple[dt.datetime, dt.datetime]:
+    start = _hour(since)
+    end = _hour(until) if until else dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0)
+    if end < start:
+        raise ValueError("until is before since")
+    return start, end
+
+
+def _segments(path: str) -> list[str]:
+    return re.split(r"[?#]", path, maxsplit=1)[0].strip("/").split("/")
+
+
+def _template_match(tmpl: list[str], segs: list[str]) -> bool:
+    """A path's segments against a template's: "*" or "{name}" is one segment, a final "**" the rest."""
+    for i, p in enumerate(tmpl):
+        if p == "**" and i == len(tmpl) - 1:
+            return True
+        if i >= len(segs):
+            return False
+        one = p == "*" or (p.startswith("{") and p.endswith("}"))
+        if (one and segs[i] == "") or (not one and p != segs[i]):
+            return False
+    return len(segs) == len(tmpl)
 
 
 def _check_day(day: str) -> None:
@@ -356,6 +453,11 @@ def build_server(tools: Tools) -> MCPServer[Any]:
         since: str, until: str = "", host: str = "", path_contains: str = "", reason: str = "", limit: int = SAMPLE_CAP
     ) -> dict[str, Any]:
         return tools.schema_samples(since, until, host, path_contains, reason, limit)
+
+    @server.tool(description=Tools.shape.__doc__)
+    @_explained
+    def shape(host: str, method: str, path_template: str, since: str, until: str = "") -> dict[str, Any]:
+        return tools.shape(host, method, path_template, since, until)
 
     @server.tool(description=Tools.catalog.__doc__)
     @_explained

@@ -83,5 +83,10 @@
   "row.method": "GET",
   "row.path": "/backend-api/codex/models?client_version=0.166.0",
   "row.provider.x-oai-request-id": "req_00xx00x0x000000xx0xxxx0xx0xxx014",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "e1c1e6f197f0cfcd",
+  "shape.response.keys": {
+    "models": "array"
+  },
+  "shape.response.kind": "json"
 }

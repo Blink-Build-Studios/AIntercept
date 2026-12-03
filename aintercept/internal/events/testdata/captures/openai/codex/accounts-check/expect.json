@@ -90,5 +90,12 @@
   "row.method": "GET",
   "row.path": "/backend-api/wham/accounts/check",
   "row.provider.x-oai-request-id": "00000000-0000-4000-8000-00000000000f",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "2337af35ef5e546e",
+  "shape.response.keys": {
+    "accounts": "array",
+    "key_19": "str(<=64)",
+    "key_20": "array"
+  },
+  "shape.response.kind": "json"
 }

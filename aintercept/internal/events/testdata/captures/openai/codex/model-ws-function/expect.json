@@ -171,6 +171,9 @@
     "name": "Xxxxx Xxxxxxx",
     "org": ""
   },
+  "shape.hash": "227947e1509fb4ac",
+  "shape.request.kind": "ws",
+  "shape.response.kind": "ws",
   "turn1.call.cache_read_tokens": 19584,
   "turn1.call.client": "exec",
   "turn1.call.client_request_id": "00000000-0000-4000-8000-000000000005",

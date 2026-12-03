@@ -3,11 +3,13 @@ package convo
 import (
 	"encoding/binary"
 	"errors"
+
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pbwire"
 )
 
 // Protobuf on the wire, without a schema (claude.ai's Connect-RPC API has
 // none we can use): a message is a run of fields, each a tag (field number
-// and wire type) and a value. Reading takes a field's value by number;
+// and wire type) and a value, split by package pbwire. Reading takes a field's value by number;
 // rewriting re-encodes a changed value's length and, through pbMap's nesting,
 // the length of every message that holds it. Every other byte is as it was.
 //
@@ -16,21 +18,18 @@ import (
 
 // Wire types.
 const (
-	pbVarint = 0
-	pbI64    = 1
-	pbLen    = 2
-	pbI32    = 5
+	pbVarint = pbwire.Varint
+	pbI64    = pbwire.I64
+	pbLen    = pbwire.Len
+	pbI32    = pbwire.I32
 )
 
-var errPB = errors.New("not a protobuf message")
+var errPB = pbwire.ErrNotMessage
 
-// pbField is one field: its number, wire type and value (a length-delimited
-// field's content, a varint's or a fixed value's bytes as encoded).
-type pbField struct {
-	num, typ int
-	val      []byte
-	raw      []byte // the whole field as it was: tag, length and value
-}
+// pbField is one field (pbwire.Field): its number, wire type and value (a
+// length-delimited field's content, a varint's or a fixed value's bytes as
+// encoded), and the whole field as it was.
+type pbField = pbwire.Field
 
 // uvarint reads a varint at b[i:].
 func uvarint(b []byte, i int) (uint64, int, error) {
@@ -43,44 +42,7 @@ func uvarint(b []byte, i int) (uint64, int, error) {
 
 // pbFields splits a message into its fields, failing on anything that isn't
 // a well-formed message.
-func pbFields(b []byte) ([]pbField, error) {
-	var out []pbField
-	for i := 0; i < len(b); {
-		tag, j, err := uvarint(b, i)
-		if err != nil {
-			return nil, err
-		}
-		num, typ := int(tag>>3), int(tag&7)
-		if num == 0 || num > 1<<29-1 {
-			return nil, errPB
-		}
-		var end int
-		switch typ {
-		case pbVarint:
-			if _, end, err = uvarint(b, j); err != nil {
-				return nil, err
-			}
-		case pbI64:
-			end = j + 8
-		case pbI32:
-			end = j + 4
-		case pbLen:
-			n, k, err := uvarint(b, j)
-			if err != nil || n > uint64(len(b)-k) {
-				return nil, errPB
-			}
-			j, end = k, k+int(n)
-		default:
-			return nil, errPB
-		}
-		if end > len(b) {
-			return nil, errPB
-		}
-		out = append(out, pbField{num: num, typ: typ, val: b[j:end], raw: b[i:end]})
-		i = end
-	}
-	return out, nil
-}
+func pbFields(b []byte) ([]pbField, error) { return pbwire.Fields(b) }
 
 // pbAll is the values of every field num of b (length-delimited ones' content).
 func pbAll(b []byte, num int) [][]byte {
@@ -90,8 +52,8 @@ func pbAll(b []byte, num int) [][]byte {
 	}
 	var out [][]byte
 	for _, f := range fs {
-		if f.num == num {
-			out = append(out, f.val)
+		if f.Num == num {
+			out = append(out, f.Val)
 		}
 	}
 	return out
@@ -129,13 +91,7 @@ func pbUint(b []byte, path ...int) (uint64, bool) {
 func pbHas(b []byte, num int) bool { return len(pbAll(b, num)) > 0 }
 
 // pbAppend appends one field.
-func pbAppend(out []byte, num, typ int, val []byte) []byte {
-	out = binary.AppendUvarint(out, uint64(num)<<3|uint64(typ))
-	if typ == pbLen {
-		out = binary.AppendUvarint(out, uint64(len(val)))
-	}
-	return append(out, val...)
-}
+func pbAppend(out []byte, num, typ int, val []byte) []byte { return pbwire.Append(out, num, typ, val) }
 
 // pbEncodeVarint is a varint value's bytes, as a pbField holds them.
 func pbEncodeVarint(v uint64) []byte { return binary.AppendUvarint(nil, v) }
@@ -151,18 +107,18 @@ func pbMap(b []byte, f func(num, typ, nth int, val []byte) ([]byte, bool, error)
 	out := make([]byte, 0, len(b))
 	seen := map[int]int{}
 	for _, fl := range fs {
-		nth := seen[fl.num]
-		seen[fl.num]++
-		val, keep, err := f(fl.num, fl.typ, nth, fl.val)
+		nth := seen[fl.Num]
+		seen[fl.Num]++
+		val, keep, err := f(fl.Num, fl.Type, nth, fl.Val)
 		if err != nil {
 			return nil, err
 		}
 		switch {
 		case !keep:
-		case len(val) == len(fl.val) && (len(val) == 0 || &val[0] == &fl.val[0]):
-			out = append(out, fl.raw...) // unchanged: its bytes as they were
+		case len(val) == len(fl.Val) && (len(val) == 0 || &val[0] == &fl.Val[0]):
+			out = append(out, fl.Raw...) // unchanged: its bytes as they were
 		default:
-			out = pbAppend(out, fl.num, fl.typ, val)
+			out = pbAppend(out, fl.Num, fl.Type, val)
 		}
 	}
 	return out, nil

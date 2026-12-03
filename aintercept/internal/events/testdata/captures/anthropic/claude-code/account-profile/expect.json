@@ -78,5 +78,13 @@
   "row.method": "GET",
   "row.path": "/api/oauth/profile",
   "row.provider.request-id": "req_000XxxxxXXXxXxx00Xx0xXX3",
-  "row.status": 200
+  "row.status": 200,
+  "shape.hash": "54fa5ed3da878a7d",
+  "shape.response.keys": {
+    "account": "object",
+    "key_18": "object",
+    "key_20": "array",
+    "organization": "object"
+  },
+  "shape.response.kind": "json"
 }

@@ -1,0 +1,9 @@
+{
+  "provider": "openai",
+  "client": "codex",
+  "api": "chatgpt_backend",
+  "client_version": "0.166.0",
+  "shape": "catalog-models-cut",
+  "captured": "2026-12-02",
+  "notes": "The models catalog, whole (not trimmed): its body is past the observer's 512 KiB response buffer, so the observer keeps a cut prefix (the schema sample's cut-JSON case)."
+}
