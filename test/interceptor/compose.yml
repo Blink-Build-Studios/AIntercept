@@ -9,7 +9,9 @@
 # Beside it, the catch-all stack (catchall_test.go): the chart's own Envoy
 # config, which the script renders with test hosts added to
 # interception.allowlist, with TLS on both sides (certsvc mints the leaves;
-# certificates in ./out/catchall).
+# certificates in ./out/catchall). And the override stack (override_test.go):
+# the chart's Envoy config again, rendered with override mode on, its
+# observer, and a stand-in for the ingress in front of it.
 name: aintercept-interceptor-test
 services:
   fixture:
@@ -150,7 +152,9 @@ services:
     volumes: ["./out/catchall/upstream:/tls:ro"]
     networks:
       default:
-        aliases: [new.example.test, a.wild.example.test, wrongname.example.test]
+        # api.anthropic.com and chatgpt.com: the override stack's dedicated
+        # routes reach it as those providers (its certificate names them).
+        aliases: [new.example.test, a.wild.example.test, wrongname.example.test, api.anthropic.com, chatgpt.com]
   # An upstream whose certificate Envoy doesn't trust.
   untrusted-upstream:
     image: aintercept-test/fixture:dev
@@ -163,3 +167,59 @@ services:
     networks:
       default:
         aliases: [untrusted.example.test]
+
+  # ── Override mode (docs/OVERRIDE.md) ───────────────────────────────────────
+  # The chart's Envoy config with override on (scripts/test-interceptor.sh
+  # renders it): aliases of api.anthropic.com and chatgpt.com (dedicated
+  # routes, to the upstream above as those hosts) and new.example.test (the
+  # catch-all's), enforce on api.anthropic.com/v1/messages with the redact
+  # Interceptor, and the tunnel below as its trusted proxy.
+  override-envoy:
+    image: envoyproxy/envoy:v1.39.6@sha256:1fde8efee875e4e4f6a39a90fe49d9338e1caacce5762034ef9fb4bbb9ad6aed
+    depends_on: [certsvc, upstream, fixture, redact]
+    volumes:
+      - ./out/override/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./out/catchall/upstream/ca.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    ports: ["18080:8080", "19021:9001"] # 8080: the override listener, straight (an untrusted peer)
+    networks: [default, tunnel]
+  # Its observer, in its network namespace, with the same override settings
+  # the chart gives it (OBSERVER_OVERRIDE_*). Lookups go to the fixture.
+  override-observer:
+    image: aintercept-test/aintercept:dev
+    depends_on: [override-envoy]
+    network_mode: service:override-envoy
+    command: ["observer"]
+    user: "0"
+    environment:
+      OBSERVER_GRPC_LISTEN: "0.0.0.0:9000"
+      OBSERVER_HTTP_LISTEN: "0.0.0.0:9001"
+      OBSERVER_CAPTURE_FILE: /out/events-override.ndjson
+      INTERCEPTION_MODE: content-free
+      INTERCEPTOR_ENDPOINT: redact:9100
+      INTERCEPTOR_CONTENT: "true"
+      INTERCEPTOR_DEADLINE_MS: "500"
+      OBSERVER_KEY_HASH_SALT: e2e-salt
+      OBSERVER_SCHEMA_SAMPLING: "false"
+      OBSERVER_IDENTITY_TEST_ORIGIN: http://fixture:8080
+      OBSERVER_IDENTITY_ENFORCE_MAX_WAIT_MS: "500"
+      OBSERVER_PROBE_HOSTS: ""
+      OBSERVER_OVERRIDE_ALIASES: ${OVERRIDE_ALIASES:-} # set by scripts/test-interceptor.sh, as the chart renders it
+      OBSERVER_OVERRIDE_ORGANIZATIONS_ANTHROPIC: e2e-org
+      OBSERVER_OVERRIDE_ORGANIZATIONS_CHATGPT: e2e-workspace
+    volumes: ["./out:/out"]
+  # The ingress's stand-in (a tunnel connector): from 10.250.0.10, the one
+  # trusted proxy, straight through to the override listener.
+  tunnel:
+    image: envoyproxy/envoy:v1.39.6@sha256:1fde8efee875e4e4f6a39a90fe49d9338e1caacce5762034ef9fb4bbb9ad6aed
+    depends_on: [override-envoy]
+    volumes: ["./tunnel.yaml:/etc/envoy/envoy.yaml:ro"]
+    ports: ["18081:8080"]
+    networks:
+      tunnel:
+        ipv4_address: 10.250.0.10
+
+networks:
+  default: {}
+  tunnel:
+    ipam:
+      config: [{ subnet: 10.250.0.0/24 }]

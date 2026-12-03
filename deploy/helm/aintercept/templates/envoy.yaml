@@ -11,6 +11,21 @@ data:
   # observer on 127.0.0.1:9000, the other container in this pod.
   envoy.yaml: |
 {{ include "aintercept.envoyConfig" . | indent 4 }}
+{{- $override := .Values.override | default dict }}
+{{- $overrideTLS := include "aintercept.overrideTLSSecret" . }}
+{{- $overridePort := include "aintercept.overridePort" . }}
+{{- if and $override.enabled $overrideTLS }}
+  # The override listener's certificate (override.listener.tls.secretName),
+  # as a file-based SDS secret Envoy watches, so a renewal is picked up live.
+  override-sds.yaml: |
+    resources:
+      - "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.Secret
+        name: override_tls
+        tls_certificate:
+          certificate_chain: { filename: /etc/aintercept/override-tls/tls.crt }
+          private_key: { filename: /etc/aintercept/override-tls/tls.key }
+          watched_directory: { path: /etc/aintercept/override-tls }
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -108,8 +123,14 @@ spec:
                     admin POST '/drain_listeners?graceful' >/dev/null 2>&1
                     deadline=$((SECONDS + {{ $drainTime }}))
                     while [ "$SECONDS" -lt "$deadline" ]; do
+{{- if $override.enabled }}
+                      # The transparent and override listeners' requests in flight, summed.
+                      active=$(admin GET '/stats?filter=^http\.ingress_(https|override)\.downstream_rq_active$' 2>/dev/null | sed -n 's/^http\.ingress_[a-z]*\.downstream_rq_active: *//p' | tr '\n' ' ')
+                      [ -n "$active" ] && [ "$(( ${active// /+}0 ))" = "0" ] && break
+{{- else }}
                       active=$(admin GET '/stats?filter=^http\.ingress_https\.downstream_rq_active$' 2>/dev/null | sed -n 's/^http\.ingress_https\.downstream_rq_active: *//p')
                       [ "$active" = "0" ] && break
+{{- end }}
                       sleep 2
                     done
                     # 4. Exit now, closing whatever is still open: WebSockets never
@@ -120,8 +141,14 @@ spec:
           ports:
             - { name: https, containerPort: 443 }
             - { name: admin, containerPort: 9901 }
+            {{- if $override.enabled }}
+            - { name: override, containerPort: {{ $overridePort }} }
+            {{- end }}
           volumeMounts:
             - { name: config, mountPath: /etc/envoy, readOnly: true }
+            {{- if and $override.enabled $overrideTLS }}
+            - { name: override-tls, mountPath: /etc/aintercept/override-tls, readOnly: true }
+            {{- end }}
           readinessProbe:
             # /ready reports NOT ready while draining, so a terminating pod is pulled
             # from rotation promptly.
@@ -151,6 +178,14 @@ spec:
       volumes:
         - name: config
           configMap: { name: envoy-config }
+        {{- if and $override.enabled $overrideTLS }}
+        - name: override-tls
+          secret:
+            secretName: {{ $overrideTLS }}
+            items:
+              - { key: tls.crt, path: tls.crt }
+              - { key: tls.key, path: tls.key }
+        {{- end }}
         {{- include "aintercept.observerVolumes" . | nindent 8 }}
 ---
 apiVersion: v1
@@ -196,6 +231,28 @@ spec:
   selector: { app: envoy }
   ports:
     - { name: https, port: 443, targetPort: 443 }
+{{- if $override.enabled }}
+---
+# Override mode's listener (docs/OVERRIDE.md), for the ingress in front of it:
+# e.g. a Cloudflare tunnel's public hostname per alias, to
+# http://envoy-override.<namespace>:<port>.
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy-override
+  labels:
+    app: envoy
+    {{- include "aintercept.labels" . | nindent 4 }}
+  {{- with $override.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $override.service.type | default "ClusterIP" }}
+  selector: { app: envoy }
+  ports:
+    - { name: override, port: {{ $overridePort }}, targetPort: {{ $overridePort }} }
+{{- end }}
 {{- if and .Values.envoy.autoscaling.enabled (eq .Values.envoy.autoscaling.mode "keda") }}
 ---
 # Internal-only Service exposing Envoy's admin port so KEDA can poll live

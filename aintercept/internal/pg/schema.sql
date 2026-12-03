@@ -89,7 +89,12 @@ CREATE TABLE calls (
     raw_len bigint,
     -- A model call to a provider (canon.IsInference), whatever the client (handoff §11U). Written by
     -- ingest; calls from before migration 0002 are false.
-    inference boolean NOT NULL DEFAULT false
+    inference boolean NOT NULL DEFAULT false,
+    -- Override mode (docs/OVERRIDE.md): the alias host the call came through (host is its upstream),
+    -- and the org gate's verdict (allowed, denied, unknown, unchecked, mismatch, skipped). NULL for
+    -- transparent interception.
+    alias text,
+    org_check text
 );
 CREATE INDEX ON calls (scope_session_id, start_ns);
 CREATE INDEX ON calls (session_id, start_ns);

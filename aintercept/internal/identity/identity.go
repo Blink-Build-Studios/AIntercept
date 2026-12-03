@@ -50,6 +50,11 @@ type Owner struct {
 	AccountID   string
 	Email, Name string
 	OrgID, Org  string
+	// Memberships are every organization the provider lists the credential
+	// in, when its lookup lists them (ChatGPT: the workspaces its accounts
+	// check returns), space-separated and sorted (a string keeps Owner
+	// comparable). The override org gate's server-verified memberships.
+	Memberships string
 	// Incomplete marks an answer that may improve soon (a directory still
 	// loading): it's kept ErrorTTL, not TTL.
 	Incomplete bool

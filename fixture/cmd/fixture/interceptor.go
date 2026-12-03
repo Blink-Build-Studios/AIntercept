@@ -63,9 +63,15 @@ const E2EOAuthToken = "sk-ant-oat01-E2E-FAKE-TOKEN"
 
 // messages answers with an event stream echoing the request body. The body
 // is also in X-Fixture-Received when it's small enough for a header, and its
-// SHA-256 always is in X-Fixture-Received-Sha256.
+// SHA-256 always is in X-Fixture-Received-Sha256. X-Fixture-Org names the
+// organization the response's anthropic-organization-id says.
 func messages(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	// The organization a response names (override mode's end-to-end test):
+	// the one the test asks for.
+	if org := r.Header.Get("X-Fixture-Org"); org != "" {
+		w.Header().Set("anthropic-organization-id", org)
+	}
 	eventStream(w, r.URL.Path)
 	if len(body) <= 16<<10 {
 		w.Header().Set("X-Fixture-Received", base64.StdEncoding.EncodeToString(body))

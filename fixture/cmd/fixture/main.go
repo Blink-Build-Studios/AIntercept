@@ -10,6 +10,7 @@
 //   - /v1/messages, /ws     the Interceptor end-to-end test's routes
 //     (interceptor.go)
 //   - POST /grpc.health.v1.Health/Check   a gRPC call (grpc.go)
+//   - /headers, /v1/organizations/me   override mode's end-to-end test (override.go)
 //
 // The MARKER lets the smoke test assert that the exact decrypted bytes the
 // fixture produced showed up in the observer's output.
@@ -64,6 +65,7 @@ func main() {
 	})
 
 	interceptorRoutes(mux)
+	overrideRoutes(mux)
 	claudeAIRoutes(mux)
 	grpcRoutes(mux)
 

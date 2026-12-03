@@ -104,7 +104,7 @@ var lookupCases = []lookupCase{
 		name: "chatgpt jwt", r: chatGPT{}, path: "/backend-api/wham/accounts/check", header: "Authorization", want: "Bearer " + codexTok, token: codexTok,
 		okBody: `{"accounts":[{"id":"acct-0","name":"Other"},{"id":"acct-1","name":"Example Team","plan_type":"team"}],"account_ordering":["acct-1"]}`,
 		check: func(t *testing.T, o *Owner) {
-			if *o != (Owner{AccountID: "acct-1", Email: "dev@example.com", Name: "Dev Example", Org: "Example Team"}) {
+			if *o != (Owner{AccountID: "acct-1", Email: "dev@example.com", Name: "Dev Example", Org: "Example Team", Memberships: "acct-0 acct-1"}) {
 				t.Errorf("owner %+v", *o)
 			}
 		},
@@ -215,6 +215,16 @@ func TestChatGPTAccountsShapes(t *testing.T) {
 	gone := fake(t, "/backend-api/wham/accounts/check", "Authorization", "Bearer "+codexTok, 0, `{"accounts":[{"id":"acct-1","is_deactivated":true}]}`)
 	if o, _ := (chatGPT{}).Lookup(ctx, gone.Client(), gone.URL, codexTok); o != nil {
 		t.Errorf("deactivated: %+v", o)
+	}
+	// The workspaces the token reaches are its memberships (the override org
+	// gate's): every account listed, but a deactivated one.
+	some := fake(t, "/backend-api/wham/accounts/check", "Authorization", "Bearer "+codexTok, 0,
+		`{"accounts":[{"id":"acct-1"},{"id":"acct-2","is_deactivated":true},{"id":"acct-0"}]}`)
+	if o, err := (chatGPT{}).Lookup(ctx, some.Client(), some.URL, codexTok); err != nil || o == nil || o.Memberships != "acct-0 acct-1" {
+		t.Errorf("memberships: %+v, %v; want acct-0 acct-1", o, err)
+	}
+	if o, err := (chatGPT{}).Lookup(ctx, m.Client(), m.URL, codexTok); err != nil || o == nil || o.Memberships != "acct-1" {
+		t.Errorf("map shape's memberships: %+v, %v", o, err)
 	}
 }
 

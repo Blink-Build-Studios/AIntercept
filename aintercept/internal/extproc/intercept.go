@@ -135,7 +135,7 @@ func (srv *Server) callInfo(st *streamState, body []byte) *interceptor.CallInfo 
 // the request has arrived: at its headers when it has no body or is a
 // WebSocket upgrade, else at the end of its body.
 func (srv *Server) observeStart(st *streamState) {
-	if !srv.intercepting(st) || st.enforce || st.icState().started {
+	if !srv.intercepting(st) || st.enforce || st.gate || st.icState().started {
 		return
 	}
 	ic := st.icState()

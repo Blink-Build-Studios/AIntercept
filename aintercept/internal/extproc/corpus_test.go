@@ -36,6 +36,7 @@ import (
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/identity"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/interceptor"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/interceptor/interceptortest"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/override"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pbwire"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/process"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
@@ -195,12 +196,27 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 		rec, final := interceptor.Record(e, ids)
 		ic.Complete(rec, final)
 	}})
-	srv := New(Config{Processor: proc, InstanceID: "corpus", KeyHashSalt: corpusSalt, CaptureFullBodies: true,
-		Interceptor: ic, Identities: ids, IdentityWait: 5 * time.Second})
-	srv.sampleWS = func(string, string, string) bool { return true } // every connection's messages, for the shape below
+	cfg := Config{Processor: proc, InstanceID: "corpus", KeyHashSalt: corpusSalt, CaptureFullBodies: true,
+		Interceptor: ic, Identities: ids, IdentityWait: 5 * time.Second}
 	st := &streamState{correlationID: "corpus-call"}
-
 	hdrs := requestHeaders(c)
+	if c.Request.Alias != "" {
+		// An override call (docs/OVERRIDE.md): its call stream, after the
+		// gate's verdict, with :authority the alias the client named.
+		g, err := override.New(override.Config{Aliases: map[string]string{c.Request.Alias: c.Request.Host},
+			Organizations: map[string][]string{override.ProviderAnthropic: {"corpus-org"}}}, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Override, st.override = g, true
+		hdrs[":authority"] = c.Request.Alias
+		if c.Request.OrgCheck != "" && c.Request.OrgCheck != override.CheckSkipped {
+			hdrs[OrgCheckHeader] = c.Request.OrgCheck
+		}
+	}
+	srv := New(cfg)
+	srv.sampleWS = func(string, string, string) bool { return true } // every connection's messages, for the shape below
+
 	ws := len(c.WS) > 0
 	reqHeaders := &extprocv3.ProcessingRequest{
 		Request:    &extprocv3.ProcessingRequest_RequestHeaders{RequestHeaders: headerMap(hdrs, len(c.ReqBody) == 0 && !ws)},

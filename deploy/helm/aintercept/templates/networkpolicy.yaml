@@ -20,6 +20,10 @@ spec:
     # Data plane: the proxied TLS port is open to the LoadBalancer / clients.
     - ports:
         - { protocol: TCP, port: 443 }
+        {{- if (.Values.override | default dict).enabled }}
+        # Override mode's listener (docs/OVERRIDE.md), for its ingress.
+        - { protocol: TCP, port: {{ include "aintercept.overridePort" . }} }
+        {{- end }}
     # The observer's HTTP port (9001: /healthz, /healthz/path, /stats) stays
     # reachable for kubelet probes and kill-switch pollers. Its ext_proc port
     # listens on localhost only: Envoy reaches it inside the pod.

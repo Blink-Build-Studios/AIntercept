@@ -21,12 +21,14 @@ import (
 	filterextprocv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/identity"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/interceptor"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/membudget"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/override"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/probe"
 )
 
@@ -70,6 +72,8 @@ type Server struct {
 	// (enforce: the request) for its credential's first lookup.
 	ids                   *identity.Cache
 	idWait, enforceIDWait time.Duration
+	// gate is override mode's org gate and alias map (nil: override is off).
+	gate *override.Gate
 
 	streamCounter    atomic.Uint64
 	undecodableCount atomic.Uint64
@@ -103,6 +107,9 @@ type Config struct {
 	Identities          *identity.Cache
 	IdentityWait        time.Duration
 	EnforceIdentityWait time.Duration
+	// Override is override mode's org gate (docs/OVERRIDE.md; nil: off). Its
+	// gate stream waits EnforceIdentityWait for a new credential's lookup.
+	Override *override.Gate
 }
 
 // New builds a Server.
@@ -137,6 +144,7 @@ func New(cfg Config) *Server {
 		ids:               cfg.Identities,
 		idWait:            cfg.IdentityWait,
 		enforceIDWait:     cfg.EnforceIdentityWait,
+		gate:              cfg.Override,
 	}
 }
 
@@ -207,6 +215,13 @@ type streamState struct {
 	// denyReason is set when enforce refused the call; it becomes the
 	// complete row's Error.
 	denyReason string
+
+	// Override mode (override.go): override marks a stream from the override
+	// listener (gate: its org gate's), alias the host the client named,
+	// orgCheck the gate's verdict on the org checkedOrg, and namedOrg the org
+	// the request named.
+	override, gate                        bool
+	alias, orgCheck, checkedOrg, namedOrg string
 }
 
 // Per-stream body buffering caps for metadata extraction.
@@ -253,6 +268,14 @@ func (srv *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) err
 		}
 	}()
 
+	if md, ok := metadata.FromIncomingContext(stream.Context()); ok {
+		switch roleOf(md) {
+		case OverrideGate:
+			return srv.processGate(stream, st)
+		case OverrideCall:
+			st.override = true
+		}
+	}
 	for first := true; ; first = false {
 		req, err := stream.Recv()
 		if first && err == nil && req.GetProtocolConfig().GetRequestBodyMode() == extprocv3ProcessingModeFullDuplex {
@@ -292,6 +315,9 @@ func (srv *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) err
 // handle extracts an observation from req, offers it to the processor
 // (non-blocking), and returns the minimal continue response for this phase.
 func (srv *Server) handle(st *streamState, req *extprocv3.ProcessingRequest) *extprocv3.ProcessingResponse {
+	if gateRefusal(st, req) {
+		return passOn(req)
+	}
 	switch v := req.Request.(type) {
 	case *extprocv3.ProcessingRequest_RequestHeaders:
 		st.ip = peerAddress(req)
@@ -335,6 +361,7 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 	// stored, only its salted hash.
 	var keyHash, keyHint, ip string
 	if dir == events.DirInbound {
+		srv.overrideRequest(st, hdrs)
 		if v := hdrs[":authority"]; v != "" {
 			st.host = v
 		}
@@ -348,7 +375,11 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		}
 		keyHash = events.HashAPIKey(hdrs, srv.keyHashSalt)
 		keyHint = events.KeyHint(hdrs, srv.keyHintPrefix, srv.keyHintSuffix)
-		ip = events.ClientIP(hdrs, srv.clientIPHeaders, st.ip)
+		trusted := srv.clientIPHeaders
+		if st.override {
+			trusted = nil // the override listener's trusted proxies decide its peer in Envoy
+		}
+		ip = events.ClientIP(hdrs, trusted, st.ip)
 		st.ip = ip
 		st.synthetic = srv.probeMarker != "" &&
 			hmac.Equal([]byte(hdrs[probe.MarkerHeader]), []byte(srv.probeMarker))
@@ -366,6 +397,7 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		if v := hdrs[":status"]; v != "" {
 			st.status = atoiSafe(v)
 		}
+		srv.overrideResponse(st, hdrs)
 		// Remember the response encoding so usage extraction can decompress.
 		for k, v := range hdrs {
 			if strings.EqualFold(k, "content-encoding") {
@@ -629,6 +661,12 @@ func (srv *Server) offer(st *streamState, e events.Event) {
 		e.TimestampNS = time.Now().UnixNano()
 	}
 	e.ObserverInstance = srv.instanceID
+	if st.alias != "" {
+		switch e.Phase {
+		case events.PhaseRequestHeaders, events.PhaseComplete, events.PhaseWSTurnStart, events.PhaseWSConnection, events.PhaseDisconnect:
+			e.Alias, e.OrgCheck = st.alias, st.orgCheck
+		}
+	}
 	if st.enforce {
 		srv.proc.OfferMust(e)
 		return

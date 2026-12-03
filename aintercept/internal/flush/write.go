@@ -106,6 +106,8 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(calls, cs, "raw_offset", "bigint", func(c *Call) *int64 { return rawNum(c.RawKey, c.RawOffset) })
 	col(calls, cs, "raw_len", "bigint", func(c *Call) *int64 { return rawNum(c.RawKey, c.RawLen) })
 	col(calls, cs, "inference", "boolean", func(c *Call) bool { return c.Inference })
+	col(calls, cs, "alias", "text", func(c *Call) *string { return str(c.R.Alias) })
+	col(calls, cs, "org_check", "text", func(c *Call) *string { return str(c.R.OrgCheck) })
 	// A start fills in nothing once there's an end; an end replaces a start, a
 	// swept end, or an earlier end, keeping the start's time if it has none,
 	// and its place in a raw file if it names none.

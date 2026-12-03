@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -208,6 +209,13 @@ type Event struct {
 	// InterceptMode is "enforce" when the call went through the enforcing
 	// ext_proc filter (a customer Interceptor could act on it); "" otherwise.
 	InterceptMode string `json:"intercept_mode,omitempty"`
+	// Alias is the override-mode alias host the call arrived through (its
+	// Host is the alias's upstream); OrgCheck the org gate's verdict
+	// (override.Check*). Both empty for transparent interception
+	// (docs/OVERRIDE.md). Set on request-header, complete, WebSocket and
+	// disconnect rows.
+	Alias    string `json:"alias,omitempty"`
+	OrgCheck string `json:"org_check,omitempty"`
 	// clientEvents are parsed from an analytics request during deferred
 	// extraction; the processor fans each out as its own row.
 	clientEvents []ClientEvent
@@ -933,4 +941,94 @@ type Verdict struct {
 	// call never went upstream, or a tool call's reply was ended with the
 	// text) or "rewritten" (the request asked the model for the text).
 	RespondMode string `json:"respond_mode,omitempty"`
+}
+
+// CredentialConflict is why a request's credential is ambiguous, or "": it
+// carries more than one credential source (Authorization, x-api-key,
+// api-key, x-goog-api-key, a `?key=` query, a session cookie), or one of them
+// repeated with different values. extractAPIKey hashes one of them by its own
+// order; the provider may authenticate with another (Anthropic prefers
+// x-api-key to a bearer), so the key hash wouldn't name the credential used.
+// pairs are the request's headers as sent, repeats included, names in any
+// case. Cookie headers are joined (HTTP/2 splits them).
+func CredentialConflict(pairs [][2]string) string {
+	values := map[string][]string{} // source -> distinct values
+	add := func(source, v string) {
+		if v = strings.TrimSpace(v); v != "" && !slices.Contains(values[source], v) {
+			values[source] = append(values[source], v)
+		}
+	}
+	var cookies []string
+	for _, p := range pairs {
+		name, v := strings.ToLower(p[0]), p[1]
+		switch name {
+		case "authorization":
+			if i := strings.IndexByte(v, ' '); i >= 0 {
+				v = v[i+1:]
+			}
+			add(name, v)
+		case "x-api-key", "api-key", "x-goog-api-key":
+			add(name, v)
+		case ":path":
+			for _, k := range queryAPIKeys(v) {
+				add("query", k)
+			}
+		case "cookie":
+			cookies = append(cookies, v)
+		}
+	}
+	for _, part := range strings.Split(strings.Join(cookies, ";"), ";") {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			continue
+		}
+		for _, name := range sessionCookies {
+			if k == name {
+				add("cookie:"+name, v)
+			} else if strings.HasPrefix(k, name+".") { // a chunk of a split session cookie
+				add("cookie:"+name, "chunked")
+			}
+		}
+	}
+	switch {
+	case len(values) > 1:
+		return "multiple_credentials"
+	case len(values) == 1:
+		for _, vs := range values {
+			if len(vs) > 1 {
+				return "multiple_credentials"
+			}
+		}
+	}
+	return ""
+}
+
+// queryAPIKeys are every credential-bearing query parameter's value in a
+// path (queryAPIKey returns the first).
+func queryAPIKeys(p string) []string {
+	q := strings.IndexByte(p, '?')
+	if q < 0 {
+		return nil
+	}
+	query := p[q+1:]
+	if h := strings.IndexByte(query, '#'); h >= 0 {
+		query = query[:h]
+	}
+	var out []string
+	for _, part := range strings.Split(query, "&") {
+		name, value, hasValue := strings.Cut(part, "=")
+		if !hasValue || value == "" {
+			continue
+		}
+		if decoded, err := url.QueryUnescape(name); err == nil {
+			name = decoded
+		}
+		if _, bad := sensitiveQueryParams[strings.ToLower(name)]; bad {
+			if decoded, err := url.QueryUnescape(value); err == nil {
+				value = decoded
+			}
+			out = append(out, value)
+		}
+	}
+	return out
 }

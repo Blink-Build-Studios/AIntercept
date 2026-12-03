@@ -114,6 +114,12 @@ type Request struct {
 	ClientVersion string `parquet:"client_version,optional"`
 	HiddenKind    string `parquet:"hidden_kind,optional"`
 	ExtJSON       string `parquet:"ext_json,optional"`
+
+	// Alias is the override-mode alias host the call came through (Host is
+	// its upstream), OrgCheck the org gate's verdict; both empty for
+	// transparent interception (docs/OVERRIDE.md).
+	Alias    string `parquet:"alias,optional"`
+	OrgCheck string `parquet:"org_check,optional"`
 }
 
 // Event is one analytics event a client reported. Fact table.
@@ -196,6 +202,9 @@ type Pending struct {
 	RequestID       string `parquet:"request_id,optional"`
 	ContentEncoding string `parquet:"content_encoding,optional"`
 	ProviderJSON    string `parquet:"provider_json,optional"` // allowlisted response header values
+	// Override mode: the alias and the org check, from the request's headers row.
+	Alias    string `parquet:"alias,optional"`
+	OrgCheck string `parquet:"org_check,optional"`
 }
 
 // RequestFrom builds a request row from a transaction's ending row, filling
@@ -218,6 +227,7 @@ func RequestFrom(e *events.Event, p *Pending, file string) Request {
 	r.Status = firstNZ(int64(e.Status), r.Status)
 	r.Synthetic = e.Synthetic || r.Synthetic
 	r.IP, r.KeyHash, r.KeyHint = firstStr(e.IP, r.IP), firstStr(e.KeyHash, r.KeyHash), firstStr(e.KeyHint, r.KeyHint)
+	r.Alias, r.OrgCheck = firstStr(e.Alias, r.Alias), firstStr(e.OrgCheck, r.OrgCheck)
 	r.Error = e.Error
 	if len(e.Client) > 0 {
 		SetClient(&r, e.Client)
@@ -269,7 +279,7 @@ func RequestFromPending(p *Pending) Request {
 		Host: p.Host, Method: p.Method, Path: p.Path, Status: p.Status, Synthetic: p.Synthetic,
 		IP: p.IP, KeyHash: p.KeyHash, KeyHint: p.KeyHint,
 		RequestBytes: p.RequestBytes, ResponseBytes: p.ResponseBytes, RequestID: p.RequestID,
-		EndNS: p.EndNS, Error: p.Error,
+		EndNS: p.EndNS, Error: p.Error, Alias: p.Alias, OrgCheck: p.OrgCheck,
 	}
 	if p.EndFile != "" {
 		r.SourceFile = p.EndFile

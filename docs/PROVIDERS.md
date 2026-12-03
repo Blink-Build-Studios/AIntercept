@@ -294,6 +294,16 @@ endpoint's own call is a corpus case (`anthropic/claude-code/account-profile`,
 response. Add the provider's row to the table above and to
 `docs/harness-parity.md`.
 
+**Override mode's org gate** (`aintercept/internal/override`,
+docs/OVERRIDE.md): when the provider's credentials belong to organizations,
+add its host to `providerOf` and `namedOrg` (the header a request names its
+org in), its confirmed memberships to `Gate.memberships` (from its resolver's
+`Owner`, or a response header in `events.ProviderOrgID`), and its list to the
+chart (`override.organizations`, the `$providers` map in
+`aintercept.overrideAliases`). Tests: `override/gate_test.go`, a case per
+decision; a provider with no organizations needs nothing (its alias's calls
+are `unknown`).
+
 ## 4. Parsing and metadata (`aintercept/internal/events`)
 
 | Where | What to add | Test |

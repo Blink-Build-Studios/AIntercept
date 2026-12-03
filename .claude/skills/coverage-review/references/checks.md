@@ -181,6 +181,35 @@ grep -n "case r.Kind ==" aintercept/internal/flush/flush.go
 Report a gap only when it mattered to this run's findings, or a check keeps
 working around it, not every time.
 
+## C9. Override aliases' org checks
+
+**Goal:** who uses the override aliases (docs/OVERRIDE.md), and the calls the
+org gate couldn't check. Only if this build has `calls.alias` (`schema` lists
+it) and the deployment has override on.
+
+```sql
+SELECT alias, host, org_check, count(*) calls, count(DISTINCT key_hash) creds
+FROM calls WHERE start_ns >= $NOW - 86400e9 AND alias IS NOT NULL
+GROUP BY 1, 2, 3 ORDER BY calls DESC;
+```
+
+The `unknown` calls by credential type (an unknown credential is how a foreign
+one whose org is never learned shows up):
+
+```sql
+SELECT coalesce(cr.credential_type, 'none') credential_type, c.alias, count(*) calls, count(DISTINCT c.key_hash) creds
+FROM calls c LEFT JOIN credentials cr USING (key_hash)
+WHERE c.start_ns >= $NOW - 86400e9 AND c.org_check = 'unknown'
+GROUP BY 1, 2 ORDER BY calls DESC;
+```
+
+- **Signal:** `unknown` volume growing, or a credential type that stays
+  `unknown` across days (no lookup and no org header: never checked);
+  `mismatch` at all; `skipped` (the gate didn't answer: the observer was slow
+  or down); `denied` from a credential type that was allowed before.
+- **Noise:** a credential's first call on each pod (`unknown` once per pod);
+  Gemini and catch-all aliases, which are always `unknown`.
+
 ## Changes
 
 (The retrospective adds lines here: date, the check, what changed, why.)

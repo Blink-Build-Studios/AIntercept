@@ -54,7 +54,16 @@ type Request struct {
 	Body     string `json:"body,omitempty"` // the body's file
 	// Chunks are the body's chunk sizes as sent (the replay sends the same cuts).
 	Chunks []int `json:"chunks,omitempty"`
+	// Override mode (docs/OVERRIDE.md): a call that came through an alias
+	// host has a stand-in alias (OverrideAlias; the real one is the
+	// deployment's) and the org gate's verdict. Host is the upstream. The
+	// replay sends it through the override path.
+	Alias    string `json:"alias,omitempty"`
+	OrgCheck string `json:"org_check,omitempty"`
 }
+
+// OverrideAlias stands in for a captured call's alias host.
+const OverrideAlias = "override.example.com"
 
 // Credential kinds.
 const (

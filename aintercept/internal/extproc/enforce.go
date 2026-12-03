@@ -4,12 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"maps"
-	"slices"
 
-	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
-	typev3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/convo"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
@@ -133,6 +129,9 @@ func (srv *Server) processEnforce(stream extprocv3.ExternalProcessor_ProcessServ
 }
 
 func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingRequest) []*extprocv3.ProcessingResponse {
+	if gateRefusal(st, req) {
+		return []*extprocv3.ProcessingResponse{passOn(req)}
+	}
 	e := st.enf
 	switch v := req.Request.(type) {
 	case *extprocv3.ProcessingRequest_RequestHeaders:
@@ -442,23 +441,11 @@ func (srv *Server) deny(st *streamState, d interceptor.Decision) []*extprocv3.Pr
 	st.status = dn.wireStatus()
 	st.denyReason = denyReason(d, dn)
 	srv.emitComplete(st)
-	var set []*corev3.HeaderValueOption
-	h := dn.headers()
-	for _, k := range slices.Sorted(maps.Keys(h)) {
-		set = append(set, &corev3.HeaderValueOption{Header: &corev3.HeaderValue{Key: k, RawValue: []byte(h[k])}})
-	}
 	details := "aintercept_interceptor_deny"
 	if d.Action == interceptor.Refuse {
 		details = "aintercept_interceptor_error"
 	}
-	return []*extprocv3.ProcessingResponse{{
-		Response: &extprocv3.ProcessingResponse_ImmediateResponse{ImmediateResponse: &extprocv3.ImmediateResponse{
-			Status:  &typev3.HttpStatus{Code: typev3.StatusCode(dn.wireStatus())},
-			Headers: &extprocv3.HeaderMutation{SetHeaders: set},
-			Body:    dn.body(),
-			Details: details,
-		}},
-	}}
+	return []*extprocv3.ProcessingResponse{refusal(dn, details)}
 }
 
 // denyReason is the call's record of why it was refused.

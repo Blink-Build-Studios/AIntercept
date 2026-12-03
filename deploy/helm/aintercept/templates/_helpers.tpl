@@ -327,17 +327,18 @@ requests on to its upstream. Takes (dict "root" $ "host" <host>).
 {{/*
 A virtual host's routes to one upstream ({cluster, ws}): WebSocket upgrades to
 the ws cluster (HTTP/1.1 upstream; none when ws is empty), everything else to
-cluster, streaming (no timeout, 300 s idle), as the dedicated routes do.
+cluster, streaming (no timeout, 300 s idle), as the dedicated routes do. With
+rewrite (override mode's aliases), :authority becomes that host upstream.
 */}}
 {{- define "aintercept.upstreamRoutes" -}}
 {{- if .ws }}
 - match:
     prefix: "/"
     headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-  route: { cluster: {{ .ws }}, timeout: 0s, idle_timeout: 300s }
+  route: { cluster: {{ .ws }}, timeout: 0s, idle_timeout: 300s{{ with .rewrite }}, host_rewrite_literal: {{ . | quote }}{{ end }} }
 {{- end }}
 - match: { prefix: "/" }
-  route: { cluster: {{ .cluster }}, timeout: 0s, idle_timeout: 300s }
+  route: { cluster: {{ .cluster }}, timeout: 0s, idle_timeout: 300s{{ with .rewrite }}, host_rewrite_literal: {{ . | quote }}{{ end }} }
 {{- end -}}
 
 {{/*
@@ -439,6 +440,9 @@ runtime failure in-cluster.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- if (.Values.override | default dict).enabled -}}
+{{- $_ := include "aintercept.overrideAliases" . -}}
+{{- end -}}
 {{- if not .Values.objectStore.bucket -}}
 {{- fail "objectStore.bucket is required" -}}
 {{- end -}}
@@ -486,7 +490,8 @@ the cluster; nothing to set here) or IRSA (serviceAccount.roleArn). */ -}}
 Enforced routes for one virtual host (interceptor.enforce): for each path
 prefix in scope (the whole host when no paths are listed), a WebSocket upgrade
 route and a default route through the enforcing filter, ahead of the host's
-observe routes. Empty when the host isn't in an enforce scope.
+observe routes. Empty when the host isn't in an enforce scope. With rewrite
+(an override alias of the host), :authority becomes the host upstream.
 */}}
 {{- define "aintercept.enforceRoutes" -}}
 {{- $root := . -}}
@@ -497,7 +502,7 @@ observe routes. Empty when the host isn't in an enforce scope.
 - match:
     prefix: {{ . | quote }}
     headers: [{ name: upgrade, string_match: { exact: websocket, ignore_case: true } }]
-  route: { cluster: {{ $root.ws }}, timeout: 0s, idle_timeout: 300s }
+  route: { cluster: {{ $root.ws }}, timeout: 0s, idle_timeout: 300s{{ with $root.rewrite }}, host_rewrite_literal: {{ . | quote }}{{ end }} }
   typed_per_filter_config:
     envoy.filters.http.ext_proc:
       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
@@ -507,7 +512,7 @@ observe routes. Empty when the host isn't in an enforce scope.
       overrides: {}
 {{- end }}
 - match: { prefix: {{ . | quote }} }
-  route: { cluster: {{ $root.cluster }}, timeout: 0s, idle_timeout: 300s }
+  route: { cluster: {{ $root.cluster }}, timeout: 0s, idle_timeout: 300s{{ with $root.rewrite }}, host_rewrite_literal: {{ . | quote }}{{ end }} }
   typed_per_filter_config:
     envoy.filters.http.ext_proc:
       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
@@ -519,3 +524,314 @@ observe routes. Empty when the host isn't in an enforce scope.
 {{- end }}
 {{- end }}
 {{- end }}
+
+
+{{/*
+Override mode (docs/OVERRIDE.md): override.aliases as a JSON list of {host,
+upstream, name, cluster, ws, provider}: each alias host trimmed and
+lowercased, its upstream's clusters (aintercept.upstreamFor), its virtual
+host's name, and the provider whose organizations gate it ("" for one that
+names none). Fails with the reason on what the chart refuses: an alias that
+isn't a hostname, or is an intercepted host, or is listed twice; an upstream
+that isn't an interception.allowlist host; organizations and
+allowAnyOrganization both or neither; an alias whose provider has no
+organizations listed; a trusted proxy that isn't a CIDR.
+*/}}
+{{- define "aintercept.overrideAliases" -}}
+{{- $o := .Values.override -}}
+{{- $allow := include "aintercept.allowlist" . | fromJsonArray -}}
+{{- $dedicated := include "aintercept.dedicatedUpstreams" . | fromJson -}}
+{{- $orgs := $o.organizations | default dict -}}
+{{- $n := 0 -}}
+{{- range $p, $l := $orgs -}}
+{{- if not (has $p (list "anthropic" "openai" "chatgpt")) -}}
+{{- fail (printf "override.organizations.%s: the providers with organizations are anthropic, openai and chatgpt" $p) -}}
+{{- end -}}
+{{- $n = add $n (len ($l | default list)) -}}
+{{- end -}}
+{{- if and (eq (int $n) 0) (not $o.allowAnyOrganization) -}}
+{{- fail "override.enabled with no override.organizations needs override.allowAnyOrganization=true: a public alias with no org gate is an open relay that records anyone's traffic. List your organizations, or set allowAnyOrganization deliberately" -}}
+{{- end -}}
+{{- if and (gt (int $n) 0) $o.allowAnyOrganization -}}
+{{- fail "override: organizations or allowAnyOrganization, not both" -}}
+{{- end -}}
+{{- if not $o.aliases -}}
+{{- fail "override.enabled needs override.aliases (alias host -> upstream host)" -}}
+{{- end -}}
+{{- range ($o.trustedProxies | default list) -}}
+{{- $c := toString . -}}
+{{- $bad := printf "override.trustedProxies: %q isn't a CIDR (an IPv4 address/0-32, or IPv6/0-128, e.g. 10.0.0.0/8)" $c -}}
+{{- if regexMatch "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$" $c -}}
+{{- $parts := splitList "/" $c -}}
+{{- if gt (atoi (last $parts)) 32 -}}{{- fail $bad -}}{{- end -}}
+{{- range splitList "." (first $parts) -}}
+{{- if gt (atoi .) 255 -}}{{- fail $bad -}}{{- end -}}
+{{- end -}}
+{{- else if regexMatch "^[0-9a-fA-F:]*:[0-9a-fA-F:]*(:[0-9]{1,3}(\\.[0-9]{1,3}){3})?/[0-9]{1,3}$" $c -}}
+{{- if gt (atoi (last (splitList "/" $c))) 128 -}}{{- fail $bad -}}{{- end -}}
+{{- else -}}
+{{- fail $bad -}}
+{{- end -}}
+{{- end -}}
+{{- $port := include "aintercept.overridePort" $ | int -}}
+{{- if or (lt $port 1) (gt $port 65535) (has $port (list 443 9000 9001 9901)) -}}
+{{- fail (printf "override.listener.port %d: it must be 1-65535 and not a port the Envoy pod already uses (443 Envoy's interception listener, 9901 its admin, 9000 and 9001 the observer's)" $port) -}}
+{{- end -}}
+{{- $providers := dict "api.anthropic.com" "anthropic" "api.openai.com" "openai" "chatgpt.com" "chatgpt" -}}
+{{- $out := list -}}
+{{- $seen := list -}}
+{{- range $o.aliases -}}
+{{- $h := trim (toString .host) | lower -}}
+{{- $u := trim (toString .upstream) | lower -}}
+{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $h) -}}
+{{- fail (printf "override.aliases: %q isn't a hostname" $h) -}}
+{{- end -}}
+{{- if has $h $seen -}}
+{{- fail (printf "override.aliases: %q is listed more than once" $h) -}}
+{{- end -}}
+{{- $seen = append $seen $h -}}
+{{- $intercepted := or (has $h $allow) (hasKey $dedicated $h) -}}
+{{- range $allow -}}
+{{- if and (hasPrefix "*." .) (hasSuffix (trimPrefix "*" .) $h) -}}
+{{- $intercepted = true -}}
+{{- end -}}
+{{- end -}}
+{{- if $intercepted -}}
+{{- fail (printf "override.aliases: %q is an intercepted host (interception.allowlist): an alias is your own hostname, mapped to one" $h) -}}
+{{- end -}}
+{{- if hasPrefix "*." $u -}}
+{{- fail (printf "override.aliases: %q's upstream %q isn't a host: name one host the wildcard covers, and allowlist it" $h $u) -}}
+{{- end -}}
+{{- if not (has $u $allow) -}}
+{{- fail (printf "override.aliases: %q's upstream %q isn't in interception.allowlist: an alias goes to an intercepted host's own routes" $h $u) -}}
+{{- end -}}
+{{- $p := get $providers $u | default "" -}}
+{{- if and $p (not $o.allowAnyOrganization) (not (get $orgs $p)) -}}
+{{- fail (printf "override.aliases: %q goes to %s, but override.organizations.%s is empty: every credential of it would be refused once known. List its organizations" $h $u $p) -}}
+{{- end -}}
+{{- $up := include "aintercept.upstreamFor" (dict "root" $ "host" $u) | fromJson -}}
+{{- $out = append $out (dict "host" $h "upstream" $u "name" (printf "override_%s" (regexReplaceAll "[^a-z0-9]" $h "_")) "cluster" $up.cluster "ws" $up.ws "provider" $p) -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end -}}
+
+{{/*
+The override listener's HTTP connection manager: (dict "root" $ "trusted"
+bool). trusted: the filter chain for override.trustedProxies, whose client IP
+comes from override.clientIPHeader (Envoy's original-IP detection); otherwise
+the client is the connection's own address and the header is stripped before
+anything reads it.
+
+Its filters: the ingress's headers off; the org gate (an ext_proc filter that
+blocks on the request headers alone and fails open; none with
+allowAnyOrganization); the transparent listener's observing filter (and
+enforcing one), their gRPC metadata naming the stream override's; the dynamic
+forward proxy; the router. The gate's verdict reaches the call's stream in
+x-aintercept-* request headers: a client's copy is stripped first, and both
+are removed before upstream.
+*/}}
+{{- define "aintercept.overrideHCM" -}}
+{{- $root := .root -}}
+{{- $o := $root.Values.override -}}
+{{- $aliases := include "aintercept.overrideAliases" $root | fromJsonArray -}}
+{{- $ipHeader := $o.clientIPHeader | default "cf-connecting-ip" | lower -}}
+{{- $lookup := $root.Values.observer.identityLookup | default dict -}}
+{{- $wait := (hasKey $lookup "enforceMaxWaitMs" | ternary $lookup.enforceMaxWaitMs 300) | int -}}
+- name: envoy.filters.network.http_connection_manager
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+    stat_prefix: ingress_override
+    codec_type: AUTO
+    generate_request_id: false
+    server_header_transformation: PASS_THROUGH
+    stream_idle_timeout: 300s
+    # An alias's Host may carry the listener's port; the virtual hosts match
+    # the bare host. Every upstream is TLS, so :scheme is https from here on.
+    strip_any_host_port: true
+    scheme_header_transformation: { scheme_to_overwrite: https }
+    http2_protocol_options: { allow_connect: true }
+    upgrade_configs:
+      - upgrade_type: websocket
+{{- if .trusted }}
+    # A trusted proxy's peer: the client is the one it names.
+    use_remote_address: false
+    original_ip_detection_extensions:
+{{- if eq $ipHeader "x-forwarded-for" }}
+      - name: envoy.extensions.http.original_ip_detection.xff
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.http.original_ip_detection.xff.v3.XffConfig
+          xff_num_trusted_hops: 0
+{{- else }}
+      - name: envoy.extensions.http.original_ip_detection.custom_header
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.http.original_ip_detection.custom_header.v3.CustomHeaderConfig
+          header_name: {{ $ipHeader | quote }}
+{{- end }}
+{{- else }}
+    # Any other peer: the client is the connection's own address.
+    use_remote_address: true
+{{- end }}
+    early_header_mutation_extensions:
+      - name: envoy.http.early_header_mutation.header_mutation
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
+          mutations:
+            # The gate's verdict comes only from the gate.
+            - remove_on_match: { key_matcher: { prefix: "x-aintercept-" } }
+{{- if not .trusted }}
+            # A client IP only a trusted proxy may name.
+            - remove: {{ $ipHeader | quote }}
+{{- end }}
+    access_log:
+      - name: envoy.access_loggers.stdout
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+          log_format:
+            text_format_source:
+              inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %PATH(WQ:ORIG_OR_PATH)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% %RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)% \"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\" \"%REQ(USER-AGENT)%\" \"%REQ(X-REQUEST-ID)%\" \"%REQ(:AUTHORITY)%\" \"%UPSTREAM_HOST%\"\n"
+    http_filters:
+      # The ingress's own headers, gone before the observer and the upstream
+      # see the request (Envoy has read the client IP from them already).
+      - name: aintercept.ingress_headers
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+          mutations:
+            request_mutations:
+              - remove: {{ $ipHeader | quote }}
+{{- range ($o.ingressHeaders | default list) }}
+{{- if ne (lower .) $ipHeader }}
+              - remove: {{ lower . | quote }}
+{{- end }}
+{{- end }}
+{{- range ($o.ingressHeaderPrefixes | default list) }}
+              - remove_on_match: { key_matcher: { prefix: {{ lower . | quote }} } }
+{{- end }}
+{{- if not $o.allowAnyOrganization }}
+      # The org gate (docs/OVERRIDE.md): request headers only, blocking, so a
+      # credential from another organization is refused before the call goes
+      # upstream. It waits up to observer.identityLookup.enforceMaxWaitMs for a
+      # new credential's lookup, as an enforced call does; Envoy gives it that
+      # plus 500 ms (at least the observing filter's 1 s) and then, like
+      # observe mode, lets the call through: an observer outage never blocks
+      # an alias (the call is recorded org_check: skipped when it's recorded).
+      - name: aintercept.org_gate
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+          failure_mode_allow: true
+          message_timeout: {{ printf "%gs" (divf (max 1000 (add $wait 500)) 1000) }}
+          processing_mode:
+            request_header_mode: SEND
+            response_header_mode: SKIP
+            request_body_mode: NONE
+            response_body_mode: NONE
+            request_trailer_mode: SKIP
+            response_trailer_mode: SKIP
+          request_attributes: ["source.address"]
+          grpc_service:
+            envoy_grpc:
+              cluster_name: observer
+            initial_metadata:
+              - { key: x-aintercept-override, value: gate }
+{{- end }}
+      # The transparent listener's observing filter, its streams marked as
+      # override's: the observer records each call as its upstream's.
+      - name: envoy.filters.http.ext_proc
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+          observability_mode: true
+          failure_mode_allow: true
+          processing_mode:
+            request_header_mode: SEND
+            response_header_mode: SEND
+            request_body_mode: STREAMED
+            response_body_mode: STREAMED
+            request_trailer_mode: SKIP
+            response_trailer_mode: SKIP
+          request_attributes: ["source.address"]
+          grpc_service:
+            envoy_grpc:
+              cluster_name: observer
+            timeout: 1s
+            initial_metadata:
+              - { key: x-aintercept-override, value: call }
+{{- if ($root.Values.interceptor | default dict).enforce }}
+      # Enforce, exactly as on the transparent listener.
+      - name: aintercept.enforce
+        disabled: true
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+          failure_mode_allow: false
+          message_timeout: 30s
+          processing_mode:
+            request_header_mode: SEND
+            response_header_mode: SEND
+            request_body_mode: FULL_DUPLEX_STREAMED
+            response_body_mode: FULL_DUPLEX_STREAMED
+            request_trailer_mode: SEND
+            response_trailer_mode: SEND
+          request_attributes: ["source.address"]
+          grpc_service:
+            envoy_grpc:
+              cluster_name: observer
+            initial_metadata:
+              - { key: x-aintercept-override, value: call }
+{{- end }}
+      - name: envoy.filters.http.dynamic_forward_proxy
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.dynamic_forward_proxy.v3.FilterConfig
+          dns_cache_config: *dfp_cache
+      - name: envoy.filters.http.router
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+          suppress_envoy_headers: true
+    route_config:
+      name: override_route
+      response_headers_to_remove: ["alt-svc"]
+      # The gate's verdict, Envoy's own forwarding headers: the provider sees
+      # the request as the client sent it.
+      request_headers_to_remove: ["x-aintercept-org-check", "x-aintercept-org", "x-forwarded-proto", "x-forwarded-for", "x-envoy-internal", "x-envoy-external-address"]
+      virtual_hosts:
+{{- range $a := $aliases }}
+        # {{ $a.host }} -> {{ $a.upstream }}: the upstream's own routes and
+        # clusters, :authority rewritten (the dynamic forward proxy resolves
+        # the rewritten host for a catch-all upstream).
+        - name: {{ $a.name }}
+          domains: [{{ $a.host | quote }}]
+{{- if eq $a.cluster "upstream_dynamic" }}
+          typed_per_filter_config:
+            envoy.filters.http.dynamic_forward_proxy:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.dynamic_forward_proxy.v3.PerRouteConfig
+              host_rewrite_literal: {{ $a.upstream | quote }}
+{{- end }}
+          routes:
+{{- include "aintercept.enforceRoutes" (dict "host" $a.upstream "cluster" $a.cluster "ws" $a.ws "rewrite" $a.upstream "values" $root.Values) | nindent 12 }}
+            {{- include "aintercept.upstreamRoutes" (dict "cluster" $a.cluster "ws" $a.ws "rewrite" $a.upstream) | trim | nindent 12 }}
+{{- end }}
+        # Any other Host: Envoy's own 404, never forwarded and never observed
+        # (a public listener gets scanned).
+        - name: override_unknown_host
+          domains: ["*"]
+          typed_per_filter_config:
+            envoy.filters.http.ext_proc:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+              disabled: true
+{{- if not $o.allowAnyOrganization }}
+            aintercept.org_gate:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+              disabled: true
+{{- end }}
+          routes:
+            - match: { prefix: "/" }
+              direct_response: { status: 404 }
+{{- end -}}
+
+
+{{/* The override listener's port (override.listener.port, default 8080). */}}
+{{- define "aintercept.overridePort" -}}
+{{- ((.Values.override | default dict).listener | default dict).port | default 8080 | int -}}
+{{- end -}}
+
+{{/* The override listener's TLS Secret ("": plain HTTP; a missing tls block is plain). */}}
+{{- define "aintercept.overrideTLSSecret" -}}
+{{- (((.Values.override | default dict).listener | default dict).tls | default dict).secretName | default "" -}}
+{{- end -}}

@@ -147,6 +147,70 @@ interception:
   # production.
   requireNameConstraints: false
 
+# ── Override mode (docs/OVERRIDE.md) ─────────────────────────────────────────
+# Clients opt in by setting a base URL (ANTHROPIC_BASE_URL, OPENAI_BASE_URL,
+# …) to an alias host, which Envoy maps to its upstream: the same capture,
+# identity lookup, endpoint catalog, sampling, Interceptor callbacks and
+# enforcement as transparent interception, with nothing to install on the
+# client. A separate listener; the transparent one is unchanged.
+#
+# An alias is a public endpoint that forwards whatever it receives with the
+# caller's own credential, and records it as any intercepted call. The org
+# gate is what limits it to your organizations: a call whose credential the
+# provider places in an organization outside the lists below is refused (403,
+# in the provider's own error shape). A credential not yet known is allowed
+# and recorded org_check: unknown. The gate fails open, as observe mode does:
+# while the observer is down or slow, an alias passes calls unchecked, so
+# keep network-level controls (the ingress's rate limits, WAF) on it.
+override:
+  enabled: false
+  # Alias host -> upstream host. The upstream must be an interception.allowlist
+  # entry (a host, not a wildcard); it's served by its own routes and clusters,
+  # dedicated or the catch-all's. Aliases are unique, and none is an
+  # intercepted host.
+  #   - { host: claude.example.com, upstream: api.anthropic.com }
+  #   - { host: openai.example.com, upstream: api.openai.com }
+  #   - { host: codex.example.com, upstream: chatgpt.com }
+  aliases: []
+  # The organizations whose credentials may use the aliases: Anthropic
+  # organization IDs (anthropic-organization-id), OpenAI organization IDs
+  # (openai-organization), ChatGPT workspace (account) IDs (chatgpt-account-id).
+  # An alias to api.anthropic.com, api.openai.com or chatgpt.com needs its
+  # provider's list. Other upstreams (Gemini, catch-all hosts) name no
+  # organization: their calls are always unknown, and allowed.
+  organizations:
+    anthropic: []
+    openai: []
+    chatgpt: []
+  # No organizations at all: required to be set deliberately, since a public
+  # alias with no org gate is an open relay that records anyone's traffic.
+  # Every call is then recorded org_check: unchecked. Not with organizations.
+  allowAnyOrganization: false
+  listener:
+    # Plain HTTP behind a TLS-terminating ingress (a Cloudflare tunnel, a
+    # load balancer)...
+    port: 8080
+    # ...or TLS here, from a kubernetes.io/tls Secret (e.g. cert-manager's),
+    # mounted into Envoy: its certificate must cover every alias.
+    tls:
+      secretName: ""
+  # The ingress in front, by the CIDRs it connects from (e.g. the cloudflared
+  # pods' range). Only a peer in these may say who the client is, in
+  # clientIPHeader (Envoy's original-IP detection; x-forwarded-for uses its
+  # last entry). From any other peer the header is stripped and the client is
+  # the connection's own address. Empty: every client is its connection's.
+  trustedProxies: []
+  clientIPHeader: cf-connecting-ip
+  # The ingress's own request headers, removed before the observer and the
+  # upstream, so the provider sees the request as the client sent it (exact
+  # names, and prefixes). clientIPHeader is always removed too.
+  ingressHeaders: ["x-forwarded-for", "x-forwarded-host", "x-forwarded-port", "x-real-ip", "forwarded", "cdn-loop", "true-client-ip"]
+  ingressHeaderPrefixes: ["cf-"]
+  # The Service the ingress reaches the listener on (envoy-override).
+  service:
+    type: ClusterIP
+    annotations: {}
+
 # ── Object store (telemetry sink) ─────────────────────────────────────────────
 objectStore:
   bucket: ""              # S3 bucket / DO Space name (required)
