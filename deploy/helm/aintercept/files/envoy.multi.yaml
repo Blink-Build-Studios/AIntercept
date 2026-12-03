@@ -278,6 +278,7 @@ static_resources:
 
 {{- if (.Values.override | default dict).enabled }}
 {{- $o := .Values.override }}
+{{- $tlsSecret := include "aintercept.overrideTLSSecret" . }}
 
     # Override mode (docs/OVERRIDE.md): clients that set their base URL to an
     # alias host. One virtual host per alias (aintercept.overrideAliases), to
@@ -288,7 +289,7 @@ static_resources:
     # peer is the client.
     - name: override_listener
       address:
-        socket_address: { address: 0.0.0.0, port_value: {{ $o.listener.port | int }} }
+        socket_address: { address: 0.0.0.0, port_value: {{ include "aintercept.overridePort" . }} }
       filter_chains:
 {{- range $trusted := ternary (list true false) (list false) (not (empty $o.trustedProxies)) }}
         - {{- if $trusted }}
@@ -299,7 +300,7 @@ static_resources:
               - { address_prefix: {{ first $cidr | quote }}, prefix_len: {{ last $cidr | int }} }
 {{- end }}
 {{- end }}
-{{- if $o.listener.tls.secretName }}
+{{- if $tlsSecret }}
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:

@@ -15,7 +15,7 @@
 //   - Allowed only when it's in the list and the provider confirmed it for
 //     the credential: Anthropic, the identity lookup's org; ChatGPT, the
 //     accounts its resolver's response lists; any provider, the org its
-//     response header named for an earlier call with the credential
+//     response header named for an earlier, successful call with the credential
 //     (anthropic-organization-id; openai-organization, which for a call that
 //     named no org is the credential's default).
 //   - Unknown (allowed, and recorded) otherwise: memberships not yet known,
@@ -265,9 +265,11 @@ func (g *Gate) memberships(keyHash, p string) memberships {
 }
 
 // Learn learns from a response to a call with the credential: the org the
-// provider's header named (respOrg), for a request with these (raw) headers.
-func (g *Gate) Learn(keyHash, host string, reqHdrs map[string]string, respOrg string) {
-	if g == nil || keyHash == "" || respOrg == "" {
+// provider's header named (respOrg), for a request with these (raw) headers,
+// answered with status. Only a success (2xx) is the provider vouching for
+// the credential: an error's header confirms nothing.
+func (g *Gate) Learn(keyHash, host string, reqHdrs map[string]string, respOrg string, status int) {
+	if g == nil || keyHash == "" || respOrg == "" || status < 200 || status > 299 {
 		return
 	}
 	p := providerOf(host)

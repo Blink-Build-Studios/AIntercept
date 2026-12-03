@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Override mode (docs/OVERRIDE.md): clients opt in by setting a base URL to
@@ -23,6 +25,16 @@ func overrideSet(t *testing.T, extra ...string) []string {
 		"override.aliases[1].upstream=new.example.com",
 		"override.organizations.anthropic[0]=org-1",
 	}, extra...)
+}
+
+// envoyConfigOf is the Envoy config in rendered objects.
+func envoyConfigOf(t *testing.T, docs []map[string]any) map[string]any {
+	t.Helper()
+	var cfg map[string]any
+	if err := yaml.Unmarshal([]byte(get(find(docs, "ConfigMap", "envoy-config"), "data", "envoy.yaml").(string)), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
 }
 
 // overrideListener is the rendered override listener, or nil.
@@ -369,6 +381,30 @@ func TestOverrideGuards(t *testing.T) {
 		"a trusted proxy that isn't a CIDR": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
 			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
 			"override.trustedProxies[0]=cloudflared"}, "CIDR"},
+		"an IPv4 prefix over 32": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.trustedProxies[0]=10.0.0.0/33"}, "CIDR"},
+		"an IPv4 octet over 255": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.trustedProxies[0]=10.0.0.256/32"}, "CIDR"},
+		"an IPv6 prefix over 128": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.trustedProxies[0]=fd00::/129"}, "CIDR"},
+		"the listener on Envoy's TLS port": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.listener.port=443"}, "override.listener.port"},
+		"the listener on Envoy's admin port": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.listener.port=9901"}, "override.listener.port"},
+		"the listener on the observer's port": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.listener.port=9001"}, "override.listener.port"},
+		"the listener on the observer's gRPC port": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.listener.port=9000"}, "override.listener.port"},
+		"a port out of range": {[]string{"override.enabled=true", "override.allowAnyOrganization=true",
+			"override.aliases[0].host=a.example.com", "override.aliases[0].upstream=api.anthropic.com",
+			"override.listener.port=70000"}, "override.listener.port"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := renderFails(t, c.set...)
@@ -376,5 +412,30 @@ func TestOverrideGuards(t *testing.T) {
 				t.Errorf("failure %q doesn't say %q", strings.TrimSpace(out), c.want)
 			}
 		})
+	}
+}
+
+// Trusted proxies take IPv4 and IPv6 CIDRs, IPv4-mapped IPv6 among them.
+func TestOverrideTrustedProxyCIDRs(t *testing.T) {
+	for _, cidr := range []string{"10.0.0.0/8", "0.0.0.0/0", "fd00::/8", "2001:db8::/32", "::ffff:10.0.0.0/104", "::/0", "192.0.2.1/32"} {
+		l := overrideListener(envoyConfig(t, overrideSet(t, "override.trustedProxies[0]="+cidr)...))
+		if l == nil {
+			t.Errorf("%s: no listener", cidr)
+		}
+	}
+}
+
+// Without a listener block, or without its tls block, the listener is plain
+// HTTP on 8080.
+func TestOverrideListenerDefaults(t *testing.T) {
+	for _, set := range [][]string{{"override.listener.tls=null"}, {"override.listener=null"}} {
+		docs := render(t, overrideSet(t, set...)...)
+		l := overrideListener(envoyConfigOf(t, docs))
+		if l == nil || get(l, "address", "socket_address", "port_value") != 8080 || get(l, "filter_chains", "0", "transport_socket") != nil {
+			t.Errorf("%v: listener %v", set, get(l, "address"))
+		}
+		if svc := find(docs, "Service", "envoy-override"); get(svc, "spec", "ports", "0", "port") != 8080 {
+			t.Errorf("%v: Service %v", set, svc)
+		}
 	}
 }

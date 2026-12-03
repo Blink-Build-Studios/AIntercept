@@ -95,6 +95,14 @@ func (srv *Server) gateDecide(st *streamState, req *extprocv3.ProcessingRequest,
 		return continueRequestHeaders() // not an alias: Envoy answers 404
 	}
 	keyHash := events.HashAPIKey(hdrs, srv.keyHashSalt)
+	// More than one credential, or one repeated with different values: the
+	// provider may authenticate with another than the key hash names
+	// (Anthropic prefers x-api-key to a bearer), so it's refused, from every
+	// value Envoy passed, not the flattened map's.
+	if why := events.CredentialConflict(headerPairs(h)); why != "" {
+		return srv.gateRefuse(st, req, h, override.Verdict{Check: override.CheckDenied}, why,
+			"This endpoint accepts one credential per request.")
+	}
 	if keyHash != "" && srv.ids != nil {
 		srv.ids.Begin(keyHash, events.KeyHint(hdrs, srv.keyHintPrefix, srv.keyHintSuffix), upstream, hdrs).Wait(srv.enforceIDWait)
 	}
@@ -114,14 +122,20 @@ func (srv *Server) gateDecide(st *streamState, req *extprocv3.ProcessingRequest,
 		return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: &extprocv3.HeadersResponse{
 			Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{SetHeaders: set}}}}}
 	}
-	// Refused: the call is recorded here (its own streams never see it), as
-	// enforce records a refused call. The Interceptor hears of it only in its
-	// record (OnCallComplete), as for an enforced refusal.
+	return srv.gateRefuse(st, req, h, v, "organization_not_allowed", override.Message)
+}
+
+// gateRefuse refuses the call at the gate: the provider's own error shape,
+// with code (the reason) and message. The call is recorded here (its own
+// streams never see it), as enforce records a refused call. The Interceptor
+// hears of it only in its record (OnCallComplete), as for an enforced
+// refusal.
+func (srv *Server) gateRefuse(st *streamState, req *extprocv3.ProcessingRequest, h *extprocv3.HttpHeaders, v override.Verdict, code, message string) *extprocv3.ProcessingResponse {
 	st.override, st.gate = true, true
 	st.orgCheck, st.checkedOrg = v.Check, v.Org
 	st.ip = peerAddress(req)
 	srv.observeHeaders(st, events.DirInbound, events.PhaseRequestHeaders, h)
-	dn := denial{status: 403, reason: override.Message, host: st.host, path: st.path, code: "organization_not_allowed"}
+	dn := denial{status: 403, reason: message, host: st.host, path: st.path, code: code}
 	switch dn.format() {
 	case events.APIAnthropicMessages:
 		dn.errType = "permission_error"
@@ -129,9 +143,25 @@ func (srv *Server) gateDecide(st *streamState, req *extprocv3.ProcessingRequest,
 		dn.errType = "invalid_request_error"
 	}
 	st.status = dn.wireStatus()
-	st.denyReason = "org gate: " + v.Org + " isn't an allowed organization for this credential"
+	st.denyReason = "org gate: " + code
+	if v.Org != "" {
+		st.denyReason += " (" + v.Org + ")"
+	}
 	srv.emitComplete(st)
 	return refusal(dn, "aintercept_org_gate")
+}
+
+// headerPairs are the headers Envoy passed, in order, repeats included.
+func headerPairs(h *extprocv3.HttpHeaders) [][2]string {
+	var out [][2]string
+	for _, hv := range h.GetHeaders().GetHeaders() {
+		v := hv.GetValue()
+		if v == "" && len(hv.GetRawValue()) > 0 {
+			v = string(hv.GetRawValue())
+		}
+		out = append(out, [2]string{hv.GetKey(), v})
+	}
+	return out
 }
 
 // refusal is the response refusing a call with dn.
@@ -205,7 +235,10 @@ func (srv *Server) overrideResponse(st *streamState, hdrs map[string]string) {
 			named[namedOrgHeader(st.host)] = n
 		}
 	}
-	srv.gate.Learn(st.keyHash, st.host, named, org)
+	if st.status < 200 || st.status > 299 {
+		return // only a success vouches for the credential
+	}
+	srv.gate.Learn(st.keyHash, st.host, named, org, st.status)
 	if st.alias != "" && st.checkedOrg != "" && org != st.checkedOrg && st.orgCheck != override.CheckDenied {
 		st.orgCheck = override.CheckMismatch
 		srv.gate.Mismatch()

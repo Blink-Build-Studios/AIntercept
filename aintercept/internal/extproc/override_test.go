@@ -369,3 +369,51 @@ func TestGateRefusesAmbiguousOrg(t *testing.T) {
 	}
 	r.proc.Close()
 }
+
+// A request with more than one credential is refused before the gate
+// decides: the provider may authenticate with another one than the key
+// hash names (Anthropic prefers x-api-key to a bearer). Every value Envoy
+// passed is checked, not the flattened map's last.
+func TestGateRefusesMultipleCredentials(t *testing.T) {
+	r := newOverrideRig(t, fakeOwners{keyOf("sk-ant-api-ok"): {OrgID: okOrg}}, nil, override.Config{})
+	for name, kv := range map[string][]string{
+		"bearer and x-api-key":           {"authorization", "Bearer garbage", "x-api-key", "sk-ant-api-foreign"},
+		"x-api-key twice":                {"x-api-key", "sk-ant-api-foreign", "x-api-key", "sk-ant-api-ok"},
+		"x-api-key twice, the other way": {"x-api-key", "sk-ant-api-ok", "x-api-key", "sk-ant-api-foreign"},
+	} {
+		req := withPeer(eReqHeaders(false, append([]string{":authority", "claude.example.com", ":method", "POST", ":path", "/v1/messages"}, kv...)...), "198.51.100.7:1")
+		s := &overrideStream{fakeStream: fakeStream{reqs: []*extprocv3.ProcessingRequest{req}}, role: OverrideGate}
+		if err := r.srv.Process(s); err != nil {
+			t.Fatal(err)
+		}
+		im := s.sent[0].GetImmediateResponse()
+		if im == nil || im.GetStatus().GetCode() != 403 || !strings.Contains(string(im.GetBody()), `"type":"permission_error"`) {
+			t.Errorf("%s: %v; want a 403 in Anthropic's shape", name, s.sent)
+		}
+	}
+	var denied int
+	for _, e := range r.events() {
+		if e.Phase == events.PhaseComplete {
+			if e.OrgCheck != override.CheckDenied || !strings.Contains(e.Error, "multiple_credentials") {
+				t.Errorf("record %q %q", e.OrgCheck, e.Error)
+			}
+			denied++
+		}
+	}
+	if denied != 3 {
+		t.Errorf("%d refusals recorded, want 3", denied)
+	}
+}
+
+// A refused response's org header teaches the gate nothing.
+func TestOverrideLearnsOnlyFromSuccess(t *testing.T) {
+	r := newOverrideRig(t, fakeOwners{}, nil, override.Config{})
+	st := &streamState{correlationID: "c", override: true}
+	r.srv.handle(st, aliasCall("sk-ant-api-401"))
+	r.srv.handle(st, eRespHeaders(":status", "401", "anthropic-organization-id", okOrg))
+	r.srv.handle(st, eRespBody([]byte("{}"), true))
+	r.proc.Close()
+	if v := r.gate.Decide(keyOf("sk-ant-api-401"), "api.anthropic.com", nil); v.Check != override.CheckUnknown {
+		t.Errorf("after a 401 naming an allowed org: %+v, want unknown", v)
+	}
+}

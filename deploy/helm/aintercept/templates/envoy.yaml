@@ -12,7 +12,9 @@ data:
   envoy.yaml: |
 {{ include "aintercept.envoyConfig" . | indent 4 }}
 {{- $override := .Values.override | default dict }}
-{{- if and $override.enabled $override.listener.tls.secretName }}
+{{- $overrideTLS := include "aintercept.overrideTLSSecret" . }}
+{{- $overridePort := include "aintercept.overridePort" . }}
+{{- if and $override.enabled $overrideTLS }}
   # The override listener's certificate (override.listener.tls.secretName),
   # as a file-based SDS secret Envoy watches, so a renewal is picked up live.
   override-sds.yaml: |
@@ -140,11 +142,11 @@ spec:
             - { name: https, containerPort: 443 }
             - { name: admin, containerPort: 9901 }
             {{- if $override.enabled }}
-            - { name: override, containerPort: {{ $override.listener.port | int }} }
+            - { name: override, containerPort: {{ $overridePort }} }
             {{- end }}
           volumeMounts:
             - { name: config, mountPath: /etc/envoy, readOnly: true }
-            {{- if and $override.enabled $override.listener.tls.secretName }}
+            {{- if and $override.enabled $overrideTLS }}
             - { name: override-tls, mountPath: /etc/aintercept/override-tls, readOnly: true }
             {{- end }}
           readinessProbe:
@@ -176,10 +178,10 @@ spec:
       volumes:
         - name: config
           configMap: { name: envoy-config }
-        {{- if and $override.enabled $override.listener.tls.secretName }}
+        {{- if and $override.enabled $overrideTLS }}
         - name: override-tls
           secret:
-            secretName: {{ $override.listener.tls.secretName }}
+            secretName: {{ $overrideTLS }}
             items:
               - { key: tls.crt, path: tls.crt }
               - { key: tls.key, path: tls.key }
@@ -249,7 +251,7 @@ spec:
   type: {{ $override.service.type | default "ClusterIP" }}
   selector: { app: envoy }
   ports:
-    - { name: override, port: {{ $override.listener.port | int }}, targetPort: {{ $override.listener.port | int }} }
+    - { name: override, port: {{ $overridePort }}, targetPort: {{ $overridePort }} }
 {{- end }}
 {{- if and .Values.envoy.autoscaling.enabled (eq .Values.envoy.autoscaling.mode "keda") }}
 ---

@@ -432,3 +432,54 @@ func TestZZOverrideFailsOpen(t *testing.T) {
 	}
 	dc(t, "unpause", "override-observer")
 }
+
+// rawAlias sends a raw HTTP/1.1 request to the Claude alias (repeated
+// headers kept as sent) and returns the status line and the body.
+func rawAlias(t *testing.T, path, headers string) (string, string) {
+	t.Helper()
+	conn, err := net.Dial("tcp", overrideAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+	_, _ = io.WriteString(conn, "GET "+path+" HTTP/1.1\r\nHost: "+claudeAlias+"\r\n"+headers+"Connection: close\r\n\r\n")
+	b, _ := io.ReadAll(conn)
+	status, rest, _ := strings.Cut(string(b), "\r\n")
+	_, body, _ := strings.Cut(rest, "\r\n\r\n")
+	return status, body
+}
+
+// A request carrying more than one credential is refused before it goes
+// upstream: a foreign x-api-key beside a garbage bearer (the provider
+// authenticates with the x-api-key; the key hash would name the bearer), and
+// a repeated x-api-key, in both orders (Envoy passes both; the provider may
+// use either).
+func TestOverrideMultipleCredentials(t *testing.T) {
+	body := `{"model":"fixture-model","stream":true,"messages":[{"role":"user","content":"` + tag(t) + `"}]}`
+	resp, rb := messagesTo(t, keyForeign, body, map[string]string{"authorization": "Bearer e2e-garbage"})
+	if resp.StatusCode != 403 || resp.Header.Get("X-Fixture-Received-Sha256") != "" || !strings.Contains(rb, `"permission_error"`) {
+		t.Errorf("foreign x-api-key and a bearer: status %d: %s", resp.StatusCode, rb)
+	}
+	for _, order := range [][2]string{{keyForeign, keyAllowed}, {keyAllowed, keyForeign}} {
+		path := "/headers/" + tag(t)
+		status, rb := rawAlias(t, path, "x-api-key: "+order[0]+"\r\nx-api-key: "+order[1]+"\r\n")
+		if !strings.Contains(status, " 403 ") || strings.Contains(rb, fixtureMarker) {
+			t.Errorf("x-api-key %s then %s: %s: %s", order[0], order[1], status, rb)
+		}
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		n := 0
+		for _, e := range readEventsFrom(overrideEvents) {
+			if e.Phase == events.PhaseComplete && e.Alias == claudeAlias && e.OrgCheck == "denied" && strings.Contains(e.Error, "multiple_credentials") {
+				n++
+			}
+		}
+		if n >= 3 {
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Error("the refusals weren't recorded denied (multiple_credentials)")
+}

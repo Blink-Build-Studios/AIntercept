@@ -80,7 +80,11 @@ The chart refuses, with the reason:
   `allowAnyOrganization` together are refused too;
 - an alias to `api.anthropic.com`, `api.openai.com` or `chatgpt.com` whose
   provider's list is empty (every credential would be refused once known);
-- a trusted proxy that isn't a CIDR.
+- a trusted proxy that isn't a CIDR (IPv4 up to /32, IPv6 up to /128,
+  IPv4-mapped IPv6 included);
+- a listener port outside 1-65535, or one the Envoy pod already uses (443,
+  9901, 9000, 9001). Without a `listener` or `tls` block the listener is plain
+  HTTP on 8080.
 
 The observer gets the same settings as `OBSERVER_OVERRIDE_ALIASES`,
 `OBSERVER_OVERRIDE_ORGANIZATIONS_{ANTHROPIC,OPENAI,CHATGPT}` and
@@ -136,9 +140,18 @@ decision, never widen it:
 unknown or foreign credential into `allowed`. A request that names its org twice, with
 different values, is refused: the provider might act in either.
 
+**One credential per request.** A request carrying more than one credential
+(two or more of `Authorization`, `x-api-key`, `api-key`, `x-goog-api-key`, a
+`?key=` query and a session cookie), or one repeated with different values,
+is refused before anything else (`org_check: denied`, reason
+`multiple_credentials`). The provider might authenticate with a different
+one than the gate checked: Anthropic prefers `x-api-key` to a bearer. The
+check reads every header Envoy passed, repeats included.
+
 **The response's org header is server data.** `anthropic-organization-id` and
-`openai-organization` are learned from **every** call's response, override or
-transparent, and cached per credential (the identity cache's size and TTL).
+`openai-organization` are learned from **every** successful (2xx) response,
+override or transparent, and cached per credential; an error response's header
+confirms nothing (the identity cache's size and TTL).
 So an inference-only OAuth token, or an API key whose account endpoint
 refuses it, becomes known after its first call, and its later calls are
 allowed or refused. ChatGPT names no org in its responses.

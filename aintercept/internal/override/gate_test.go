@@ -127,25 +127,25 @@ func TestLearnedOrgGatesLaterCalls(t *testing.T) {
 	if v := g.Decide("k1", "api.anthropic.com", nil); v.Check != CheckUnknown {
 		t.Fatalf("first call: %+v, want unknown", v)
 	}
-	g.Learn("k1", "api.anthropic.com", nil, foreignOrg)
+	g.Learn("k1", "api.anthropic.com", nil, foreignOrg, 200)
 	if v := g.Decide("k1", "api.anthropic.com", nil); v.Check != CheckDenied || v.Org != foreignOrg {
 		t.Errorf("after a foreign org's response: %+v, want denied", v)
 	}
-	g.Learn("k2", "api.anthropic.com", nil, allowedOrg)
+	g.Learn("k2", "api.anthropic.com", nil, allowedOrg, 200)
 	if v := g.Decide("k2", "api.anthropic.com", nil); v.Check != CheckAllowed {
 		t.Errorf("after an allowed org's response: %+v, want allowed", v)
 	}
 
 	// OpenAI: a response to a call naming no org gives the default; one to a
 	// call naming an org confirms that org.
-	g.Learn("o1", "api.openai.com", nil, foreignOrg)
+	g.Learn("o1", "api.openai.com", nil, foreignOrg, 200)
 	if v := g.Decide("o1", "api.openai.com", nil); v.Check != CheckDenied || v.Org != foreignOrg {
 		t.Errorf("openai default learned foreign: %+v, want denied", v)
 	}
 	if v := g.Decide("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}); v.Check != CheckUnknown {
 		t.Errorf("openai naming an allowed org not yet confirmed: %+v, want unknown", v)
 	}
-	g.Learn("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}, allowedOrg)
+	g.Learn("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}, allowedOrg, 200)
 	if v := g.Decide("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}); v.Check != CheckAllowed {
 		t.Errorf("openai naming an allowed org it was confirmed in: %+v, want allowed", v)
 	}
@@ -155,7 +155,7 @@ func TestLearnedOrgGatesLaterCalls(t *testing.T) {
 
 	// A response that says one org for a call that named another doesn't
 	// confirm the named one.
-	g.Learn("o2", "api.openai.com", map[string]string{"openai-organization": allowedOrg}, foreignOrg)
+	g.Learn("o2", "api.openai.com", map[string]string{"openai-organization": allowedOrg}, foreignOrg, 200)
 	if v := g.Decide("o2", "api.openai.com", map[string]string{"openai-organization": allowedOrg}); v.Check == CheckAllowed {
 		t.Errorf("a named org the response contradicted: %+v, want not allowed", v)
 	}
@@ -165,7 +165,7 @@ func TestLearnedOrgGatesLaterCalls(t *testing.T) {
 // "allowed": only the provider's own answers can.
 func TestClientHeadersNeverAllow(t *testing.T) {
 	g := gate(t, owners{"ant-foreign": {OrgID: foreignOrg}, "gpt-foreign": {AccountID: foreignOrg, Memberships: foreignOrg}})
-	g.Learn("oai-foreign", "api.openai.com", nil, foreignOrg)
+	g.Learn("oai-foreign", "api.openai.com", nil, foreignOrg, 200)
 	named := map[string]string{
 		"openai-organization": allowedOrg, "chatgpt-account-id": allowedOrg,
 		"anthropic-organization-id": allowedOrg, "x-organization-uuid": allowedOrg,
@@ -213,9 +213,9 @@ func TestLearnedBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.Learn("a", "api.anthropic.com", nil, allowedOrg)
-	g.Learn("b", "api.anthropic.com", nil, allowedOrg)
-	g.Learn("c", "api.anthropic.com", nil, allowedOrg)
+	g.Learn("a", "api.anthropic.com", nil, allowedOrg, 200)
+	g.Learn("b", "api.anthropic.com", nil, allowedOrg, 200)
+	g.Learn("c", "api.anthropic.com", nil, allowedOrg, 200)
 	if v := g.Decide("a", "api.anthropic.com", nil); v.Check != CheckUnknown {
 		t.Errorf("the least recently used credential past MaxEntries: %+v, want unknown", v)
 	}
@@ -237,5 +237,21 @@ func TestStats(t *testing.T) {
 	s := g.Stats()
 	if s.Checks[CheckDenied] != 1 || s.Checks[CheckUnknown] != 1 || s.Mismatches != 1 {
 		t.Errorf("stats %+v", s)
+	}
+}
+
+// Only a successful response is the provider vouching for the credential: an
+// error response's org header confirms nothing.
+func TestLearnOnlyFromSuccess(t *testing.T) {
+	g := gate(t, owners{})
+	for _, status := range []int{401, 403, 429, 500} {
+		g.Learn("k", "api.anthropic.com", nil, allowedOrg, status)
+		if v := g.Decide("k", "api.anthropic.com", nil); v.Check != CheckUnknown {
+			t.Errorf("after a %d naming the allowed org: %+v, want unknown", status, v)
+		}
+	}
+	g.Learn("k", "api.anthropic.com", nil, allowedOrg, 200)
+	if v := g.Decide("k", "api.anthropic.com", nil); v.Check != CheckAllowed {
+		t.Errorf("after a 200: %+v", v)
 	}
 }

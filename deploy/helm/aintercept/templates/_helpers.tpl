@@ -559,9 +559,23 @@ organizations listed; a trusted proxy that isn't a CIDR.
 {{- fail "override.enabled needs override.aliases (alias host -> upstream host)" -}}
 {{- end -}}
 {{- range ($o.trustedProxies | default list) -}}
-{{- if not (regexMatch "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$|^[0-9a-fA-F:]+/[0-9]{1,3}$" (toString .)) -}}
-{{- fail (printf "override.trustedProxies: %q isn't a CIDR (e.g. 10.0.0.0/8)" (toString .)) -}}
+{{- $c := toString . -}}
+{{- $bad := printf "override.trustedProxies: %q isn't a CIDR (an IPv4 address/0-32, or IPv6/0-128, e.g. 10.0.0.0/8)" $c -}}
+{{- if regexMatch "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$" $c -}}
+{{- $parts := splitList "/" $c -}}
+{{- if gt (atoi (last $parts)) 32 -}}{{- fail $bad -}}{{- end -}}
+{{- range splitList "." (first $parts) -}}
+{{- if gt (atoi .) 255 -}}{{- fail $bad -}}{{- end -}}
 {{- end -}}
+{{- else if regexMatch "^[0-9a-fA-F:]*:[0-9a-fA-F:]*(:[0-9]{1,3}(\\.[0-9]{1,3}){3})?/[0-9]{1,3}$" $c -}}
+{{- if gt (atoi (last (splitList "/" $c))) 128 -}}{{- fail $bad -}}{{- end -}}
+{{- else -}}
+{{- fail $bad -}}
+{{- end -}}
+{{- end -}}
+{{- $port := include "aintercept.overridePort" $ | int -}}
+{{- if or (lt $port 1) (gt $port 65535) (has $port (list 443 9000 9001 9901)) -}}
+{{- fail (printf "override.listener.port %d: it must be 1-65535 and not a port the Envoy pod already uses (443 Envoy's interception listener, 9901 its admin, 9000 and 9001 the observer's)" $port) -}}
 {{- end -}}
 {{- $providers := dict "api.anthropic.com" "anthropic" "api.openai.com" "openai" "chatgpt.com" "chatgpt" -}}
 {{- $out := list -}}
@@ -809,4 +823,15 @@ are removed before upstream.
           routes:
             - match: { prefix: "/" }
               direct_response: { status: 404 }
+{{- end -}}
+
+
+{{/* The override listener's port (override.listener.port, default 8080). */}}
+{{- define "aintercept.overridePort" -}}
+{{- ((.Values.override | default dict).listener | default dict).port | default 8080 | int -}}
+{{- end -}}
+
+{{/* The override listener's TLS Secret ("": plain HTTP; a missing tls block is plain). */}}
+{{- define "aintercept.overrideTLSSecret" -}}
+{{- (((.Values.override | default dict).listener | default dict).tls | default dict).secretName | default "" -}}
 {{- end -}}
