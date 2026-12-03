@@ -98,10 +98,12 @@ def test_protobuf_field_trees():
 
 
 def test_websocket_message_types():
-    ws = [corpus_shape(c, "response") for c in ("openai/codex/model-ws", "openai/codex/model-ws-tools")]
-    m = shapes.merge([rec(request=corpus_shape("openai/codex/model-ws", "request"), response=r) for r in ws])
+    req, resp = (corpus_shape("openai/codex/model-ws", h) for h in ("request", "response"))
+    fewer = {**resp, "messages": {k: v for k, v in resp["messages"].items() if k != "response.completed"}}
+    m = shapes.merge([rec(request=req, response=resp), rec(request=req, response=fewer)])
     msgs = m["response"]["messages"]
-    assert msgs["response.completed"]["samples"] == 2 and msgs["response.completed"]["schema"]["type"] == "object"
+    assert msgs["response.completed"]["samples"] == 1 and msgs["response.completed"]["schema"]["type"] == "object"
+    assert msgs["response.created"]["samples"] == 2
     assert m["request"]["messages"]["response.create"]["samples"] == 2
     assert m["response"]["kinds"] == {"ws": 2}
 

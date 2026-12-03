@@ -123,82 +123,19 @@
     "results": 1
   },
   "shape.hash": "c8522c5abb4b305f",
-  "shape.request": {
-    "kind": "json",
-    "skeleton": {
-      "commands": {
-        "key_10": "str(<=8)",
-        "key_8": {
-          "array[1]": [
-            {
-              "key_9": "str(<=512)"
-            }
-          ]
-        }
-      },
-      "id": "str(<=64)",
-      "key_1": {
-        "array[1]": [
-          {
-            "content": {
-              "array[1]": [
-                {
-                  "text": "str(<=512)",
-                  "type": "str(<=8)"
-                }
-              ]
-            },
-            "key_2": {
-              "key_3": "str(<=64)",
-              "key_4": "int",
-              "key_5": {
-                "array[1]": [
-                  "str(<=8)"
-                ]
-              },
-              "key_6": {
-                "array[1]": [
-                  {
-                    "key_7": {
-                      "type": "str(<=8)"
-                    }
-                  }
-                ]
-              }
-            },
-            "role": "str(<=8)",
-            "type": "str(<=8)"
-          }
-        ]
-      },
-      "max_output_tokens": "int",
-      "model": "str(<=64)",
-      "settings": {
-        "external_web_access": "bool",
-        "key_11": {
-          "array[1]": [
-            "str(<=8)"
-          ]
-        }
-      }
-    }
+  "shape.request.keys": {
+    "commands": "object",
+    "id": "str(<=64)",
+    "key_1": "array",
+    "max_output_tokens": "int",
+    "model": "str(<=64)",
+    "settings": "object"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "key_12": "str(<=4k)",
-      "key_13": "str(<=4k)",
-      "results": {
-        "array[1]": [
-          {
-            "domain": "str(<=64)",
-            "key_9": "str(<=8)",
-            "snippet": "str(<=64)",
-            "type": "str(<=8)",
-            "url": "str(<=512)"
-          }
-        ]
-      }
-    }
-  }
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "key_12": "str(<=4k)",
+    "key_13": "str(<=4k)",
+    "results": "array"
+  },
+  "shape.response.kind": "json"
 }

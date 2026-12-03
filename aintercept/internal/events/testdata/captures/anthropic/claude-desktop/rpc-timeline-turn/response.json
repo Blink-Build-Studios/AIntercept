@@ -7,15 +7,15 @@
     "cache-control": "xx-xxxxx, xx-xxxxx, xx-xxxxxxxxx",
     "cf-cache-status": "value_1",
     "cf-ray": "x00000x00x0x0x0x-XX7",
-    "connect-accept-encoding": "xxxx,xxxx",
-    "connect-content-encoding": "value_2",
+    "connect-accept-encoding": "zstd,gzip",
+    "connect-content-encoding": "gzip",
     "content-type": "text/event-stream",
     "date": "Xxx, 00 Xxx 0000 00:00:00 XXX",
     "request-id": "req_000XxX0xxXX0xXXx0xXxXx08",
-    "server": "value_3",
+    "server": "value_2",
     "server-timing": "x-xxxxxxXxxxxxx9;xxx=00",
     "strict-transport-security": "xxx-xxx=0000000a; xxxxxxxXxxXxxxxxx",
-    "x-robots-tag": "value_4"
+    "x-robots-tag": "value_3"
   },
   "body": "response-body.bin",
   "chunks": [

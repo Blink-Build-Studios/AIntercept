@@ -184,6 +184,9 @@ func TestShape_ConnectStream(t *testing.T) {
 			if bytes.Contains(r.Messages["message"][0], []byte("compressed(")) {
 				t.Fatalf("a compressed envelope is decoded: %s", r.Messages["message"][0])
 			}
+			if enc := loadHalf(t, dir, "response").headers["connect-content-encoding"]; enc != "gzip" {
+				t.Fatalf("the case declares its messages' encoding (capture keeps it): %q", enc)
+			}
 			resp := loadHalf(t, dir, "response").body
 			values := map[string]bool{}
 			for _, env := range envelopesOf(t, resp) {
@@ -278,6 +281,19 @@ func TestShape_GRPC(t *testing.T) {
 	cut := shapeBodyAs(stream[:len(stream)-3], "", bodyFormat{contentType: "application/grpc"})
 	if !cut.Truncated || len(cut.Messages["message"]) == 0 {
 		t.Fatalf("a cut stream: %+v", cut)
+	}
+}
+
+// A compressed message is read by the encoding the stream declares
+// (grpc-encoding, connect-content-encoding); gzip only when none is.
+func TestShape_MessageEncoding(t *testing.T) {
+	msg := loadHalf(t, "anthropic/claude-desktop/rpc-send", "request").body
+	body := envelope(pbwire.FlagCompressed, brotliBytes(t, string(msg)))
+	if s := shapeBodyAs(body, "", bodyFormat{contentType: "application/grpc", msgEncoding: "br"}); bytes.Contains(s.Messages["message"][0], []byte("compressed(")) {
+		t.Fatalf("declared br: %s", s.Messages["message"][0])
+	}
+	if s := shapeBodyAs(body, "", bodyFormat{contentType: "application/grpc"}); !bytes.Contains(s.Messages["message"][0], []byte("compressed(")) {
+		t.Fatalf("undeclared, gzip is tried and fails: %s", s.Messages["message"][0])
 	}
 }
 

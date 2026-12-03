@@ -89,27 +89,14 @@
   "row.provider_org_id": "00000000-0000-4000-8000-000000000004",
   "row.status": 200,
   "shape.hash": "9de116475ef6f181",
-  "shape.request": {
-    "kind": "json",
-    "skeleton": {
-      "messages": {
-        "array[1]": [
-          {
-            "content": "str(<=64)",
-            "role": "str(<=8)"
-          }
-        ]
-      },
-      "model": "str(<=64)",
-      "tools": {
-        "array[0]": []
-      }
-    }
+  "shape.request.keys": {
+    "messages": "array",
+    "model": "str(<=64)",
+    "tools": "array"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "input_tokens": "int"
-    }
-  }
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "input_tokens": "int"
+  },
+  "shape.response.kind": "json"
 }

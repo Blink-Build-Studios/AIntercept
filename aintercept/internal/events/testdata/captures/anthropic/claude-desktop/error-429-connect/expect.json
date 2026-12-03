@@ -63,48 +63,17 @@
   "row.provider_org_id": "00000000-0000-4000-8000-000000000005",
   "row.status": 429,
   "shape.hash": "8723cbe999dd00e8",
-  "shape.request": {
-    "kind": "protobuf",
-    "skeleton": {
-      "1": "string(<=64)",
-      "14": "varint",
-      "3": "varint",
-      "5": "string(<=8)"
-    }
+  "shape.request.keys": {
+    "1": "string(<=64)",
+    "14": "varint",
+    "3": "varint",
+    "5": "string(<=8)"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "code": "str(<=64)",
-      "details": {
-        "array[2]": [
-          {
-            "key_1": {
-              "message": "str(<=64)"
-            },
-            "type": "str(<=64)",
-            "value": "str(<=512)"
-          },
-          {
-            "key_1": {
-              "domain": "str(<=8)",
-              "key_2": "str(<=8)",
-              "metadata": {
-                "key_3": "str(<=8)",
-                "key_4": "str(<=8)",
-                "key_5": "str(<=8)",
-                "key_6": "str(<=8)",
-                "key_7": "str(<=8)",
-                "key_8": "str(<=8)",
-                "key_9": "str(<=8)"
-              }
-            },
-            "type": "str(<=64)",
-            "value": "str(<=512)"
-          }
-        ]
-      },
-      "message": "str(<=64)"
-    }
-  }
+  "shape.request.kind": "protobuf",
+  "shape.response.keys": {
+    "code": "str(<=64)",
+    "details": "array",
+    "message": "str(<=64)"
+  },
+  "shape.response.kind": "json"
 }

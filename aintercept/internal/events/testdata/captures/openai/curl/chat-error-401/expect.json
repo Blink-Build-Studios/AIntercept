@@ -88,30 +88,14 @@
   "row.provider.x-request-id": "req_x000x0xx0x0x0x0x0000000xxx000xx5",
   "row.status": 401,
   "shape.hash": "735d6671b62e5a85",
-  "shape.request": {
-    "kind": "json",
-    "skeleton": {
-      "messages": {
-        "array[1]": [
-          {
-            "content": "str(<=64)",
-            "role": "str(<=8)"
-          }
-        ]
-      },
-      "model": "str(<=64)"
-    }
+  "shape.request.keys": {
+    "messages": "array",
+    "model": "str(<=64)"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "error": {
-        "code": "str(<=64)",
-        "message": "str(<=512)",
-        "param": "null",
-        "type": "str(<=64)"
-      },
-      "status": "int"
-    }
-  }
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "error": "object",
+    "status": "int"
+  },
+  "shape.response.kind": "json"
 }

@@ -80,46 +80,11 @@
   "row.provider.request-id": "req_000XxxxxXXXxXxx00Xx0xXX3",
   "row.status": 200,
   "shape.hash": "54fa5ed3da878a7d",
-  "shape.response": {
-    "content_encoding": "br",
-    "kind": "json",
-    "skeleton": {
-      "account": {
-        "created_at": "str(<=64)",
-        "display_name": "str(<=8)",
-        "email": "str(<=64)",
-        "full_name": "str(<=8)",
-        "key_1": "bool",
-        "key_2": "bool",
-        "uuid": "str(<=64)"
-      },
-      "key_18": {
-        "key_19": "str(<=64)",
-        "name": "str(<=64)",
-        "slug": "str(<=64)"
-      },
-      "key_20": {
-        "array[0]": []
-      },
-      "organization": {
-        "key_10": {},
-        "key_11": "null",
-        "key_12": "null",
-        "key_13": "null",
-        "key_14": "bool",
-        "key_15": "bool",
-        "key_16": "str(<=8)",
-        "key_17": "str(<=64)",
-        "key_3": "str(<=8)",
-        "key_4": "str(<=8)",
-        "key_5": "str(<=8)",
-        "key_6": "null",
-        "key_7": "bool",
-        "key_8": "str(<=8)",
-        "key_9": "str(<=64)",
-        "name": "str(<=64)",
-        "uuid": "str(<=64)"
-      }
-    }
-  }
+  "shape.response.keys": {
+    "account": "object",
+    "key_18": "object",
+    "key_20": "array",
+    "organization": "object"
+  },
+  "shape.response.kind": "json"
 }

@@ -94,48 +94,13 @@
   "row.provider_org_id": "00000000-0000-4000-8000-000000000009",
   "row.status": 200,
   "shape.hash": "e52260dbf853d60f",
-  "shape.request": {
-    "kind": "protobuf",
-    "skeleton": {
-      "1": {
-        "1": {
-          "1": "string(<=64)",
-          "2": "varint"
-        },
-        "14": "string(<=8)",
-        "15": "bytes(<=64)",
-        "2": "string(<=64)",
-        "3": "varint",
-        "7": {
-          "1": "varint",
-          "10": "varint",
-          "2": "varint",
-          "22": "varint",
-          "24": "varint",
-          "28": "varint",
-          "3": "varint",
-          "33": "varint",
-          "57": "varint",
-          "6": "varint",
-          "8": "varint"
-        }
-      },
-      "4": {
-        "1": "string(<=64)",
-        "2": {
-          "1": {
-            "1": "string(<=8)",
-            "2": "string(<=64)"
-          }
-        },
-        "3": "string(<=64)"
-      }
-    }
+  "shape.request.keys": {
+    "1": "object",
+    "4": "object"
   },
-  "shape.response": {
-    "kind": "protobuf",
-    "skeleton": {
-      "6": "varint"
-    }
-  }
+  "shape.request.kind": "protobuf",
+  "shape.response.keys": {
+    "6": "varint"
+  },
+  "shape.response.kind": "protobuf"
 }

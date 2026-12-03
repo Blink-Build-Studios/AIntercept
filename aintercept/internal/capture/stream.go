@@ -250,7 +250,8 @@ var keepHeaders = set(":authority", ":method", ":scheme", ":status", "accept", "
 	"x-stainless-helper-method", "x-claude-code-request-class", "originator", "version", "openai-beta",
 	"x-codex-beta-features", "oai-product-sku", "x-openai-product-sku", "transfer-encoding", "cache-control",
 	"pragma", "priority", "te", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-dest", "x-goog-api-client",
-	"x-envoy-attempt-count")
+	"x-envoy-attempt-count", "grpc-encoding", "grpc-accept-encoding", "connect-content-encoding",
+	"connect-accept-encoding")
 
 // Headers anonymizes a header map (its credentials already redacted).
 func (a *Anonymizer) Headers(h map[string]string) (map[string]string, error) {

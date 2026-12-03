@@ -737,9 +737,24 @@ func shorten(v any) any {
 	return walk(v)
 }
 
+// shapeCases are the cases that exist to test the schema sampler's kinds
+// (docs/SCHEMA_REPORT.md, "Body kinds"): their expect.json holds each half's
+// whole structure. Every other case holds its shape hash, each half's kind
+// and, for JSON, its top-level keys' types.
+var shapeCases = corpusSet(
+	"anthropic/claude-desktop/rpc-send",              // Connect unary
+	"anthropic/claude-desktop/rpc-timeline-turn",     // Connect streaming, compressed messages
+	"anthropic/claude-desktop/rpc-timeline-approval", // Connect streaming
+	"anthropic/claude-desktop/rpc-timeline-error",    // Connect streaming, an end-of-stream error
+	"anthropic/claude-code/model-stream-tools",       // SSE, every event type
+	"anthropic/claude-code/model-thinking",           // SSE, several structures of one type
+	"openai/codex/model-ws",                          // WebSocket message types
+	"openai/codex/catalog-models-cut",                // JSON cut at the response buffer
+)
+
 // observeShapes records the schema sampler's structure of the case
-// (docs/SCHEMA_REPORT.md): its shape hash and each half's kind, framing and
-// skeleton (or events, or messages). A WebSocket case's is its connection's
+// (docs/SCHEMA_REPORT.md): its shape hash and, per half, its kind and
+// structure (whole for shapeCases). A WebSocket case's is its connection's
 // messages. And it checks the sample carries no value from the case's bodies.
 func observeShapes(t *testing.T, out map[string]any, c *capture.Case, fps []*events.SchemaFingerprint) {
 	t.Helper()
@@ -755,11 +770,19 @@ func observeShapes(t *testing.T, out map[string]any, c *capture.Case, fps []*eve
 		return
 	}
 	out["shape.hash"] = fp.Shape
+	whole := shapeCases[c.Name(corpusRoot)]
 	for name, bs := range map[string]*events.BodyShape{"request": fp.Request, "response": fp.Response} {
-		if bs != nil {
+		switch {
+		case bs == nil:
+		case whole:
 			m := toMap(bs)
 			delete(m, "byte_len") // measured
 			out["shape."+name] = m
+		default:
+			out["shape."+name+".kind"] = bs.Kind
+			if keys := topLevelTypes(bs.Skeleton); keys != nil {
+				out["shape."+name+".keys"] = keys
+			}
 		}
 	}
 	assertNoBodyValues(t, c, fp)
@@ -866,4 +889,32 @@ func protoValues(b []byte, out map[string]bool) {
 		}
 		protoValues(f.Val, out)
 	}
+}
+
+// topLevelTypes is a JSON skeleton's top-level keys and their types (an
+// object or array by name, a scalar by its type), or nil.
+func topLevelTypes(sk json.RawMessage) map[string]string {
+	var top map[string]any
+	if json.Unmarshal(sk, &top) != nil || len(top) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for k, v := range top {
+		switch x := v.(type) {
+		case string:
+			out[k] = x
+		case map[string]any:
+			out[k] = "object"
+			if len(x) == 1 {
+				for ak := range x {
+					if strings.HasPrefix(ak, "array[") {
+						out[k] = "array"
+					}
+				}
+			}
+		default:
+			out[k] = "?"
+		}
+	}
+	return out
 }

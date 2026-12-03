@@ -81,59 +81,20 @@
   "row.provider.x-oai-request-id": "00000000-0000-4000-8000-000000000010",
   "row.status": 200,
   "shape.hash": "e700d1b3778fb072",
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "key_1": "str(<=64)",
-      "key_14": "null",
-      "key_15": "null",
-      "key_16": {
-        "gpt-model-17": {
-          "key_17": "bool",
-          "key_18": "null",
-          "key_19": "bool"
-        }
-      },
-      "key_2": "str(<=64)",
-      "key_20": {
-        "key_21": "bool",
-        "key_22": "bool",
-        "key_23": "bool",
-        "key_24": "str(<=8)",
-        "key_25": {
-          "array[2]": [
-            "int"
-          ]
-        },
-        "key_26": {
-          "array[2]": [
-            "int"
-          ]
-        }
-      },
-      "key_27": {
-        "key_28": "bool",
-        "key_29": "null"
-      },
-      "key_3": "str(<=64)",
-      "key_30": "null",
-      "key_31": "null",
-      "key_32": {
-        "key_33": "int",
-        "key_34": "int"
-      },
-      "key_4": "str(<=8)",
-      "key_5": {
-        "key_13": "null",
-        "key_6": "bool",
-        "key_7": "bool",
-        "key_8": {
-          "key_10": "int",
-          "key_11": "int",
-          "key_12": "int",
-          "key_9": "int"
-        }
-      }
-    }
-  }
+  "shape.response.keys": {
+    "key_1": "str(<=64)",
+    "key_14": "null",
+    "key_15": "null",
+    "key_16": "object",
+    "key_2": "str(<=64)",
+    "key_20": "object",
+    "key_27": "object",
+    "key_3": "str(<=64)",
+    "key_30": "null",
+    "key_31": "null",
+    "key_32": "object",
+    "key_4": "str(<=8)",
+    "key_5": "object"
+  },
+  "shape.response.kind": "json"
 }

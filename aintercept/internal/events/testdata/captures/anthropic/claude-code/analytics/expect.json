@@ -74,71 +74,13 @@
   "row.provider.request-id": "req_000XxxXXX0XxxxXxxxXxxxx3",
   "row.status": 200,
   "shape.hash": "fc0a234689895010",
-  "shape.request": {
-    "kind": "json",
-    "skeleton": {
-      "events": {
-        "array[1]": [
-          {
-            "event_data": {
-              "additional_metadata": "str(<=512)",
-              "agent_id": "str(<=64)",
-              "agent_type": "str(<=8)",
-              "auth": {
-                "account_uuid": "str(<=64)",
-                "organization_uuid": "str(<=64)"
-              },
-              "betas": "str(<=512)",
-              "client_timestamp": "str(<=64)",
-              "client_type": "str(<=8)",
-              "device_id": "str(<=64)",
-              "entrypoint": "str(<=8)",
-              "env": {
-                "arch": "str(<=8)",
-                "build_time": "str(<=64)",
-                "deployment_environment": "str(<=64)",
-                "is_ci": "bool",
-                "is_claubbit": "bool",
-                "is_claude_ai_auth": "bool",
-                "is_claude_code_action": "bool",
-                "is_claude_code_remote": "bool",
-                "is_conductor": "bool",
-                "is_github_action": "bool",
-                "is_local_agent_mode": "bool",
-                "is_running_with_bun": "bool",
-                "linux_distro_id": "str(<=8)",
-                "linux_distro_version": "str(<=8)",
-                "linux_kernel": "str(<=64)",
-                "node_version": "str(<=8)",
-                "package_managers": "str(<=8)",
-                "platform": "str(<=8)",
-                "platform_raw": "str(<=8)",
-                "runtimes": "str(<=8)",
-                "shell": "str(<=8)",
-                "terminal": "str(<=8)",
-                "vcs": "str(<=8)",
-                "version": "str(<=8)",
-                "version_base": "str(<=8)"
-              },
-              "event_id": "str(<=64)",
-              "event_name": "str(<=64)",
-              "is_interactive": "bool",
-              "model": "str(<=64)",
-              "process": "str(<=512)",
-              "session_id": "str(<=64)",
-              "user_type": "str(<=8)"
-            },
-            "event_type": "str(<=64)"
-          }
-        ]
-      }
-    }
+  "shape.request.keys": {
+    "events": "array"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "key_1": "int",
-      "key_2": "int"
-    }
-  }
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "key_1": "int",
+    "key_2": "int"
+  },
+  "shape.response.kind": "json"
 }

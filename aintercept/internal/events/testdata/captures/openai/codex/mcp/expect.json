@@ -65,52 +65,17 @@
   "row.provider.x-oai-request-id": "00000000-0000-4000-8000-000000000008",
   "row.status": 200,
   "shape.hash": "de5659c19bef9736",
-  "shape.request": {
-    "kind": "json",
-    "skeleton": {
-      "id": "int",
-      "jsonrpc": "str(<=8)",
-      "method": "str(<=64)",
-      "params": {
-        "key_1": "str(<=64)",
-        "key_2": {
-          "key_3": {
-            "key_4": {},
-            "url": {}
-          }
-        },
-        "key_5": {
-          "name": "str(<=64)",
-          "title": "str(<=8)",
-          "version": "str(<=8)"
-        }
-      }
-    }
+  "shape.request.keys": {
+    "id": "int",
+    "jsonrpc": "str(<=8)",
+    "method": "str(<=64)",
+    "params": "object"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "id": "int",
-      "jsonrpc": "str(<=8)",
-      "result": {
-        "key_1": "str(<=64)",
-        "key_11": {
-          "name": "str(<=8)",
-          "version": "str(<=8)"
-        },
-        "key_2": {
-          "key_6": {
-            "key_7": "bool",
-            "key_8": "bool"
-          },
-          "key_9": {
-            "key_10": {}
-          },
-          "tools": {
-            "key_8": "bool"
-          }
-        }
-      }
-    }
-  }
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "id": "int",
+    "jsonrpc": "str(<=8)",
+    "result": "object"
+  },
+  "shape.response.kind": "json"
 }

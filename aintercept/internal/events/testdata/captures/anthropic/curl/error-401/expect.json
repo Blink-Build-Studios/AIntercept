@@ -47,19 +47,11 @@
   "row.provider.request-id": "req_000XxxxXxx0X0XXX0xXxx0X3",
   "row.status": 401,
   "shape.hash": "be075bd31a43d040",
-  "shape.request": {
-    "kind": "json",
-    "skeleton": {}
+  "shape.request.kind": "json",
+  "shape.response.keys": {
+    "error": "object",
+    "request_id": "str(<=64)",
+    "type": "str(<=8)"
   },
-  "shape.response": {
-    "kind": "json",
-    "skeleton": {
-      "error": {
-        "message": "str(<=64)",
-        "type": "str(<=64)"
-      },
-      "request_id": "str(<=64)",
-      "type": "str(<=8)"
-    }
-  }
+  "shape.response.kind": "json"
 }
