@@ -63,6 +63,11 @@ static_resources:
                 stat_prefix: ingress_https
                 codec_type: AUTO
                 stream_idle_timeout: 300s
+                # A client may send :authority with the default port (Cursor's HTTP/2
+                # client sends "api2.cursor.sh:443"): the same origin as the bare host
+                # the virtual hosts name. Only this listener's port (443) is stripped;
+                # another port is another origin and stays unmatched.
+                strip_matching_host_port: true
                 access_log:
                   - name: envoy.access_loggers.stdout
                     typed_config:

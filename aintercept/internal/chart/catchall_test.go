@@ -3,6 +3,7 @@ package chart
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -116,6 +117,21 @@ func TestServerNamesAreTheAllowlist(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A client may put the default port in :authority ("api2.cursor.sh:443", as
+// Cursor's HTTP/2 client does): the same origin as the bare host the virtual
+// hosts name, so Envoy strips it before routing, or the request matches nothing
+// (404 NR). It strips only the listener's own port, so the listener must be the
+// port clients dial: 443.
+func TestTransparentListenerStripsTheDefaultPort(t *testing.T) {
+	cfg := envoyConfig(t)
+	if get(httpConnectionManager(cfg), "strip_matching_host_port") != true {
+		t.Error("ingress_https doesn't strip the default port from :authority")
+	}
+	if port := get(cfg, "static_resources", "listeners", "0", "address", "socket_address", "port_value"); fmt.Sprint(port) != "443" {
+		t.Errorf("ingress_https listens on %v; strip_matching_host_port only strips :443 when it's 443", port)
 	}
 }
 

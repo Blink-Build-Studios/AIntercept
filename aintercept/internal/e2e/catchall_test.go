@@ -145,6 +145,22 @@ func TestCatchallMisdirected(t *testing.T) {
 	}
 }
 
+// :authority with the default port ("host:443", as Cursor's HTTP/2 client
+// sends it) is the same host: routed and observed, not 404 or 421. Another port
+// is another origin: never answered for by the host's upstream.
+func TestCatchallAuthorityWithPort(t *testing.T) {
+	path := "/" + tag(t)
+	resp, body := catchallGet(t, "new.example.test", "new.example.test:443", path, false)
+	if resp.StatusCode != 200 || !strings.Contains(body, fixtureMarker) {
+		t.Fatalf(":443: status %d: %s", resp.StatusCode, body)
+	}
+	waitObserved(t, "new.example.test", path)
+	resp, body = catchallGet(t, "new.example.test", "new.example.test:8443", "/", false)
+	if resp.StatusCode != http.StatusNotFound || strings.Contains(body, fixtureMarker) {
+		t.Errorf(":8443: status %d, want 404: %s", resp.StatusCode, body)
+	}
+}
+
 // A server name outside the allowlist is not intercepted: no TLS handshake.
 func TestCatchallNotAllowlisted(t *testing.T) {
 	c, err := tls.Dial("tcp", catchallEnvoy, catchallTLS(t, "other.example.test", true))
