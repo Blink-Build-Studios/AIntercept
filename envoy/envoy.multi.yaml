@@ -117,6 +117,11 @@ static_resources:
                 generate_request_id: false
                 server_header_transformation: PASS_THROUGH
                 stream_idle_timeout: 300s
+                # A client may send :authority with the default port (Cursor's HTTP/2
+                # client sends "api2.cursor.sh:443"): the same origin as the bare host
+                # the virtual hosts name. Only this listener's port (443) is stripped;
+                # another port is another origin and stays unmatched.
+                strip_matching_host_port: true
                 # Accept HTTP/2 extended CONNECT from downstream so a WS upgrade
                 # can be carried when the client speaks h2 (RFC 8441).
                 http2_protocol_options: { allow_connect: true }
