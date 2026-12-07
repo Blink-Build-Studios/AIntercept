@@ -7,6 +7,11 @@ Note each change under "Changes" with the run that prompted it.
 Conventions:
 - **Window:** the last 24 hours (`$NOW - 86400e9` to `$NOW`, Unix ns) against
   the 7 days before. Get `$NOW` from `SELECT (extract(epoch from now())*1e9)::bigint`.
+  With chatter retention on (`retention.chatterDays`, docs/PIPELINE.md §5.5),
+  `calls` holds a chatter channel's rows only for the last `chatterDays`: when
+  a baseline needs older rows of those channels, shorten it to that and say so,
+  so what only chatter carried (a client version, an error share) isn't
+  reported as new.
 - **Paths:** compare normalized paths: ids replaced (`regexp_replace(split_part(path, '?', 1), '[0-9a-f-]{20,}|[A-Za-z0-9_-]{24,}', '{id}', 'g')`).
 - **Limits:** `sql` returns 500 rows, so aggregate in SQL; don't page raw rows.
 - **Content:** look at structure, never values. `raw_read` only when a shape

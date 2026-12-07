@@ -336,7 +336,9 @@ postgres:
 retention:
   days: 15                    # facts older than this are deleted (0: never)
   chatterDays: 0              # chatter calls older than this are deleted, counts kept (0: off)
-  chatterKinds: [analytics, session, session_events, config, catalog, metrics, flags, content, usage, infra]
+  # The channels that are chatter; empty: the worker's default (analytics,
+  # session, config, catalog, metrics, flags, usage, infra: refresh.DefaultChatterKinds).
+  chatterKinds: []
 
 # The query API (api/), inside the cluster: stateless, it reads Postgres (the
 # API login's DSN, postgres.existingSecret's api-url) and a call's raw member

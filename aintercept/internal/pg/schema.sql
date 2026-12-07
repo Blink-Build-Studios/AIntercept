@@ -340,8 +340,6 @@ CREATE TABLE cred_hours (
 );
 CREATE INDEX ON cred_hours (hour_ns);
 
--- A credential's calls per UTC day and provider, from its hours (handoff §11U, /attribution): its
--- model calls to a provider, its calls, the first and last. key_hash '' is the calls without one.
 -- The credential cells of the calls chatter retention deleted (§5.5), per minute: what they counted
 -- in cred_minutes while stored. A minute's row is its calls' cells plus these (the r_ columns).
 -- Emptied by every reload, which brings the calls back from the raw files.
@@ -362,6 +360,8 @@ CREATE TABLE retired_cred (
 );
 CREATE INDEX ON retired_cred (minute_ns);
 
+-- A credential's calls per UTC day and provider, from its hours (handoff §11U, /attribution): its
+-- model calls to a provider, its calls, the first and last. key_hash '' is the calls without one.
 CREATE TABLE cred_days (
     key_hash text NOT NULL,
     day_ns bigint NOT NULL,

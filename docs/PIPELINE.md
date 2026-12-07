@@ -454,8 +454,10 @@ runs it at a time.
   on `raw/`.
 - **Chatter retention** (hourly, after retention; off unless
   `retention.chatterDays` > 0): a client's calls on the `chatterKinds`
-  channels (telemetry, session pings, settings, catalogs; about 80% of calls
-  rows) go after `chatterDays` rather than the window, their counts kept.
+  channels (by default analytics, session, config, catalog, metrics, flags,
+  usage and infra: telemetry, session pings, settings, catalogs; not
+  session_events or content, what a session does and what leaves the device)
+  go after `chatterDays` rather than the window, their counts kept.
   - *Which calls:* `kind` in the list, started before the cut (`chatterDays`
     back, a whole hour), complete (started, ended, not swept: no record of it
     can still come, and a record for a deleted call would be a new row), and
@@ -473,12 +475,20 @@ runs it at a time.
     (the overview's requests, the person summary, /attribution, /status's first
     request), while the request log lists and pages through only what's
     stored. The from-scratch check reads `calls` and `retired_cred` the same
-    way.
+    way. The delete picks the calls (locked, skipping any another transaction
+    holds) and returns them as they are; only what it returned is counted, so
+    a call a flush updated meanwhile is counted once, as deleted.
   - *Bounded:* a run stops after `RetireBudget` (5 minutes) and goes on next
-    hour, so turning it on doesn't hold the lock for hours.
+    hour, starting at the next channel (by the hour), so turning it on doesn't
+    hold the lock for hours and no channel waits on another's backlog. A
+    failed run is logged and retried next hour.
   - *Reloads:* every reload empties `retired_cred` (the raw files, kept at
-    least the window, bring its calls back); retention trims it at the window's
-    cut like the rollups.
+    least the window, bring its calls back) and marks dirty every credential
+    minute with retired counts, so none keeps a count its calls no longer
+    give; retention trims `retired_cred` at the window's cut like the rollups.
+  - *What else sees it:* SQL over `calls` (the MCP `sql` tool, the
+    coverage-review skill) finds a chatter channel's calls only for the last
+    `chatterDays`.
   - *Space:* Postgres reuses what the deletes free; the files don't shrink
     without `VACUUM FULL` or `pg_repack`.
 

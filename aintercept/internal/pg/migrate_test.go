@@ -240,11 +240,23 @@ ALTER TABLE steps ADD COLUMN weight bigint NOT NULL;`), false)
 			}
 			want := map[string][]string{}
 			for tb, rs := range before {
-				if tb != "steps" && tb != "prompts" && tb != "ingest_files" && tb != "retired_cred" {
+				if tb != "steps" && tb != "prompts" && tb != "ingest_files" && tb != "retired_cred" && tb != "dirty" {
 					want[tb] = rs
 				}
 			}
-			sameRows(t, want, rows(t, p, before))
+			got := rows(t, p, before)
+			dirty := got["dirty"]
+			delete(got, "dirty")
+			sameRows(t, want, got)
+			// dirty keeps its rows and gains a mark for each credential minute
+			// that held retired counts (none before migration 0006).
+			var retired int
+			if err := p.QueryRow(ctx(t), `SELECT count(*) FROM cred_minutes WHERE r_n <> 0 OR r_n_tx <> 0 OR r_inference <> 0`).Scan(&retired); err != nil {
+				t.Fatal(err)
+			}
+			if len(dirty) < len(before["dirty"]) || len(dirty) > len(before["dirty"])+retired {
+				t.Errorf("dirty: %d rows, want %d and up to %d marks", len(dirty), len(before["dirty"]), retired)
+			}
 		})
 	}
 }

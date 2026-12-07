@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pg"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pg/pgtest"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
 )
 
@@ -91,25 +93,38 @@ func TestRetireChatterKeepsWhatCanChange(t *testing.T) {
 	checkScratch(t, db)
 }
 
-// A reload empties retired_cred and loads the calls again from the raw files
-// (pg.Migrate): the counts come back from the calls, not twice.
+// A reload (pg.Migrate with a `-- reload:` migration) empties retired_cred and
+// marks the minutes that held retired counts: the counts come back from the
+// calls the raw files reload, not twice; and with a raw file expired, what's
+// stored is what's counted, the from-scratch check still holding.
 func TestRetiredChatterReloads(t *testing.T) {
-	db := fresh(t)
-	rs := []records.Record{chatterCall("a", t0), chatterCall("b", t0+3e9), call("model", "s", t0)}
-	write(t, db, rs...)
-	drain(t, db)
-	before := row(t, db, totals)
-	if _, err := RetireChatter(ctx(t), db, 3, DefaultChatterKinds, time.Unix(0, t0+10*dayNS), time.Minute); err != nil {
-		t.Fatal(err)
+	for _, expired := range []bool{false, true} {
+		db := fresh(t)
+		rs := []records.Record{chatterCall("a", t0), chatterCall("b", t0+3e9), call("model", "s", t0)}
+		write(t, db, rs...)
+		drain(t, db)
+		before := row(t, db, totals)
+		if _, err := RetireChatter(ctx(t), db, 3, DefaultChatterKinds, time.Unix(0, t0+10*dayNS), time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		drain(t, db)
+		if _, err := pg.Migrate(ctx(t), db, pgtest.Chain("-- reload: calls\nSELECT 1;"), false); err != nil {
+			t.Fatal(err)
+		}
+		if expired {
+			write(t, db, rs[2]) // the chatter's raw file is gone; the model call's isn't
+		} else {
+			write(t, db, rs...)
+		}
+		drain(t, db)
+		if expired {
+			expect(t, row(t, db, "SELECT sum(r_n) AS r, sum(n) FILTER (WHERE kind = 'config') AS chatter FROM cred_minutes"),
+				map[string]any{"r": 0, "chatter": nil})
+		} else {
+			expect(t, row(t, db, totals), before)
+		}
+		checkScratch(t, db)
 	}
-	drain(t, db)
-	if _, err := db.Exec(ctx(t), "TRUNCATE retired_cred"); err != nil {
-		t.Fatal(err)
-	}
-	write(t, db, rs...)
-	drain(t, db)
-	expect(t, row(t, db, totals), before)
-	checkScratch(t, db)
 }
 
 // Retention trims retired_cred with the rollups, at the same cut.

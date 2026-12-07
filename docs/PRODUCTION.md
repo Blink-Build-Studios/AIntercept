@@ -336,7 +336,7 @@ raw file, so it keeps nothing, and an HPA on CPU sets its replica count
   workers' to delete: a bucket **lifecycle rule** on `<prefix>/raw/` expires
   them (`deploy/terraform`: `raw_retention_days`, 15 by default, to match).
 - **Chatter retention** (`retention.chatterDays`, `retention.chatterKinds`, docs/PIPELINE.md §5.5): off by
-  default. Set, a client's telemetry, session pings, settings and catalog calls (about 80% of `calls` rows)
+  default. Set, a client's telemetry, session pings, settings and catalog calls (most of `calls`' rows)
   leave Postgres after `chatterDays` instead of `days`, their counts kept; the request log lists only
   what's stored, and the raw files keep everything for `raw_retention_days`. It's most of Postgres's
   growth: with `days: 30`, `chatterDays: 3` keeps `calls` at roughly a third of its size. The first run

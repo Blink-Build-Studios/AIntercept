@@ -71,7 +71,9 @@ spec:
             - { name: WORKER_LIST_SECONDS, value: {{ .Values.worker.listSeconds | quote }} }
             - { name: WORKER_RETENTION_DAYS, value: {{ .Values.retention.days | int | quote }} }
             - { name: WORKER_RETENTION_CHATTER_DAYS, value: {{ .Values.retention.chatterDays | default 0 | int | quote }} }
-            - { name: WORKER_RETENTION_CHATTER_KINDS, value: {{ join "," (.Values.retention.chatterKinds | default list) | quote }} }
+            {{- with .Values.retention.chatterKinds }}
+            - { name: WORKER_RETENTION_CHATTER_KINDS, value: {{ join "," . | quote }} }
+            {{- end }}
             - { name: WORKER_SCHEMA_RESET, value: {{ .Values.worker.schemaReset | quote }} }
             - { name: WORKER_HTTP_LISTEN, value: "0.0.0.0:9005" }
             - name: GOMEMLIMIT

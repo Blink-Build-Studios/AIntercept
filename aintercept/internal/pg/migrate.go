@@ -273,8 +273,14 @@ func prepare(ctx context.Context, db *sql.DB, store database.Store, locker lock.
 			a.Reload = append(a.Reload, m.Reload...)
 		}
 		if len(a.Reload) > 0 {
-			// A reload brings retired chatter back into calls (§5.5): its counts go with it.
-			return empty(ctx, tx, append(a.Reload, "retired_cred"))
+			// A reload brings retired chatter back into calls (§5.5): its counts
+			// go with it, and every credential minute that held some is
+			// recomputed (its calls reload and mark it too, unless their raw
+			// file has expired: then it's left with what's stored).
+			if err := empty(ctx, tx, append(a.Reload, "retired_cred")); err != nil {
+				return err
+			}
+			return remarkRetired(ctx, tx)
 		}
 		return nil
 	})
@@ -346,6 +352,23 @@ func empty(ctx context.Context, tx *sql.Tx, tables []string) error {
 	}
 	if _, err := tx.ExecContext(ctx, "TRUNCATE "+strings.Join(ids, ", ")); err != nil {
 		return fmt.Errorf("pg: emptying %v for a reload: %w", tables, err)
+	}
+	return nil
+}
+
+// remarkRetired marks dirty every credential minute with retired counts (a
+// database with migration 0006: before it there are none).
+func remarkRetired(ctx context.Context, tx *sql.Tx) error {
+	var has bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'cred_minutes' AND column_name = 'r_n')`).Scan(&has); err != nil || !has {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO dirty (kind, key)
+		SELECT DISTINCT 'cred_minute', key_hash || '/' || minute_ns FROM cred_minutes
+		WHERE r_n <> 0 OR r_n_tx <> 0 OR r_inference <> 0 ORDER BY 2
+		ON CONFLICT (kind, key) DO UPDATE SET seq = excluded.seq`); err != nil {
+		return fmt.Errorf("pg: marking the retired counts for a reload: %w", err)
 	}
 	return nil
 }

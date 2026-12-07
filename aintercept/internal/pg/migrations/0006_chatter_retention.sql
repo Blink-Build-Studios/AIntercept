@@ -25,8 +25,20 @@ CREATE TABLE retired_cred (
 -- Retention's trim, and /status's first time.
 CREATE INDEX ON retired_cred (minute_ns);
 
+-- Chatter retention reads a channel's calls before its cut, and only those.
+CREATE INDEX ON calls (kind, start_ns);
+
+-- Nothing looks a call up by request_id or client_request_id; message_id and parent_message_id are
+-- looked up by value (the drawer's previous and next), so their NULLs (most calls) needn't be
+-- indexed. The builds come first and the drops last: a build blocks only writes (the workers, which
+-- are migrating), and a drop's exclusive lock, which blocks the API's reads, is then held only until
+-- the commit. The new indexes take temporary names until the old ones are gone.
+CREATE INDEX calls_message_id_set_idx ON calls (message_id) WHERE message_id IS NOT NULL;
+CREATE INDEX calls_parent_message_id_set_idx ON calls (parent_message_id) WHERE parent_message_id IS NOT NULL;
+
 -- n, n_tx and inference stay the calls still stored (the request log pages through them); the r_
--- columns are the retired ones'. A total is both.
+-- columns are the retired ones'. A total is both. Like the drops below, these take an exclusive
+-- lock held to the commit, so they come after the builds.
 ALTER TABLE cred_minutes
     ADD COLUMN r_n bigint NOT NULL DEFAULT 0,
     ADD COLUMN r_n_tx bigint NOT NULL DEFAULT 0,
@@ -36,15 +48,9 @@ ALTER TABLE cred_hours
     ADD COLUMN r_n_tx bigint NOT NULL DEFAULT 0,
     ADD COLUMN r_inference bigint NOT NULL DEFAULT 0;
 
--- Chatter retention reads a channel's calls before its cut, and only those.
-CREATE INDEX ON calls (kind, start_ns);
-
--- Nothing looks a call up by request_id or client_request_id; message_id and parent_message_id are
--- looked up by value (the drawer's previous and next), so their NULLs (most calls) needn't be
--- indexed.
 DROP INDEX calls_request_id_idx;
 DROP INDEX calls_client_request_id_idx;
 DROP INDEX calls_message_id_idx;
 DROP INDEX calls_parent_message_id_idx;
-CREATE INDEX ON calls (message_id) WHERE message_id IS NOT NULL;
-CREATE INDEX ON calls (parent_message_id) WHERE parent_message_id IS NOT NULL;
+ALTER INDEX calls_message_id_set_idx RENAME TO calls_message_id_idx;
+ALTER INDEX calls_parent_message_id_set_idx RENAME TO calls_parent_message_id_idx;
