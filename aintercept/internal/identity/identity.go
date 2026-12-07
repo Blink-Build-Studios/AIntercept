@@ -52,7 +52,7 @@ type Owner struct {
 	OrgID, Org  string
 	// Memberships are every organization the provider lists the credential
 	// in, when its lookup lists them (ChatGPT: the workspaces its accounts
-	// check returns), space-separated and sorted (a string keeps Owner
+	// check returns; OpenAI: the orgs /v1/me lists), space-separated and sorted (a string keeps Owner
 	// comparable). The override org gate's server-verified memberships.
 	Memberships string
 	// Incomplete marks an answer that may improve soon (a directory still

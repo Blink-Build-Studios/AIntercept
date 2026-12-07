@@ -94,7 +94,7 @@ var lookupCases = []lookupCase{
 		name: "openai api key", r: openAIKey{}, path: "/v1/me", header: "Authorization", want: "Bearer " + openaiKey, token: openaiKey,
 		okBody: `{"object":"user","id":"user-1","email":"o@example.com","name":"Olive Example","orgs":{"object":"list","data":[{"id":"org-a","title":"Personal","is_default":false},{"id":"org-b","title":"Example Co","is_default":true}]}}`,
 		check: func(t *testing.T, o *Owner) {
-			if *o != (Owner{AccountID: "user-1", Email: "o@example.com", Name: "Olive Example", OrgID: "org-b", Org: "Example Co"}) {
+			if *o != (Owner{AccountID: "user-1", Email: "o@example.com", Name: "Olive Example", OrgID: "org-b", Org: "Example Co", Memberships: "org-a org-b"}) {
 				t.Errorf("owner %+v", *o)
 			}
 		},

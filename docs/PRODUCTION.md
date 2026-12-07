@@ -521,9 +521,11 @@ api:
 
 ## 6. Corporate vs personal accounts
 
-`complete` events carry `provider_org_id`, taken from the provider's response
-headers (`anthropic-organization-id`, `openai-organization`). Compare it against
-the organization's own org IDs downstream.
+`complete` events carry `provider_org_id`, taken from Anthropic's
+`anthropic-organization-id` response header. Compare it against the
+organization's own org IDs downstream. OpenAI's `openai-organization` header
+names the org (a slug), not its ID, so it isn't used: an OpenAI key's org ID
+comes from the identity lookup (`/v1/me`).
 
 ## 6a. Override mode (opt in by base URL)
 

@@ -70,8 +70,10 @@ func TestDecide(t *testing.T) {
 		// ChatGPT: the accounts the resolver's response lists.
 		"gpt-member":  {AccountID: allowedOrg, Memberships: allowedOrg + " " + foreignOrg},
 		"gpt-foreign": {AccountID: foreignOrg, Memberships: foreignOrg},
-		// OpenAI: /v1/me's org isn't used (no capture confirms its shape).
-		"oai-lookup": {AccountID: "user-1", OrgID: allowedOrg},
+		// OpenAI: the orgs /v1/me lists (Memberships), its default (OrgID).
+		"oai-member":  {AccountID: "user-1", OrgID: allowedOrg, Memberships: allowedOrg + " " + otherOrg},
+		"oai-foreign": {AccountID: "user-2", OrgID: foreignOrg, Memberships: foreignOrg},
+		"oai-mixed":   {AccountID: "user-3", OrgID: foreignOrg, Memberships: allowedOrg + " " + foreignOrg},
 	}
 	g := gate(t, o)
 	for _, c := range []struct {
@@ -103,7 +105,14 @@ func TestDecide(t *testing.T) {
 		{"openai, naming an allowed org, memberships unknown", "oai-new", "api.openai.com",
 			map[string]string{"openai-organization": allowedOrg}, CheckUnknown, allowedOrg},
 		{"openai, naming none, unknown", "oai-new", "api.openai.com", nil, CheckUnknown, ""},
-		{"openai, /v1/me's org isn't trusted to allow", "oai-lookup", "api.openai.com", nil, CheckUnknown, ""},
+		{"openai, naming none: the credential's default org", "oai-member", "api.openai.com", nil, CheckAllowed, allowedOrg},
+		{"openai, naming another org it's a member of", "oai-member", "api.openai.com",
+			map[string]string{"OpenAI-Organization": otherOrg}, CheckAllowed, otherOrg},
+		{"openai, naming a foreign org it's a member of", "oai-mixed", "api.openai.com",
+			map[string]string{"OpenAI-Organization": foreignOrg}, CheckDenied, foreignOrg},
+		{"openai, naming none: a foreign default", "oai-mixed", "api.openai.com", nil, CheckDenied, foreignOrg},
+		{"openai, naming an allowed org it isn't a member of", "oai-foreign", "api.openai.com",
+			map[string]string{"OpenAI-Organization": allowedOrg}, CheckDenied, allowedOrg},
 
 		{"gemini names no org", "gem", "generativelanguage.googleapis.com", nil, CheckUnknown, ""},
 		{"a catch-all host names no org", "x", "new.example.com", nil, CheckUnknown, ""},
@@ -136,36 +145,25 @@ func TestLearnedOrgGatesLaterCalls(t *testing.T) {
 		t.Errorf("after an allowed org's response: %+v, want allowed", v)
 	}
 
-	// OpenAI: a response to a call naming no org gives the default; one to a
-	// call naming an org confirms that org.
-	g.Learn("o1", "api.openai.com", nil, foreignOrg, 200)
-	if v := g.Decide("o1", "api.openai.com", nil); v.Check != CheckDenied || v.Org != foreignOrg {
-		t.Errorf("openai default learned foreign: %+v, want denied", v)
+	// OpenAI's response header (openai-organization) names the org, not its
+	// ID: it teaches the gate nothing, so a key's calls aren't refused for an
+	// org "name" that's never in the list (a real response: a lowercase slug).
+	g.Learn("o1", "api.openai.com", nil, "example-co-name", 200)
+	if v := g.Decide("o1", "api.openai.com", nil); v.Check != CheckUnknown {
+		t.Errorf("openai after a response naming its org: %+v, want unknown", v)
 	}
-	if v := g.Decide("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}); v.Check != CheckUnknown {
-		t.Errorf("openai naming an allowed org not yet confirmed: %+v, want unknown", v)
-	}
-	g.Learn("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}, allowedOrg, 200)
-	if v := g.Decide("o1", "api.openai.com", map[string]string{"openai-organization": allowedOrg}); v.Check != CheckAllowed {
-		t.Errorf("openai naming an allowed org it was confirmed in: %+v, want allowed", v)
-	}
-	if v := g.Decide("o1", "api.openai.com", nil); v.Check != CheckDenied {
-		t.Errorf("openai naming none still acts in its foreign default: %+v, want denied", v)
-	}
-
-	// A response that says one org for a call that named another doesn't
-	// confirm the named one.
-	g.Learn("o2", "api.openai.com", map[string]string{"openai-organization": allowedOrg}, foreignOrg, 200)
-	if v := g.Decide("o2", "api.openai.com", map[string]string{"openai-organization": allowedOrg}); v.Check == CheckAllowed {
-		t.Errorf("a named org the response contradicted: %+v, want not allowed", v)
+	g2 := gate(t, owners{"o2": {AccountID: "user-1", OrgID: allowedOrg, Memberships: allowedOrg}})
+	g2.Learn("o2", "api.openai.com", nil, "example-co-name", 200)
+	if v := g2.Decide("o2", "api.openai.com", nil); v.Check != CheckAllowed || v.Org != allowedOrg {
+		t.Errorf("openai member after a response naming its org: %+v, want allowed", v)
 	}
 }
 
 // Naming an allowed org never turns an unknown or a foreign credential into
 // "allowed": only the provider's own answers can.
 func TestClientHeadersNeverAllow(t *testing.T) {
-	g := gate(t, owners{"ant-foreign": {OrgID: foreignOrg}, "gpt-foreign": {AccountID: foreignOrg, Memberships: foreignOrg}})
-	g.Learn("oai-foreign", "api.openai.com", nil, foreignOrg, 200)
+	g := gate(t, owners{"ant-foreign": {OrgID: foreignOrg}, "gpt-foreign": {AccountID: foreignOrg, Memberships: foreignOrg},
+		"oai-foreign": {AccountID: "user-2", OrgID: foreignOrg, Memberships: foreignOrg}})
 	named := map[string]string{
 		"openai-organization": allowedOrg, "chatgpt-account-id": allowedOrg,
 		"anthropic-organization-id": allowedOrg, "x-organization-uuid": allowedOrg,

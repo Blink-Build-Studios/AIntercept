@@ -252,6 +252,14 @@ func (openAIKey) Lookup(ctx context.Context, c *http.Client, origin, token strin
 		return nil, nil
 	}
 	o := &Owner{AccountID: me.ID, Email: me.Email, Name: me.Name}
+	var member []string
+	for _, org := range me.Orgs.Data {
+		if org.ID != "" {
+			member = append(member, org.ID)
+		}
+	}
+	slices.Sort(member)
+	o.Memberships = strings.Join(member, " ") // the orgs the key's user is in: the org gate's memberships
 	for i, org := range me.Orgs.Data {
 		if org.IsDefault || i == 0 {
 			o.OrgID, o.Org = org.ID, org.Title

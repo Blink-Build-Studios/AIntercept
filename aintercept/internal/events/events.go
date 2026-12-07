@@ -497,7 +497,8 @@ func (e *Event) SampleIfUnrecognized() (Event, bool) {
 // organization a request was billed to, in order of preference.
 var orgIDHeaders = []string{
 	"anthropic-organization-id", // Anthropic API
-	"openai-organization",       // OpenAI API
+	// Not OpenAI's openai-organization: it names the org (a slug), not its
+	// ID. OpenAI org IDs come from the identity lookup (/v1/me).
 }
 
 // ProviderOrgID returns the provider-reported organization ID from response
