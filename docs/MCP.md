@@ -132,3 +132,6 @@ details in the API's log.
   Anything built from them that leaves the deployment (an issue, a PR, a
   report) carries no real identifiers. The skill's rules say so.
 - The tools have no state. Each call is one connection, or one listing or read.
+- With chatter retention on (`retention.chatterDays`, docs/PIPELINE.md §5.5), `calls` holds a chatter
+  channel's rows only for the last `chatterDays`; their counts stay in `cred_minutes`, `cred_hours` and
+  `cred_days` (the `r_` columns), and the raw files keep them all.

@@ -105,7 +105,8 @@ _OTHER_KIND = f"""CASE WHEN ({_CTYPE}) = 'other' THEN CASE WHEN k.key_hash = '' 
 # set, the credential (the drawer's: its days by the primary key).
 _DAY_ROWS = """SELECT key_hash, provider, day_ns AS t, inference, calls, first_ns, last_ns FROM cred_days
 WHERE day_ns >= %(tlo)s AND day_ns <= %(thi)s AND (%(key)s::text IS NULL OR key_hash = %(key)s)"""
-_HOUR_ROWS = """SELECT key_hash, provider, hour_ns AS t, sum(inference)::bigint AS inference, sum(n)::bigint AS calls,
+_HOUR_ROWS = """SELECT key_hash, provider, hour_ns AS t, sum(inference + r_inference)::bigint AS inference,
+  sum(n + r_n)::bigint AS calls,
   min(first_ns) AS first_ns, max(last_ns) AS last_ns FROM cred_hours
 WHERE hour_ns >= %(tlo)s AND hour_ns <= %(thi)s AND (%(key)s::text IS NULL OR key_hash = %(key)s) GROUP BY 1, 2, 3"""
 

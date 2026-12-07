@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -35,6 +36,11 @@ import (
 //	WORKER_REFRESHERS      rollup rows refreshed at once (default 2)
 //	WORKER_LIST_SECONDS    how often to list (default 5)
 //	WORKER_RETENTION_DAYS  facts older than this are deleted (default 15; 0: never)
+//	WORKER_RETENTION_CHATTER_DAYS  chatter calls (below) older than this are deleted
+//	                       sooner, their counts kept (default 0: never; less than
+//	                       WORKER_RETENTION_DAYS)
+//	WORKER_RETENTION_CHATTER_KINDS  the channels that are chatter, comma separated
+//	                       (default refresh.DefaultChatterKinds; never model)
 //	WORKER_SCHEMA_RESET    a database the migrations can't reach (from before
 //	                       them, at another schema than v0.6.2's) is reset, and
 //	                       every fact reloads from the raw files (default true;
@@ -87,8 +93,14 @@ func Run() {
 	if n, err := strconv.Atoi(os.Getenv("WORKER_RETENTION_DAYS")); err == nil && n >= 0 {
 		days = n
 	}
-	slog.Info("worker: running", "loaders", loaders, "refreshers", refreshers, "retention_days", days, "prefix", prefix)
-	hk := &refresh.Housekeeper{SweepEvery: 30 * time.Second, RetainEvery: time.Hour, RetentionDays: days}
+	chatterDays, chatterKinds, err := chatterFromEnv(days)
+	if err != nil {
+		fail("chatter retention", err)
+	}
+	slog.Info("worker: running", "loaders", loaders, "refreshers", refreshers, "retention_days", days,
+		"chatter_days", chatterDays, "chatter_kinds", chatterKinds, "prefix", prefix)
+	hk := &refresh.Housekeeper{SweepEvery: 30 * time.Second, RetainEvery: time.Hour, RetentionDays: days,
+		ChatterDays: chatterDays, ChatterKinds: chatterKinds}
 	Loop(ctx, db, store, prefix, loaders, refreshers, hk, time.Duration(envInt("WORKER_LIST_SECONDS", 5))*time.Second)
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -222,4 +234,36 @@ func envInt(key string, def int) int {
 		return n
 	}
 	return def
+}
+
+// chatterFromEnv is chatter retention's days and channels
+// (WORKER_RETENTION_CHATTER_DAYS, _KINDS) under retention of days (0: never).
+func chatterFromEnv(days int) (int, []string, error) {
+	n := 0
+	if v := os.Getenv("WORKER_RETENTION_CHATTER_DAYS"); v != "" {
+		var err error
+		if n, err = strconv.Atoi(v); err != nil || n < 0 {
+			return 0, nil, fmt.Errorf("WORKER_RETENTION_CHATTER_DAYS %q isn't a number of days", v)
+		}
+	}
+	if n > 0 && days > 0 && n >= days {
+		return 0, nil, fmt.Errorf("WORKER_RETENTION_CHATTER_DAYS (%d) must be less than WORKER_RETENTION_DAYS (%d)", n, days)
+	}
+	kinds := refresh.DefaultChatterKinds
+	if v := os.Getenv("WORKER_RETENTION_CHATTER_KINDS"); v != "" {
+		kinds = nil
+		for _, k := range strings.Split(v, ",") {
+			if k = strings.TrimSpace(k); k == "" {
+				continue
+			}
+			if k == "model" {
+				return 0, nil, errors.New("WORKER_RETENTION_CHATTER_KINDS can't name model: model calls are never chatter")
+			}
+			kinds = append(kinds, k)
+		}
+	}
+	if n > 0 && len(kinds) == 0 {
+		return 0, nil, errors.New("WORKER_RETENTION_CHATTER_KINDS names no channel")
+	}
+	return n, kinds, nil
 }

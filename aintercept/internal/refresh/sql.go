@@ -277,33 +277,54 @@ var credCells = `c.kind, c.hidden_kind IS NOT NULL, coalesce(` + agent + `, ''),
 	count(*), count(*) FILTER (WHERE ` + transaction + `), count(*) FILTER (WHERE c.inference), min(` + at + `), max(` + at + `)`
 
 // credMinute recomputes cred_minutes for one (credential $1, minute [$2, $3)):
-// its calls' cells (credCells). A group can empty (a call's end can hide it),
-// so the minute's rows are replaced.
+// its calls' cells (credCells) beside the cells chatter retention retired
+// from it (retired_cred, §5.5) as r_n, r_n_tx and r_inference. A group can
+// empty (a call's end can hide it), so the minute's rows are replaced.
 var credMinute = []string{
 	`DELETE FROM cred_minutes WHERE key_hash = $1 AND minute_ns = $2`,
-	`INSERT INTO cred_minutes (key_hash, minute_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns)
-	SELECT $1, $2, ` + credCells + `
-	FROM calls c
-	WHERE (c.key_hash = $1 OR $1 = '' AND c.key_hash IS NULL) AND ` + in + ` AND NOT c.synthetic
-	GROUP BY 3, 4, 5, 6, 7`,
+	`INSERT INTO cred_minutes (key_hash, minute_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns,
+		r_n, r_n_tx, r_inference)
+	SELECT $1, $2, ` + credJoin + `
+	FROM (SELECT ` + credCells + `
+		FROM calls c
+		WHERE (c.key_hash = $1 OR $1 = '' AND c.key_hash IS NULL) AND ` + in + ` AND NOT c.synthetic
+		GROUP BY 1, 2, 3, 4, 5) a(` + credCellNames + `)
+	FULL JOIN (SELECT kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns
+		FROM retired_cred WHERE key_hash = $1 AND minute_ns = $2) r ON ` + credDimsEqual,
 }
+
+// credCellNames name credCells' columns.
+const credCellNames = `kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns`
+
+// credDimsEqual joins a credential's stored cells a with its retired ones r.
+const credDimsEqual = `a.kind = r.kind AND a.hidden = r.hidden AND a.agent = r.agent AND a.agent_call = r.agent_call AND a.provider = r.provider`
+
+// credJoin is a cred_minutes row's values (after its key and time) from a
+// stored cell a and a retired one r, either missing.
+const credJoin = `coalesce(a.kind, r.kind), coalesce(a.hidden, r.hidden), coalesce(a.agent, r.agent),
+	coalesce(a.agent_call, r.agent_call), coalesce(a.provider, r.provider),
+	coalesce(a.n, 0), coalesce(a.n_tx, 0), coalesce(a.inference, 0),
+	least(a.first_ns, r.first_ns), greatest(a.last_ns, r.last_ns),
+	coalesce(r.n, 0), coalesce(r.n_tx, 0), coalesce(r.inference, 0)`
 
 // credHour recomputes cred_hours for one (credential $1, hour [$2, $3)): the
 // sums of its minutes.
 var credHour = []string{
 	`DELETE FROM cred_hours WHERE key_hash = $1 AND hour_ns = $2`,
-	`INSERT INTO cred_hours (key_hash, hour_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns)
-	SELECT $1, $2, kind, hidden, agent, agent_call, provider, sum(n), sum(n_tx), sum(inference), min(first_ns), max(last_ns) FROM cred_minutes
+	`INSERT INTO cred_hours (key_hash, hour_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns,
+		r_n, r_n_tx, r_inference)
+	SELECT $1, $2, kind, hidden, agent, agent_call, provider, sum(n), sum(n_tx), sum(inference), min(first_ns), max(last_ns),
+		sum(r_n), sum(r_n_tx), sum(r_inference) FROM cred_minutes
 	WHERE key_hash = $1 AND minute_ns >= $2 AND minute_ns < $3 GROUP BY kind, hidden, agent, agent_call, provider`,
 }
 
 // credDay recomputes cred_days for one (credential $1, UTC day [$2, $3)): its
-// hours per provider, what /attribution reads (handoff §11U). An hour written
+// hours per provider, stored and retired calls alike, what /attribution reads (handoff §11U). An hour written
 // before migration 0002 has no first or last time and isn't counted: attribution
 // starts at the migration.
 var credDay = []string{
 	`DELETE FROM cred_days WHERE key_hash = $1 AND day_ns = $2`,
 	`INSERT INTO cred_days (key_hash, day_ns, provider, inference, calls, first_ns, last_ns)
-	SELECT $1, $2, provider, sum(inference), sum(n), min(first_ns), max(last_ns) FROM cred_hours
+	SELECT $1, $2, provider, sum(inference + r_inference), sum(n + r_n), min(first_ns), max(last_ns) FROM cred_hours
 	WHERE key_hash = $1 AND hour_ns >= $2 AND hour_ns < $3 AND first_ns IS NOT NULL GROUP BY provider`,
 }

@@ -84,6 +84,7 @@ var retained = []struct{ table, old string }{
 	{"cred_minutes", "minute_ns < $1"},
 	{"cred_hours", "hour_ns < $1"},
 	{"cred_days", "day_ns <= $1 - " + fmt.Sprint(dayNS)}, // whole days before the cut; the day it falls in is recomputed
+	{"retired_cred", "minute_ns < $1"},
 	{"counted_calls", "last_ns < $1"},
 	{"credentials", "greatest(verified_ns, last_attempt_ns) < $1"},
 	{"credential_lookups", "ns < $1"},
@@ -128,12 +129,94 @@ const retainMarks = `INSERT INTO dirty (kind, key)
 	ORDER BY kind, key
 	ON CONFLICT (kind, key) DO UPDATE SET seq = excluded.seq`
 
+// DefaultChatterKinds are the channels (calls.kind, the endpoint catalog's
+// channel) chatter retention retires by default: what a client sends about
+// itself (telemetry, session pings, settings, catalogs), never a model call.
+// Not session_events (what a session does and says) or content (what leaves
+// the device: artifacts, uploads): what's recorded about them stays listed.
+var DefaultChatterKinds = []string{
+	"analytics", "session", "config", "catalog", "metrics", "flags", "usage", "infra",
+}
+
+// RetireBudget is how long one run of chatter retention may take: the first
+// run after it's turned on has the whole window to retire, and the sweep
+// waits on the same lock. What's left goes on the next run.
+var RetireBudget = 5 * time.Minute
+
+// retireSQL retires up to batch of one channel's ($1) chatter calls that
+// started before the cut ($2), in one transaction (§5.5): each is deleted, and
+// what the delete returned (the row as it is now, should a flush have updated
+// it meanwhile: counting what was selected instead could count a row the
+// delete then missed) has its credential cell (credCells, as the refresh
+// counts it) added to retired_cred and its credential minute marked dirty
+// (its stored count drops and its retired count rises by as much).
+//
+// A chatter call is one that no session-scoped rollup or page reads: no
+// scope session (the session Requests tab's rows), no prompt, not a model
+// call, not a probe, not Codex's (the Codex session tab lists its sessionless calls), and
+// complete: started, ended and not swept, so no record of it can still come
+// (a record for a deleted call would be a new row, counted again).
+var retireSQL = fmt.Sprintf(`WITH v AS (
+	DELETE FROM calls WHERE call_id IN (
+		SELECT c.call_id FROM calls c
+		WHERE c.kind = $1 AND c.start_ns < $2 AND c.end_ns IS NOT NULL AND NOT c.swept AND NOT c.synthetic
+		  AND c.scope_session_id IS NULL AND c.prompt_id IS NULL AND c.source IS DISTINCT FROM 'codex' AND NOT %[2]s
+		LIMIT %[3]d FOR UPDATE SKIP LOCKED)
+	RETURNING *),
+retired AS (
+	INSERT INTO retired_cred AS x (key_hash, minute_ns, kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns)
+	SELECT coalesce(c.key_hash, ''), c.start_ns - c.start_ns %% %[1]d, %[4]s
+	FROM v c GROUP BY 1, 2, 3, 4, 5, 6, 7
+	ON CONFLICT (key_hash, minute_ns, kind, hidden, agent, agent_call, provider) DO UPDATE SET
+		n = x.n + excluded.n, n_tx = x.n_tx + excluded.n_tx, inference = x.inference + excluded.inference,
+		first_ns = least(x.first_ns, excluded.first_ns), last_ns = greatest(x.last_ns, excluded.last_ns)
+	RETURNING 1),
+marked AS (
+	INSERT INTO dirty (kind, key)
+	SELECT DISTINCT 'cred_minute', coalesce(c.key_hash, '') || '/' || (c.start_ns - c.start_ns %% %[1]d) FROM v c ORDER BY 2
+	ON CONFLICT (kind, key) DO UPDATE SET seq = excluded.seq RETURNING 1)
+SELECT (SELECT count(*) FROM v), (SELECT count(*) FROM retired), (SELECT count(*) FROM marked)`,
+	minuteNS, modelCall, batch, credCells)
+
+// RetireChatter deletes the chatter calls (kinds) that started before days
+// before now (from the start of that hour), keeping their counts (§5.5), a
+// batch per statement, until none is left or budget has passed. It returns
+// the calls deleted.
+func RetireChatter(ctx context.Context, db *pgxpool.Pool, days int, kinds []string, now time.Time, budget time.Duration) (int64, error) {
+	cut := now.Add(-time.Duration(days) * 24 * time.Hour).Truncate(time.Hour)
+	start := time.Now()
+	var total int64
+	// A run that runs out of budget stops in a channel; the next starts at the
+	// following one (by the hour), so no channel waits on another's backlog.
+	off := int(now.Unix()/3600) % max(len(kinds), 1)
+	for i := range kinds {
+		k := kinds[(off+i)%len(kinds)]
+		for {
+			var n, retired, marked int64
+			if err := db.QueryRow(ctx, retireSQL, k, cut.UnixNano()).Scan(&n, &retired, &marked); err != nil {
+				return total, fmt.Errorf("chatter retention: %s: %w", k, err)
+			}
+			total += n
+			if n < batch {
+				break
+			}
+			if time.Since(start) >= budget {
+				return total, nil
+			}
+		}
+	}
+	return total, nil
+}
+
 // Housekeeper runs the housekeeping on whichever worker holds
 // HousekeepingLock: the sweep every SweepEvery and retention every
-// RetainEvery (with RetentionDays 0, never).
+// RetainEvery (with RetentionDays 0, never), then chatter retention (with
+// ChatterDays 0, never).
 type Housekeeper struct {
 	SweepEvery, RetainEvery time.Duration
 	RetentionDays           int
+	ChatterDays             int
+	ChatterKinds            []string
 
 	swept, retained time.Time
 }
@@ -142,7 +225,7 @@ type Housekeeper struct {
 func (h *Housekeeper) Run(ctx context.Context, db *pgxpool.Pool) error {
 	now := time.Now()
 	sweep := now.Sub(h.swept) >= h.SweepEvery
-	retain := h.RetentionDays > 0 && now.Sub(h.retained) >= h.RetainEvery
+	retain := (h.RetentionDays > 0 || h.ChatterDays > 0) && now.Sub(h.retained) >= h.RetainEvery
 	if !sweep && !retain {
 		return nil
 	}
@@ -171,14 +254,26 @@ func (h *Housekeeper) Run(ctx context.Context, db *pgxpool.Pool) error {
 		}
 	}
 	if retain {
-		n, err := Retain(ctx, db, h.RetentionDays, now)
-		if err != nil {
-			return err
+		if h.RetentionDays > 0 {
+			n, err := Retain(ctx, db, h.RetentionDays, now)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				slog.Info("worker: retention", "deleted", n)
+			}
+		}
+		if h.ChatterDays > 0 {
+			// A failed run (a deadlock with a flush, say) is retried next hour,
+			// not every tick: what it committed stays, and the rest waits.
+			n, err := RetireChatter(ctx, db, h.ChatterDays, h.ChatterKinds, now, RetireBudget)
+			if err != nil {
+				slog.Warn("worker: chatter retention", "err", err, "retired", n)
+			} else if n > 0 {
+				slog.Info("worker: chatter retention", "retired", n)
+			}
 		}
 		h.retained = now
-		if n > 0 {
-			slog.Info("worker: retention", "deleted", n)
-		}
 	}
 	return nil
 }

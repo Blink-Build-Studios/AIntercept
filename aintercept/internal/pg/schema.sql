@@ -100,10 +100,12 @@ CREATE INDEX ON calls (scope_session_id, start_ns);
 CREATE INDEX ON calls (session_id, start_ns);
 CREATE INDEX ON calls (prompt_id, start_ns);
 CREATE INDEX ON calls (key_hash, start_ns);
-CREATE INDEX ON calls (request_id);
-CREATE INDEX ON calls (client_request_id);
-CREATE INDEX ON calls (message_id);
-CREATE INDEX ON calls (parent_message_id);
+-- The drawer's previous and next look a call up by message_id and parent_message_id; most calls
+-- have neither.
+CREATE INDEX ON calls (message_id) WHERE message_id IS NOT NULL;
+CREATE INDEX ON calls (parent_message_id) WHERE parent_message_id IS NOT NULL;
+-- Chatter retention (§5.5) reads a channel's calls before its cut, and only those.
+CREATE INDEX ON calls (kind, start_ns);
 CREATE INDEX ON calls (start_ns) WHERE end_ns IS NULL;
 CREATE INDEX ON calls (start_ns) WHERE NOT synthetic;
 
@@ -310,6 +312,10 @@ CREATE TABLE cred_minutes (
     inference bigint NOT NULL DEFAULT 0,
     first_ns bigint,
     last_ns bigint,
+    -- The calls chatter retention retired (retired_cred): n, n_tx and inference are the stored ones.
+    r_n bigint NOT NULL DEFAULT 0,
+    r_n_tx bigint NOT NULL DEFAULT 0,
+    r_inference bigint NOT NULL DEFAULT 0,
     PRIMARY KEY (key_hash, minute_ns, kind, hidden, agent, agent_call, provider)
 );
 
@@ -326,9 +332,33 @@ CREATE TABLE cred_hours (
     inference bigint NOT NULL DEFAULT 0,
     first_ns bigint,
     last_ns bigint,
+    -- The calls chatter retention retired (retired_cred): n, n_tx and inference are the stored ones.
+    r_n bigint NOT NULL DEFAULT 0,
+    r_n_tx bigint NOT NULL DEFAULT 0,
+    r_inference bigint NOT NULL DEFAULT 0,
     PRIMARY KEY (key_hash, hour_ns, kind, hidden, agent, agent_call, provider)
 );
 CREATE INDEX ON cred_hours (hour_ns);
+
+-- The credential cells of the calls chatter retention deleted (§5.5), per minute: what they counted
+-- in cred_minutes while stored. A minute's row is its calls' cells plus these (the r_ columns).
+-- Emptied by every reload, which brings the calls back from the raw files.
+CREATE TABLE retired_cred (
+    key_hash text NOT NULL,
+    minute_ns bigint NOT NULL,
+    kind text NOT NULL,
+    hidden boolean NOT NULL,
+    agent text NOT NULL,
+    agent_call boolean NOT NULL,
+    provider text NOT NULL,
+    n bigint NOT NULL,
+    n_tx bigint NOT NULL,
+    inference bigint NOT NULL,
+    first_ns bigint NOT NULL,
+    last_ns bigint NOT NULL,
+    PRIMARY KEY (key_hash, minute_ns, kind, hidden, agent, agent_call, provider)
+);
+CREATE INDEX ON retired_cred (minute_ns);
 
 -- A credential's calls per UTC day and provider, from its hours (handoff §11U, /attribution): its
 -- model calls to a provider, its calls, the first and last. key_hash '' is the calls without one.
