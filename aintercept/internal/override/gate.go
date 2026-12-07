@@ -13,17 +13,14 @@
 //     credential has exactly one; otherwise its single or default one).
 //   - Refused when the checked org is outside the list.
 //   - Allowed only when it's in the list and the provider confirmed it for
-//     the credential: Anthropic, the identity lookup's org; ChatGPT, the
-//     accounts its resolver's response lists; any provider, the org its
-//     response header named for an earlier, successful call with the credential
-//     (anthropic-organization-id; openai-organization, which for a call that
-//     named no org is the credential's default).
+//     the credential: Anthropic, the identity lookup's org; OpenAI, the orgs
+//     /v1/me lists (its default is the key's own); ChatGPT, the accounts its
+//     resolver's response lists; Anthropic also the org its response header
+//     (anthropic-organization-id) named for an earlier, successful call with
+//     the credential. OpenAI's response header (openai-organization) names
+//     the org, not its ID, so it teaches nothing.
 //   - Unknown (allowed, and recorded) otherwise: memberships not yet known,
 //     no resolver, or a provider that names no org.
-//
-// OpenAI's /v1/me lists a key's orgs, but no capture has confirmed its shape,
-// so it isn't trusted to allow: OpenAI memberships come from response
-// headers only, and are never taken as complete.
 //
 // Scaling budget: one map read and one LRU read per override request; one
 // LRU write per response that names an org. State: one small entry per live
@@ -229,6 +226,15 @@ func (g *Gate) memberships(keyHash, p string) memberships {
 				if k.OrgID != "" {
 					m = memberships{orgs: []string{k.OrgID}, def: k.OrgID, complete: true}
 				}
+			case ProviderOpenAI:
+				if orgs := strings.Fields(k.Memberships); len(orgs) > 0 {
+					m = memberships{orgs: orgs, complete: true}
+					if slices.Contains(orgs, k.OrgID) {
+						m.def = k.OrgID
+					} else if len(orgs) == 1 {
+						m.def = orgs[0]
+					}
+				}
 			case ProviderChatGPT:
 				if orgs := strings.Fields(k.Memberships); len(orgs) > 0 {
 					m = memberships{orgs: orgs, complete: true}
@@ -273,7 +279,7 @@ func (g *Gate) Learn(keyHash, host string, reqHdrs map[string]string, respOrg st
 		return
 	}
 	p := providerOf(host)
-	if p != ProviderAnthropic && p != ProviderOpenAI {
+	if p != ProviderAnthropic { // OpenAI's header names the org, not its ID; ChatGPT's names none
 		return
 	}
 	named := namedOrg(p, reqHdrs)

@@ -145,7 +145,9 @@ func TestProviderOrgID(t *testing.T) {
 		want string
 	}{
 		{map[string]string{"anthropic-organization-id": "org-abc"}, "org-abc"},
-		{map[string]string{"OpenAI-Organization": " user-xyz "}, "user-xyz"},
+		// OpenAI's response header names the org (a slug such as "user-xyz"
+		// or "example-co"), not its ID: never an org ID.
+		{map[string]string{"OpenAI-Organization": " user-xyz "}, ""},
 		{map[string]string{"anthropic-organization-id": "a", "openai-organization": "o"}, "a"},
 		{map[string]string{"server": "cloudflare"}, ""},
 		{nil, ""},

@@ -58,7 +58,7 @@ override:
     - { host: codex.example.com,  upstream: chatgpt.com }
   organizations:                  # whose credentials may use the aliases
     anthropic: []                 # anthropic-organization-id values
-    openai: []                    # OpenAI organization IDs (openai-organization)
+    openai: []                    # OpenAI organization IDs (org-…)
     chatgpt: []                   # ChatGPT workspace (account) IDs (chatgpt-account-id)
   allowAnyOrganization: false     # required to be true when every list is empty
   listener:
@@ -116,10 +116,12 @@ decision, never widen it:
    - Anthropic: the identity lookup's organization (the OAuth profile, the
      policy-limits fallback, `/v1/organizations/me` for an API key), or the
      `anthropic-organization-id` an earlier response named;
-   - OpenAI: the `openai-organization` an earlier response named (for a call
-     that named no org, that's the credential's default). `/v1/me` lists a
-     key's organizations, but no capture has confirmed its shape yet, so the
-     gate doesn't trust it to allow;
+   - OpenAI: the organizations the identity lookup's `/v1/me` lists for the
+     key's user (`orgs.data[].id`); a call that names no org acts in its
+     default (`is_default`). Confirmed against a real lookup: a project key's
+     `/v1/me` lists its user's orgs by ID. The response's `openai-organization`
+     header names the org (a slug such as `example-co`), **not** its ID, so it
+     never confirms or refuses anything;
    - ChatGPT: the workspaces the identity lookup's
      `/backend-api/wham/accounts/check` lists. A credential naming an allowed
      workspace it isn't in is refused.
@@ -148,13 +150,14 @@ is refused before anything else (`org_check: denied`, reason
 one than the gate checked: Anthropic prefers `x-api-key` to a bearer. The
 check reads every header Envoy passed, repeats included.
 
-**The response's org header is server data.** `anthropic-organization-id` and
-`openai-organization` are learned from **every** successful (2xx) response,
-override or transparent, and cached per credential; an error response's header
-confirms nothing (the identity cache's size and TTL).
-So an inference-only OAuth token, or an API key whose account endpoint
-refuses it, becomes known after its first call, and its later calls are
-allowed or refused. ChatGPT names no org in its responses.
+**The response's org header is server data.** `anthropic-organization-id` is
+learned from **every** successful (2xx) response, override or transparent, and
+cached per credential; an error response's header confirms nothing (the
+identity cache's size and TTL). So an inference-only OAuth token, or an API key
+whose account endpoint refuses it, becomes known after its first call, and its
+later calls are allowed or refused. OpenAI's `openai-organization` names the
+org rather than its ID, and ChatGPT names no org, so for those two the lookup
+is the only source.
 
 **The wait.** A credential new to the pod waits up to
 `observer.identityLookup.enforceMaxWaitMs` (300 ms) for its lookup, as an
@@ -270,7 +273,7 @@ aliases accordingly.
 - **Per pod:** a credential's first call on each pod can pass as unknown.
 - **No ChatGPT response header** names a workspace; ChatGPT memberships come
   from the lookup only.
-- **OpenAI** memberships come from response headers until a capture confirms
-  `/v1/me`'s organization list.
+- **OpenAI** memberships come from `/v1/me` only: a key whose lookup fails
+  stays unknown, and is allowed.
 - **Autoscaling** (KEDA) counts the transparent listener's connections only.
 - **Per-alias rate limits** belong to the ingress, not AIntercept.
