@@ -146,8 +146,10 @@ they build, to read.
 | `alias`, `org_check` | Override mode (docs/OVERRIDE.md): the alias host the call came through (`host` is its upstream) and the org gate's verdict (`allowed`, `denied`, `unknown`, `mismatch`, `unchecked`, `skipped`). From the record; NULL for transparent calls and calls from before migration 0005 |
 
 **Indexes:** `(scope_session_id, start_ns)`, `(session_id, start_ns)`,
-`(prompt_id, start_ns)`, `(key_hash, start_ns)`, `(request_id)`,
-`(client_request_id)`, `(message_id)`, `(parent_message_id)`, partial
+`(prompt_id, start_ns)`, `(key_hash, start_ns)`, `(message_id)` and
+`(parent_message_id)` where not null (the drawer's previous and next; most
+calls have neither; nothing looks a call up by `request_id` or
+`client_request_id`), `(kind, start_ns)` (chatter retention, §5.5), partial
 `(start_ns) WHERE end_ns IS NULL`, and partial `(start_ns) WHERE NOT synthetic`.
 For the session refresh (§5.2): `(session_id, coalesce(start_ns, end_ns))` (a
 session's calls by their time, for its newest values) and partial
@@ -398,7 +400,7 @@ hour each mark the hour dirty, and the hour is recomputed after both commit.
 | `prompts` | (prompt_id, session) | One per prompt id on visible model calls (Claude Code's prompt-id header, Codex's `turn_id`): its time (first step), steps, tokens, tool counts, interrupted, its end (last step's), its work (its keys, each command's last exit by one `LIMIT 1` on `step_keys`), its text and typed parts (its first main-class step's new messages) | Its `prompt_keys` (its distinct tools, files and commands: tens to a few hundred rows) and four indexed `LIMIT 1` reads of its steps |
 | `prompt_items` | (session, seq) | The Prompts page's list: prompts in order (with what the session's other prompts decide: its number (its place), the open tail, hidden calls), with the session's calls with no prompt interleaved | The session's prompts (hundreds) and prompt-less calls |
 | `sessions` | session_id | Today's `session_rows` fields: sums from `session_hours`; distinct counts from `session_keys`; newest-wins values (effort, versions, limits, sandbox) by index lookup; `unattributed` (a visible call and no account). The turn ledger's header (§5.6): its turns, those interrupted and their times (its `prompts` rows) and its work (its `w:…` keys). A page computes the rest from these: the agent, durations, live, the label (§6.1), the children (§5.4) and Codex's limits (`agents.codex_limits` of the stored headers) | The session's hour rows and keys, its prompts rows, and an index lookup per newest value |
-| `cred_minutes`, `cred_hours` | (key_hash, minute/hour, kind, hidden, agent, agent_call, provider) | Every call but a probe (handoff §11U): how many, how many are the request log's transactions, how many are model calls to a provider (`calls.inference`), the first and last. `agent_call` marks the coding agents' (Claude Code's and Codex's): the person request log and the overview read only those. `provider` is the host's (`events.ProviderOf`'s SQL twin, `refresh/sql.go providerOf`; '' for none); key_hash '' for calls with none. Indexes on the minute and the hour (the overview's window). Rows from before migration 0002 are coding agents' with no provider or model calls, until their minute next gets a call | One minute's calls / 60 rows |
+| `cred_minutes`, `cred_hours` | (key_hash, minute/hour, kind, hidden, agent, agent_call, provider) | Every call but a probe (handoff §11U): how many, how many are the request log's transactions, how many are model calls to a provider (`calls.inference`), the first and last. `agent_call` marks the coding agents' (Claude Code's and Codex's): the person request log and the overview read only those. `provider` is the host's (`events.ProviderOf`'s SQL twin, `refresh/sql.go providerOf`; '' for none); key_hash '' for calls with none. Indexes on the minute and the hour (the overview's window). Rows from before migration 0002 are coding agents' with no provider or model calls, until their minute next gets a call. `r_n`, `r_n_tx`, `r_inference`: the same counts of the calls chatter retention retired (`retired_cred`, §5.5); `n`, `n_tx` and `inference` are the stored calls', which the request log pages through, and a total is both | One minute's calls plus its `retired_cred` rows / 60 rows |
 | `cred_days` | (key_hash, UTC day, provider) | A credential's model calls to a provider, its calls, the first and last, summed from its hours: what `/attribution` reads (§6.4). Index on the day | 24 hour rows |
 
 Friction marks and Claude Code's skills count, read at the page from events before, are gone with them (§3.2).
@@ -450,6 +452,35 @@ runs it at a time.
   account-days and credential days that began before the cut are marked dirty
   and recomputed from what's left. Raw files expire by an S3 lifecycle rule
   on `raw/`.
+- **Chatter retention** (hourly, after retention; off unless
+  `retention.chatterDays` > 0): a client's calls on the `chatterKinds`
+  channels (telemetry, session pings, settings, catalogs; about 80% of calls
+  rows) go after `chatterDays` rather than the window, their counts kept.
+  - *Which calls:* `kind` in the list, started before the cut (`chatterDays`
+    back, a whole hour), complete (started, ended, not swept: no record of it
+    can still come, and a record for a deleted call would be a new row), and
+    read by nothing session-scoped: no `scope_session_id` (the session
+    Requests tab's rows and `session_minutes.requests`), no prompt, not a
+    model call, not Codex's (its session tab lists its sessionless calls). Read
+    through `calls (kind, start_ns)`, a channel at a time, so a run costs the
+    calls it retires, never the history kept.
+  - *One transaction per batch:* each call's credential cell (`credCells`, as
+    the refresh counts it) is added to `retired_cred` (per credential and
+    minute), its credential minute is marked dirty, and it's deleted. The
+    refresh puts a minute's stored cells (`n`, `n_tx`, `inference`) beside its
+    retired ones (`r_n`, `r_n_tx`, `r_inference`); hours sum both; a day's
+    `calls` and `inference` are both together. So every total stays exact
+    (the overview's requests, the person summary, /attribution, /status's first
+    request), while the request log lists and pages through only what's
+    stored. The from-scratch check reads `calls` and `retired_cred` the same
+    way.
+  - *Bounded:* a run stops after `RetireBudget` (5 minutes) and goes on next
+    hour, so turning it on doesn't hold the lock for hours.
+  - *Reloads:* every reload empties `retired_cred` (the raw files, kept at
+    least the window, bring its calls back); retention trims it at the window's
+    cut like the rollups.
+  - *Space:* Postgres reuses what the deletes free; the files don't shrink
+    without `VACUUM FULL` or `pg_repack`.
 
 `/lag` is the age of the oldest unloaded file or dirty row, whichever is
 older. KEDA scales `worker` on it.
@@ -543,7 +574,7 @@ per session within retention.
 | `/people/{id}/timeline` | lanes from `session_hours`/`session_minutes` over the person's sessions in range; bands from `sessions`; typed prompts from `prompts` in range; the Work lane from the `w:…` key rows | Cells in range: up to a few thousand for a 24-hour, 5-minute view; 14 days reads hour cells |
 | `/people/{id}/summary` | sums from `session_hours`; distinct counts from `session_keys`; latest values ≤ hi by index; account calls from `cred_hours`; the header row's work from the `w:…` key rows, its turns and active time from `prompts` by `(session_id, t_ns)`, its last test from the `sessions` rows | Hour cells and keys in range; one row per turn in range |
 | `/people/{id}/work` | the person's `sessions` rows in range, grouped by repo (work, turns, active time are on the rows); labels as §6.1 | One row per session |
-| `/people/{id}/requests` | a page of `calls` by `(key_hash, start_ns)` over the scope's credentials (a merge of a few index scans), with the scope's `missed_reports`; counts from `cred_minutes`/`cred_hours` (`agent_call` rows) | One page + cells |
+| `/people/{id}/requests` | a page of `calls` by `(key_hash, start_ns)` over the scope's credentials (a merge of a few index scans), with the scope's `missed_reports`; counts from `cred_minutes`/`cred_hours` (`agent_call` rows; the stored calls', so the pages match the rows; the summary's totals add the retired ones, §5.5) | One page + cells |
 
 `?credential=<credentialId>` on a person's sessions, work and requests (the Attribution page's link to
 `/people/unattributed`, handoff §11U) narrows the scope to one credential: its sessions by

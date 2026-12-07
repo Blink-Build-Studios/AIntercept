@@ -86,21 +86,32 @@ var checks = []struct{ table, rows, scratch string }{
 	{"cred_minutes", "SELECT key_hash, minute_ns, " + credColumns + " FROM cred_minutes", credScratch(minuteNS)},
 	{"cred_hours", "SELECT key_hash, hour_ns, " + credColumns + " FROM cred_hours", credScratch(hourNS)},
 	{"cred_days", "SELECT key_hash, day_ns, provider, inference, calls, first_ns, last_ns FROM cred_days",
-		`SELECT coalesce(c.key_hash, ''), ` + bucket(at, dayNS) + `, ` + providerOf + `, count(*) FILTER (WHERE c.inference), count(*),
-			min(` + at + `), max(` + at + `)
-		FROM calls c WHERE NOT c.synthetic GROUP BY 1, 2, 3`},
+		`SELECT k, d, p, sum(inference), sum(calls), min(first_ns), max(last_ns) FROM (
+			SELECT coalesce(c.key_hash, '') AS k, ` + bucket(at, dayNS) + ` AS d, ` + providerOf + ` AS p,
+				count(*) FILTER (WHERE c.inference) AS inference, count(*) AS calls, min(` + at + `) AS first_ns, max(` + at + `) AS last_ns
+			FROM calls c WHERE NOT c.synthetic GROUP BY 1, 2, 3
+			UNION ALL
+			SELECT key_hash, ` + bucket("minute_ns", dayNS) + `, provider, sum(inference), sum(n), min(first_ns), max(last_ns)
+			FROM retired_cred GROUP BY 1, 2, 3) x GROUP BY 1, 2, 3`},
 }
 
 // credColumns are a credential rollup row's columns after its key and time.
-const credColumns = "kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns"
+const credColumns = "kind, hidden, agent, agent_call, provider, n, n_tx, inference, first_ns, last_ns, r_n, r_n_tx, r_inference"
 
 func scratchCols(t string) string {
 	return strings.Join(append(append([]string{"session_id", t}, sumColumns...), "requests", "requests_hidden"), ", ")
 }
 
+// credScratch is cred_minutes (width a minute) or cred_hours (an hour) from
+// scratch: the stored calls' cells beside the retired ones (retired_cred, §5.5).
 func credScratch(width int64) string {
-	return `SELECT coalesce(c.key_hash, ''), ` + bucket(at, width) + `, ` + credCells + `
-	FROM calls c WHERE NOT c.synthetic GROUP BY 1, 2, 3, 4, 5, 6, 7`
+	return `SELECT coalesce(a.key_hash, r.key_hash), coalesce(a.t, r.t), ` + credJoin + `
+	FROM (SELECT coalesce(c.key_hash, '') AS key_hash, ` + bucket(at, width) + ` AS t, ` + credCells + `
+		FROM calls c WHERE NOT c.synthetic GROUP BY 1, 2, 3, 4, 5, 6, 7) a(key_hash, t, ` + credCellNames + `)
+	FULL JOIN (SELECT key_hash, ` + bucket("minute_ns", width) + ` AS t, kind, hidden, agent, agent_call, provider,
+		sum(n) AS n, sum(n_tx) AS n_tx, sum(inference) AS inference, min(first_ns) AS first_ns, max(last_ns) AS last_ns
+		FROM retired_cred GROUP BY 1, 2, 3, 4, 5, 6, 7) r
+	ON a.key_hash = r.key_hash AND a.t = r.t AND ` + credDimsEqual
 }
 
 // DB is what Check reads through: a pool.

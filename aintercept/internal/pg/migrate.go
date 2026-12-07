@@ -273,7 +273,8 @@ func prepare(ctx context.Context, db *sql.DB, store database.Store, locker lock.
 			a.Reload = append(a.Reload, m.Reload...)
 		}
 		if len(a.Reload) > 0 {
-			return empty(ctx, tx, a.Reload)
+			// A reload brings retired chatter back into calls (§5.5): its counts go with it.
+			return empty(ctx, tx, append(a.Reload, "retired_cred"))
 		}
 		return nil
 	})

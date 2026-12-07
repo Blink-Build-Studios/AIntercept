@@ -326,8 +326,17 @@ postgres:
 # Every hour one worker deletes the facts older than `days`, and their rollup
 # rows. "All" in the UI is this window. The raw files expire by the bucket's
 # lifecycle rule on <prefix>/raw/ (deploy/terraform: raw_retention_days).
+#
+# Chatter retention: a client's calls on the `chatterKinds` channels (telemetry,
+# session pings, settings, catalogs: never a model call) go after
+# `chatterDays` instead, their counts kept (the overview's requests, the
+# attribution's calls); the request log lists only what's stored. 0: off.
+# chatterDays must be less than days. About 80% of calls rows are chatter, so
+# it is most of Postgres's growth.
 retention:
   days: 15                    # facts older than this are deleted (0: never)
+  chatterDays: 0              # chatter calls older than this are deleted, counts kept (0: off)
+  chatterKinds: [analytics, session, session_events, config, catalog, metrics, flags, content, usage, infra]
 
 # The query API (api/), inside the cluster: stateless, it reads Postgres (the
 # API login's DSN, postgres.existingSecret's api-url) and a call's raw member

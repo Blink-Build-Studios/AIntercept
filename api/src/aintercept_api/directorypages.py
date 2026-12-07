@@ -132,10 +132,10 @@ FROM unnest(%(accts)s::text[]) a(account_id), LATERAL (
   WHERE sa.account_id = a.account_id AND s.last_ns >= %(since)s ORDER BY s.last_ns DESC LIMIT 1) s"""
 
 # The overview's requests: coding agents' calls in the window (agent_call), whole hours inside it, minutes at its
-# edges.
-_REQUESTS = """SELECT coalesce((SELECT sum(n) FROM cred_hours
+# edges, stored or retired by chatter retention (§5.5).
+_REQUESTS = """SELECT coalesce((SELECT sum(n + r_n) FROM cred_hours
               WHERE hour_ns >= %(hlo)s AND hour_ns < %(hhi)s AND agent_call), 0)
-  + coalesce((SELECT sum(n) FROM cred_minutes WHERE minute_ns >= %(lo)s AND minute_ns <= %(hi)s
+  + coalesce((SELECT sum(n + r_n) FROM cred_minutes WHERE minute_ns >= %(lo)s AND minute_ns <= %(hi)s
               AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND agent_call), 0) AS n"""
 _UNATTRIBUTED = """SELECT count(*) AS n, coalesce(sum(model_calls), 0) AS calls, min(start_ns) AS first
 FROM sessions WHERE unattributed"""
@@ -143,7 +143,9 @@ FROM sessions WHERE unattributed"""
 # /status.
 _STATUS = """SELECT
   least((SELECT min(start_ns) FROM calls WHERE NOT synthetic),
-        (SELECT min(end_ns) FROM calls WHERE start_ns IS NULL AND NOT synthetic)) AS first_request_ns,
+        (SELECT min(end_ns) FROM calls WHERE start_ns IS NULL AND NOT synthetic),
+        (SELECT min(first_ns) FROM retired_cred WHERE minute_ns = (SELECT min(minute_ns) FROM retired_cred)))
+    AS first_request_ns,
   EXISTS (SELECT 1 FROM calls) AS any_call,
   EXISTS (SELECT 1 FROM calls WHERE detail IS NOT NULL AND kind = 'model') AS retained,
   (SELECT max(last_ns) FROM ingest_pods) AS newest"""

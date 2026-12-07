@@ -190,15 +190,17 @@ ORDER BY i.t_ns / 1000, i.session_id COLLATE "C", i.seq"""
 
 # --- the summary -------------------------------------------------------------------------------------------
 
-# The credentials' coding-agent calls (agent_call): whole hours inside the range, minutes at its edges.
-_CRED_CELLS = """SELECT hour_ns AS t, 3600000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n FROM cred_hours
+# The credentials' coding-agent calls (agent_call): whole hours inside the range, minutes at its edges. n is the
+# calls still stored (the request log pages through them), n_all with those chatter retention retired (§5.5).
+_CRED_CELLS = """SELECT hour_ns AS t, 3600000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n,
+  sum(n_tx + r_n_tx)::bigint AS n_all FROM cred_hours
 WHERE key_hash = ANY(%(creds)s) AND (%(hlo)s::bigint IS NULL OR hour_ns >= %(hlo)s)
-  AND (%(hhi)s::bigint IS NULL OR hour_ns < %(hhi)s) AND n_tx > 0 AND agent_call
+  AND (%(hhi)s::bigint IS NULL OR hour_ns < %(hhi)s) AND n_tx + r_n_tx > 0 AND agent_call
 GROUP BY 1, 2, 3, 4, 5
 UNION ALL
-SELECT minute_ns, 60000000000, kind, hidden, agent, sum(n_tx)::bigint FROM cred_minutes
+SELECT minute_ns, 60000000000, kind, hidden, agent, sum(n_tx)::bigint, sum(n_tx + r_n_tx)::bigint FROM cred_minutes
 WHERE key_hash = ANY(%(creds)s) AND minute_ns >= %(lo)s AND minute_ns <= %(hi)s
-  AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND n_tx > 0 AND agent_call
+  AND (minute_ns < %(hlo)s OR minute_ns >= %(hhi)s) AND n_tx + r_n_tx > 0 AND agent_call
 GROUP BY 1, 2, 3, 4, 5
 ORDER BY 1"""
 _CRED_MINUTES = """SELECT minute_ns AS t, 60000000000 AS w, kind, hidden, agent, sum(n_tx)::bigint AS n
@@ -639,7 +641,7 @@ class PersonReads:
         if creds:
             for c in self._cred_cells(creds, lo, hi):
                 if c.row["kind"] == "account":
-                    account_calls += c.row["n"]
+                    account_calls += c.row["n_all"]
         mcp_used: dict[str, set[str]] = {}
         for key in keys["call_mcp"]:
             server, tool = json.loads(key)

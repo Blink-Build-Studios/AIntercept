@@ -220,9 +220,10 @@ CREATE TABLE notes (id text PRIMARY KEY);`)
 }
 
 // A migration that says `-- reload: steps, prompts` empties those tables
-// (before it runs, so it can change them as an empty table allows) and
-// ingest_files, so the workers reload every raw file; every other table keeps
-// its rows. From this build's version or v0.6.2's.
+// (before it runs, so it can change them as an empty table allows),
+// ingest_files, so the workers reload every raw file, and retired_cred, whose
+// calls the reload brings back (§5.5); every other table keeps its rows. From
+// this build's version or v0.6.2's.
 func TestAReloadMigrationEmptiesOnlyItsTables(t *testing.T) {
 	for _, from := range []string{"this build", "v0.6.2"} {
 		t.Run(from, func(t *testing.T) {
@@ -239,7 +240,7 @@ ALTER TABLE steps ADD COLUMN weight bigint NOT NULL;`), false)
 			}
 			want := map[string][]string{}
 			for tb, rs := range before {
-				if tb != "steps" && tb != "prompts" && tb != "ingest_files" {
+				if tb != "steps" && tb != "prompts" && tb != "ingest_files" && tb != "retired_cred" {
 					want[tb] = rs
 				}
 			}
