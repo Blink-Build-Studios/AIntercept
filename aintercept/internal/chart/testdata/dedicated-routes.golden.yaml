@@ -1881,6 +1881,8 @@ http_filters:
             response_trailer_mode: SKIP
         request_attributes:
             - source.address
+        response_attributes:
+            - response.code_details
     - name: envoy.filters.http.dynamic_forward_proxy
       typed_config:
         '@type': type.googleapis.com/envoy.extensions.filters.http.dynamic_forward_proxy.v3.FilterConfig

@@ -29,6 +29,12 @@ static_resources:
                       routes:
                         - match: { prefix: "/" }
                           route: { cluster: fixture, timeout: 0s }
+                    # An upstream that refuses connections: Envoy answers itself (503).
+                    - name: unreachable
+                      domains: ["unreachable.test"]
+                      routes:
+                        - match: { prefix: "/" }
+                          route: { cluster: unreachable, timeout: 0s }
                     - name: v2
                       domains: ["api.anthropic.com", "chatgpt.com", "api.openai.com", "claude.ai"]
                       routes:
@@ -82,6 +88,7 @@ static_resources:
                       observability_mode: true
                       failure_mode_allow: true
                       request_attributes: ["source.address"]
+                      response_attributes: ["response.code_details"]
                       processing_mode: { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: STREAMED, response_body_mode: STREAMED, request_trailer_mode: SKIP, response_trailer_mode: SKIP }
                   - name: aintercept.enforce
                     disabled: true
@@ -91,6 +98,7 @@ static_resources:
                       failure_mode_allow: false
                       message_timeout: 30s
                       request_attributes: ["source.address"]
+                      response_attributes: ["response.code_details"]
                       processing_mode: { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: FULL_DUPLEX_STREAMED, response_body_mode: FULL_DUPLEX_STREAMED, request_trailer_mode: SEND, response_trailer_mode: SEND }
                   - name: aintercept.observe-v2
                     disabled: true
@@ -100,6 +108,7 @@ static_resources:
                       observability_mode: true
                       failure_mode_allow: true
                       request_attributes: ["source.address"]
+                      response_attributes: ["response.code_details"]
                       processing_mode: { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: STREAMED, response_body_mode: STREAMED, request_trailer_mode: SKIP, response_trailer_mode: SKIP }
                   - name: aintercept.enforce-v2
                     disabled: true
@@ -109,6 +118,7 @@ static_resources:
                       failure_mode_allow: false
                       message_timeout: 30s
                       request_attributes: ["source.address"]
+                      response_attributes: ["response.code_details"]
                       processing_mode: { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: FULL_DUPLEX_STREAMED, response_body_mode: FULL_DUPLEX_STREAMED, request_trailer_mode: SEND, response_trailer_mode: SEND }
                   - name: envoy.filters.http.router
                     typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
@@ -116,6 +126,10 @@ static_resources:
     - name: fixture
       type: STRICT_DNS
       load_assignment: { cluster_name: fixture, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: fixture, port_value: 8080 } } } }] }] }
+    - name: unreachable
+      type: STATIC
+      connect_timeout: 1s
+      load_assignment: { cluster_name: unreachable, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 1 } } } }] }] }
     - name: observer
       type: STRICT_DNS
       typed_extension_protocol_options:

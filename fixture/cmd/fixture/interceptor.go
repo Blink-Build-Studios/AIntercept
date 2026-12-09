@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,6 +31,19 @@ func interceptorRoutes(mux *http.ServeMux) {
 	// GET /ws: a WebSocket that answers each text message with
 	// "echo: <message> (silly clown)". No extensions.
 	mux.HandleFunc("/ws", wsEcho)
+
+	// GET /ws/refuse: a WebSocket upgrade the server refuses, with the
+	// status ?status= (default 400) and the body ?body= (default none).
+	mux.HandleFunc("/ws/refuse", func(w http.ResponseWriter, r *http.Request) {
+		status, _ := strconv.Atoi(r.URL.Query().Get("status"))
+		if status < 200 || status == http.StatusSwitchingProtocols {
+			status = http.StatusBadRequest
+		}
+		body := r.URL.Query().Get("body")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	})
 
 	// Codex's path (contract v2's end-to-end test): its WebSocket, as /ws,
 	// and over HTTP, as /v1/messages.

@@ -183,6 +183,10 @@ static_resources:
                       # the observer can attribute the request without trusting any
                       # client-supplied header.
                       request_attributes: ["source.address"]
+                      # And with the response headers, whether the upstream answered
+                      # (via_upstream) or Envoy did, and why: a call Envoy ended
+                      # records Envoy's reason as its error.
+                      response_attributes: ["response.code_details"]
                       grpc_service:
                         envoy_grpc:
                           cluster_name: observer
@@ -211,6 +215,7 @@ static_resources:
                         request_trailer_mode: SEND
                         response_trailer_mode: SEND
                       request_attributes: ["source.address"]
+                      response_attributes: ["response.code_details"]
                       grpc_service:
                         envoy_grpc:
                           cluster_name: observer

@@ -121,6 +121,16 @@ One ext_proc stream = one **Connection**:
 | identity | ip, key hash, account/device/session (all existing extraction) |
 | `ws_extensions` | negotiated `Sec-WebSocket-Extensions` (from the `101` response): permessage-deflate parameters |
 
+An upgrade the server refuses (any answer but `101`, such as a `400` with an
+empty body) never becomes a WebSocket: it is an ordinary call, recorded like
+any other HTTP response, with its status, response headers, body if any, and
+one `complete` row (transport still `websocket`, since that is what the request
+asked for). Envoy sends nothing after headers that end the response, so the
+call ends at them. When Envoy answered itself instead of relaying the
+upstream (the upstream unreachable, a timeout), the call's `error` is Envoy's
+reason (`envoy: <response.code_details>`, sent by the filters'
+`response_attributes`). INTERCEPTION_ISSUES.md P9.
+
 ### 3.3 Transport decoders → Messages
 
 Every transport is reduced to the same unit:

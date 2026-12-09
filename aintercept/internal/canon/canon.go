@@ -218,7 +218,9 @@ func RequestFrom(e *events.Event, p *Pending, file string) Request {
 	if r.FirstFile == "" {
 		r.FirstFile = file
 	}
-	r.WSTurn, r.Transport = int64(e.WSTurn), e.Transport
+	// A refused WebSocket upgrade ends in an HTTP complete row; the call is
+	// still the WebSocket its request asked for.
+	r.WSTurn, r.Transport = int64(e.WSTurn), firstStr(e.Transport, r.Transport)
 	r.StartNS = firstNZ(e.RequestStartNS, r.StartNS)
 	r.ResponseStartNS = firstNZ(e.ResponseStartNS, r.ResponseStartNS)
 	r.RequestBytes = firstNZ(int64(e.RequestBytes), r.RequestBytes)

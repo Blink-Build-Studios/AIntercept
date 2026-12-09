@@ -215,6 +215,10 @@ type streamState struct {
 	// denyReason is set when enforce refused the call; it becomes the
 	// complete row's Error.
 	denyReason string
+	// codeDetails is Envoy's response.code_details for the response:
+	// via_upstream for the upstream's own answer, anything else when Envoy
+	// answered itself (see endError).
+	codeDetails string
 
 	// Override mode (override.go): override marks a stream from the override
 	// listener (gate: its org gate's), alias the host the client named,
@@ -325,6 +329,7 @@ func (srv *Server) handle(st *streamState, req *extprocv3.ProcessingRequest) *ex
 		return continueRequestHeaders()
 
 	case *extprocv3.ProcessingRequest_ResponseHeaders:
+		st.codeDetails = codeDetails(req)
 		srv.observeHeaders(st, events.DirOutbound, events.PhaseResponseHeaders, v.ResponseHeaders)
 		return continueResponseHeaders()
 
@@ -449,6 +454,11 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		Headers:     redacted,
 		EndOfStream: h.GetEndOfStream(),
 	})
+	if dir == events.DirOutbound && h.GetEndOfStream() {
+		// No body follows (an empty answer, such as a refused WebSocket
+		// upgrade's 400): Envoy sends nothing more, so the call ends here.
+		srv.emitComplete(st)
+	}
 }
 
 func (srv *Server) observeBody(st *streamState, dir events.Direction, phase events.Phase, b *extprocv3.HttpBody) {
@@ -601,7 +611,7 @@ func (srv *Server) emitComplete(st *streamState) {
 		RequestBytes:    st.reqBytes,
 		ResponseBytes:   st.respBytes,
 		InterceptMode:   st.interceptMode(),
-		Error:           st.denyReason,
+		Error:           st.endError(),
 	}
 	// Attach the buffers for deferred parsing. A truncated request buffer yields
 	// invalid JSON downstream (no model/tools) rather than an error; pass it
@@ -672,6 +682,28 @@ func (srv *Server) offer(st *streamState, e events.Event) {
 		return
 	}
 	srv.proc.Offer(e) // releases e's held bytes itself if it drops e
+}
+
+// codeDetails returns Envoy's response.code_details for a response (sent via
+// the filter's response_attributes: ["response.code_details"]): "" when
+// Envoy wasn't configured to send it.
+func codeDetails(req *extprocv3.ProcessingRequest) string {
+	attrs := req.GetAttributes()[extProcAttributesKey]
+	return attrs.GetFields()["response.code_details"].GetStringValue()
+}
+
+// endError is the call's error on its complete row: why enforce refused it,
+// or, when Envoy answered it itself rather than relaying the upstream's
+// answer (the upstream unreachable or reset, a timeout), Envoy's reason. ""
+// for the upstream's own answer, whatever its status.
+func (st *streamState) endError() string {
+	if st.denyReason != "" {
+		return st.denyReason
+	}
+	if d := st.codeDetails; d != "" && d != "via_upstream" {
+		return "envoy: " + d
+	}
+	return ""
 }
 
 // extProcAttributesKey is the key Envoy files request_attributes under in

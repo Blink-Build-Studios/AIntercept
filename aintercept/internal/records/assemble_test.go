@@ -217,6 +217,20 @@ func atomicCases() []atomicCase {
 				}
 			}}}},
 		{label: CaseEndCompleteNoHeaders, row: row(complete("c1", ccClient)), want: []want{{KindCallEnd, "c1", "s:s1", nil}}},
+		// A refused WebSocket upgrade (#156): an ordinary call that ended with its
+		// status, still the WebSocket its request asked for.
+		{label: CaseEndComplete + "/refused upgrade", prior: []events.Event{
+			func() events.Event { h := wsHdr("w4"); h.EndOfStream = false; return h }(),
+			{CorrelationID: "w4", Seq: 2, TimestampNS: at(70 * time.Millisecond), Phase: events.PhaseResponseHeaders,
+				Direction: events.DirOutbound, Status: 400, Headers: map[string]string{"content-length": "0"}, EndOfStream: true}},
+			row: row(events.Event{CorrelationID: "w4", Seq: 3, TimestampNS: at(70 * time.Millisecond), Phase: events.PhaseComplete,
+				Host: "chatgpt.com", Method: "GET", Path: "/backend-api/codex/responses", Status: 400, KeyHash: kh, RequestStartNS: at(0),
+				ResponseStartNS: at(70 * time.Millisecond), Client: codexClient}),
+			want: []want{{KindCallEnd, "w4", "c:" + kh + ":" + day, func(t *testing.T, r Record) {
+				if c := r.Call; c.Status != 400 || c.Transport != events.TransportWebSocket || c.Error != "" || c.EndNS != at(70*time.Millisecond) {
+					t.Errorf("refused upgrade's call_end: %+v", c)
+				}
+			}}}},
 		{label: CaseStartWSUpgrade, row: row(func() events.Event { h := wsHdr("w3"); h.EndOfStream = false; return h }()),
 			want: []want{{KindCallStart, "w3", "c:" + kh + ":" + day, func(t *testing.T, r Record) {
 				if r.Call.Transport != events.TransportWebSocket {
