@@ -94,7 +94,11 @@ CREATE TABLE calls (
     -- and the org gate's verdict (allowed, denied, unknown, unchecked, mismatch, skipped). NULL for
     -- transparent interception.
     alias text,
-    org_check text
+    org_check text,
+    -- Attribution (#166): account_id is the credential's verified owner when a lookup has named one,
+    -- else what the client reported; reported_account_id is what it reported, account_verified which.
+    reported_account_id text,
+    account_verified boolean NOT NULL DEFAULT false
 );
 CREATE INDEX ON calls (scope_session_id, start_ns);
 CREATE INDEX ON calls (session_id, start_ns);
@@ -398,6 +402,8 @@ CREATE INDEX ON calls USING gin ((detail -> 'calls') jsonb_path_ops) WITH (fastu
 -- A Codex thread's label (§6.1): with no title of its own, the earliest title call of its accounts
 -- in its first five minutes, by account and time.
 CREATE INDEX ON calls (account_id, start_ns) WHERE hidden_kind = 'title';
+-- An account's devices (account_devices) when a lookup moves a credential's calls off it.
+CREATE INDEX ON calls (account_id, device_id) WHERE hidden_kind IS NULL AND device_id IS NOT NULL;
 
 -- A step (docs/PIPELINE.md §5.2): one per visible model call with a prompt, keyed by its call.
 -- A step's number in its prompt isn't stored: it's its place by (t_ns, ord), counted at read
@@ -744,13 +750,13 @@ COMMENT ON TABLE credentials IS
     'its verified owner (account_id, org_id, org_name, source, verified_ns: NULL until a lookup or an '
     'observed account response names one, never erased by a failure) and its newest record''s status '
     '(outcome, http_status, attempts, times, type, provider, host, client). Many credentials to one '
-    'account. The authoritative owner of a call is credentials.account_id joined on calls.key_hash. '
-    'Indexed by account_id.';
+    'account. A call is attributed to its credential''s account_id (calls.account_id). Indexed by '
+    'account_id.';
 COMMENT ON TABLE credential_lookups IS
     'Facts: every credential record, the credential''s lookup log (the credential drawer''s latest '
     'lookups), by (key_hash, ns). Retention trims it by ns.';
 COMMENT ON TABLE session_accounts IS
-    'Facts: the accounts each session''s visible model calls named (calls.account_id, as reported), '
+    'Facts: the accounts each session''s visible model calls are attributed to (calls.account_id), '
     'with the first and last call''s time. Indexed by (account_id, first_ns): an account''s sessions.';
 COMMENT ON TABLE session_credentials IS
     'Facts: the credentials each session''s visible model calls carried, with the first and last '
@@ -850,9 +856,10 @@ COMMENT ON COLUMN calls.prompt_id IS
     'The turn the call belongs to: Claude Code''s x-claude-code-prompt-id header, Codex''s turn_id. '
     'Indexed (prompt_id, start_ns).';
 COMMENT ON COLUMN calls.account_id IS
-    'The account the client reports (Claude Code''s metadata.user_id, Codex''s chatgpt-account-id '
-    'header): reported, not verified. The credential''s verified owner is credentials.account_id, by '
-    'key_hash.';
+    'The account the call is attributed to: its credential''s verified owner (credentials.account_id '
+    'by key_hash) when a lookup has named one, else the account the client reported '
+    '(reported_account_id). account_verified says which. What People, session_accounts and the '
+    'account rollups read.';
 COMMENT ON COLUMN calls.device_id IS
     'The device the client reports (Claude Code''s metadata.user_id, Codex''s installation_id).';
 COMMENT ON COLUMN calls.org_id IS
@@ -992,6 +999,14 @@ COMMENT ON COLUMN calls.alias IS
 COMMENT ON COLUMN calls.org_check IS
     'Override mode: the org gate''s verdict (allowed, denied, unknown, unchecked, mismatch, skipped). '
     'NULL for transparent interception.';
+COMMENT ON COLUMN calls.reported_account_id IS
+    'The account the client reported (Claude Code''s metadata.user_id, Codex''s chatgpt-account-id '
+    'header), unchecked. Kept when it disagrees with the verified owner, never attributed: those '
+    'calls are reported_account_id <> account_id. NULL when it reported none.';
+COMMENT ON COLUMN calls.account_verified IS
+    'Whether account_id is the credential''s verified owner (true) or the client''s report, because '
+    'no lookup has named the credential''s account (false: lookups off, an org-only key, a lookup '
+    'pending or failed). Calls stored before migration 0011 are true only where the two agreed.';
 
 COMMENT ON COLUMN accounts.account_id IS
     'The provider''s account id.';
@@ -1036,7 +1051,7 @@ COMMENT ON COLUMN credentials.key_hint IS
     'A masked fragment of the credential, from its newest record.';
 COMMENT ON COLUMN credentials.account_id IS
     'The verified owner''s account (accounts.account_id), from the newest record that named one. NULL '
-    'until one does. Authoritative, unlike calls.account_id.';
+    'until one does. The credential''s calls are attributed to it (calls.account_id).';
 COMMENT ON COLUMN credentials.source IS
     'How the owner was learned: lookup (the proxy asked the provider) or observed (the account '
     'response to a call with the credential).';
@@ -1089,7 +1104,7 @@ COMMENT ON COLUMN credential_lookups.http_status IS
 COMMENT ON COLUMN session_accounts.session_id IS
     'The session (sessions.session_id).';
 COMMENT ON COLUMN session_accounts.account_id IS
-    'An account its visible model calls named (accounts.account_id, as reported).';
+    'An account its visible model calls are attributed to (accounts.account_id).';
 COMMENT ON COLUMN session_accounts.first_ns IS
     'The first such call (Unix ns).';
 COMMENT ON COLUMN session_accounts.last_ns IS
@@ -1165,7 +1180,7 @@ COMMENT ON COLUMN sessions.model_calls IS
 COMMENT ON COLUMN sessions.fields_missing IS
     'It has model calls but no account or device on any.';
 COMMENT ON COLUMN sessions.person_id IS
-    'Its first account (calls.account_id, as reported) on a visible call. NULL with none '
+    'Its first account (calls.account_id, attributed) on a visible call. NULL with none '
     '(unattributed).';
 COMMENT ON COLUMN sessions.device_id IS
     'Its first device on a visible call.';

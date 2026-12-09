@@ -78,7 +78,7 @@ func TestCountedCallsAreIdempotentPerFile(t *testing.T) {
 	db := fresh(t)
 	load := func(key string, rs ...records.Record) {
 		t.Helper()
-		if err := pgx.BeginFunc(ctx(t), db, func(tx pgx.Tx) error { return WriteTx(ctx(t), tx, "pod-1", rs, key, nil) }); err != nil {
+		if err := pgx.BeginFunc(ctx(t), db, func(tx pgx.Tx) error { _, err := WriteTx(ctx(t), tx, "pod-1", rs, key, nil); return err }); err != nil {
 			t.Fatal(err)
 		}
 	}

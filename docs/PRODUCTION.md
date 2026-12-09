@@ -367,6 +367,11 @@ raw file, so it keeps nothing, and an HPA on CPU sets its replica count
   (retention keeps them). An outage doesn't quarantine files: only failures the file itself causes
   count. A file whose records decode to over 128 MiB is refused; raise `worker.rawFileMB` to load
   one you trust, then requeue it.
+- **Calls reporting another account than their credential's owner** (docs/PIPELINE.md §3.3): a call is
+  attributed to its credential's verified owner, and the account it reported is kept, unattributed.
+  `aintercept_ingest_account_mismatch_total` on the workers' `/metrics` counts those calls (since each
+  worker started); `SELECT … FROM calls WHERE reported_account_id <> account_id` lists them. Expect 0:
+  anything else is a client reporting an account its credential doesn't belong to.
 - **Chatter retention** (`retention.chatterDays`, `retention.chatterKinds`, docs/PIPELINE.md §5.5): off by
   default. Set, a client's telemetry, session pings, settings and catalog calls (most of `calls`' rows)
   leave Postgres after `chatterDays` instead of `days`, their counts kept; the request log lists only

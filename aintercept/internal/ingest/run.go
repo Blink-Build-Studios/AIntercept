@@ -188,7 +188,8 @@ func Loop(ctx context.Context, db *pgxpool.Pool, store process.Store, prefix str
 
 // Handler serves /healthz, /lag ({"oldest_unloaded_seconds": s}: the oldest
 // unloaded file or dirty rollup row, quarantined files left out) and /metrics
-// (the lag, and how many raw files are quarantined). With Postgres
+// (the lag, how many raw files are quarantined, and how many calls this
+// worker attributed away from the account they report: Mismatched). With Postgres
 // unreachable /lag errors, and KEDA holds the count.
 func Handler(db *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
@@ -216,6 +217,9 @@ func Handler(db *pgxpool.Pool) http.Handler {
 		rw.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		fmt.Fprintf(rw, "# TYPE aintercept_ingest_lag_seconds gauge\naintercept_ingest_lag_seconds %g\n", lag.Seconds())
 		fmt.Fprintf(rw, "# TYPE aintercept_ingest_quarantined_files gauge\naintercept_ingest_quarantined_files %d\n", q)
+		fmt.Fprintf(rw, "# HELP aintercept_ingest_account_mismatch_total Calls attributed to their credential's verified owner, "+
+			"not the account they report.\n# TYPE aintercept_ingest_account_mismatch_total counter\naintercept_ingest_account_mismatch_total %d\n",
+			Mismatched())
 	})
 	return mux
 }

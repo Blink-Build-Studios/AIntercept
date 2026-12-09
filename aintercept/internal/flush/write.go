@@ -20,15 +20,35 @@ import (
 // Write collapses recs and writes them in one transaction (§4). pod names the
 // observer in ingest_pods ("": none). Re-running it changes nothing.
 func Write(ctx context.Context, db *pgxpool.Pool, pod string, recs []records.Record) error {
-	rows := Collapse(recs)
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return rows.write(ctx, tx, pod) })
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		_, err := WriteTx(ctx, tx, pod, recs, "", nil)
+		return err
+	})
+}
+
+// Stats is what a write did that /metrics counts.
+type Stats struct {
+	// Mismatched is how many calls it attributed to their credential's
+	// verified owner rather than the account they report (#166): its own
+	// ended calls, and the ended calls a lookup in it moved off what they
+	// report. A call is counted once, when it first disagrees.
+	Mismatched int64
 }
 
 // WriteTx is Write inside tx, for a worker loading one raw file and marking it
 // loaded in the same transaction (docs/PIPELINE.md §2.2): key is the file, and
 // ranges are its completed calls' members, written onto their calls rows.
-func WriteTx(ctx context.Context, tx pgx.Tx, pod string, recs []records.Record, key string, ranges []records.RawRange) error {
-	rows := Collapse(recs)
+//
+// Its calls are attributed to their credentials' verified owners (#166), as
+// Postgres has them once it holds each credential (lockOwners), and a lookup
+// in recs that names another owner moves the credential's stored calls
+// (reattribute).
+func WriteTx(ctx context.Context, tx pgx.Tx, pod string, recs []records.Record, key string, ranges []records.RawRange) (Stats, error) {
+	stored, err := lockOwners(ctx, tx, recs)
+	if err != nil {
+		return Stats{}, err
+	}
+	rows := collapse(recs, stored)
 	at := make(map[string]records.RawRange, len(ranges))
 	for _, r := range ranges {
 		at[r.CallID] = r
@@ -41,7 +61,14 @@ func WriteTx(ctx context.Context, tx pgx.Tx, pod string, recs []records.Record, 
 	for i := range rows.Counted {
 		rows.Counted[i].RawKey = key // the file's totals: loading it again writes the same row
 	}
-	return rows.write(ctx, tx, pod)
+	if err := rows.write(ctx, tx, pod); err != nil {
+		return Stats{}, err
+	}
+	moved, err := reattribute(ctx, tx, rows.Changes)
+	if err != nil {
+		return Stats{}, err
+	}
+	return Stats{Mismatched: rows.Mismatched + moved}, nil
 }
 
 func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
@@ -54,7 +81,7 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(calls, cs, "session_id", "text", func(c *Call) *string { return str(c.R.SessionID) })
 	col(calls, cs, "scope_session_id", "text", func(c *Call) *string { return str(c.Scope) })
 	col(calls, cs, "prompt_id", "text", func(c *Call) *string { return str(c.R.PromptID) })
-	col(calls, cs, "account_id", "text", func(c *Call) *string { return str(c.R.PersonID) })
+	col(calls, cs, "account_id", "text", func(c *Call) *string { return str(c.Account) })
 	col(calls, cs, "device_id", "text", func(c *Call) *string { return str(c.R.DeviceID) })
 	col(calls, cs, "org_id", "text", func(c *Call) *string { return str(c.R.OrgID) })
 	col(calls, cs, "agent_id", "text", func(c *Call) *string { return str(c.R.AgentID) })
@@ -110,6 +137,8 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(calls, cs, "inference", "boolean", func(c *Call) bool { return c.Inference })
 	col(calls, cs, "alias", "text", func(c *Call) *string { return str(c.R.Alias) })
 	col(calls, cs, "org_check", "text", func(c *Call) *string { return str(c.R.OrgCheck) })
+	col(calls, cs, "reported_account_id", "text", func(c *Call) *string { return str(c.R.PersonID) })
+	col(calls, cs, "account_verified", "boolean", func(c *Call) bool { return c.Verified })
 	// A start fills in nothing once there's an end; an end replaces a start, a
 	// swept end, or an earlier end, keeping the start's time if it has none,
 	// and its place in a raw file if it names none.
