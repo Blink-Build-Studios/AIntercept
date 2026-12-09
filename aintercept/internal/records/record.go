@@ -126,6 +126,11 @@ type Account struct {
 	Name      string `parquet:"name,optional"`
 	Org       string `parquet:"org,optional"`
 	NS        int64  `parquet:"ns"`
+	// Verified: the provider said it, in a lookup of the caller's credential
+	// (a credential row's owner). Any other sighting is the traffic's report:
+	// a JWT's claims, which nothing checks, or an account response, which a
+	// row can't tell from them.
+	Verified bool `parquet:"verified,optional"`
 }
 
 // NewIncarnation names one run of an observer: its start time (19 digits),

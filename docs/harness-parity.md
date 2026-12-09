@@ -43,8 +43,8 @@ and a long turn's refresh never finished. Costs are dropped (no price table).
 
 | Concept | Claude Code | Codex | Mapping | AIntercept (Claude Code / Codex) |
 |---|---|---|---|---|
-| Person (account) | `account_uuid` (request metadata, OAuth; analytics: captured) | `chatgpt-account-id` header, `account_uuid` | mapped | shown / served (linked by email) |
-| Name, email | `/api/oauth/profile`, `/api/claude_cli/bootstrap` responses | JWT claims on every call (email, name, plan, user id) | mapped | shown / served (accounts table) |
+| Person (account) | `account_uuid` (request metadata, OAuth; analytics: captured) | `chatgpt-account-id` header, `account_uuid` | mapped | shown / served (linked by email, only between accounts a provider has named: `accounts.verified_ns`) |
+| Name, email | `/api/oauth/profile`, `/api/claude_cli/bootstrap` responses | JWT claims on every call (email, name, plan, user id) | mapped | shown / served (accounts table; a lookup's value outranks the traffic's, and People shows only a named account's) |
 | Credential's owner (verified) | OAuth token: looked up at `/api/oauth/profile` on its first call per pod, and learned from the client's own profile/bootstrap calls; API key: its org (`/v1/organizations/me`), and its creator with the admin directory; any other `sk-ant-` kind sent as a key: its org from the same lookup when it answers, its token kind (`sk-ant-admin01`) recorded either way | JWT claims, confirmed by `/backend-api/wham/accounts/check` | mapped (`internal/identity` resolvers) | Interceptor `Identity` (`email_source CREDENTIAL`) / `credentials` table, with every lookup's outcome: served (`/attribution`, the share of model calls named to a person and the credentials without one; UI: follow-up) |
 | Org / workspace | `organization_uuid`, `x-organization-uuid` | the ChatGPT account id is the workspace | mapped | shown / captured |
 | Plan, limits | `utilization7d`, overage (rate-limit headers) | `x-codex-plan-type`, 5 h and weekly windows (used %, reset), credits | mapped | shown / served (`agentLimits`) |

@@ -315,7 +315,8 @@ func atomicCases() []atomicCase {
 			want: []want{{KindCallEnd, "a1", "c:" + kh + ":" + day, nil}}},
 		{label: CaseAccountSighting, row: row(withAuth), want: []want{
 			{KindAccount, "", "a:acct-9", func(t *testing.T, r Record) {
-				if r.Account.Email != "x@example.com" || r.Account.Name != "X" || r.Account.NS != at(0) {
+				// The traffic's report (a JWT's claims, an account response): not a lookup's.
+				if r.Account.Email != "x@example.com" || r.Account.Name != "X" || r.Account.NS != at(0) || r.Account.Verified {
 					t.Errorf("account: %+v", r.Account)
 				}
 			}},
@@ -352,7 +353,11 @@ func atomicCases() []atomicCase {
 		}}}},
 		{label: CaseVerdictOverCap, prior: overCap, row: row(verdict)},
 		{label: CaseCredential, row: row(cred), want: []want{
-			{KindAccount, "", "a:acct-9", nil},
+			{KindAccount, "", "a:acct-9", func(t *testing.T, r Record) {
+				if !r.Account.Verified { // a lookup's owner: the provider named it
+					t.Errorf("a lookup's account isn't verified: %+v", r.Account)
+				}
+			}},
 			{KindCredential, "", "a:acct-9", func(t *testing.T, r Record) {
 				if c := r.Credential; c == nil || *c != (Credential{KeyHash: "kh-9", KeyHint: "sk-ant…0009", AccountID: "acct-9", Source: "lookup", NS: at(0)}) {
 					t.Errorf("credential %+v", c)

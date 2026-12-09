@@ -286,7 +286,8 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 	}
 	if au := e.Auth; au != nil && au.AccountID != "" && (au.Email != "" || au.Name != "") {
 		a.hit(CaseAccountSighting)
-		acct := Account{AccountID: au.AccountID, Email: au.Email, Name: au.Name, Org: au.Org, NS: e.TimestampNS}
+		acct := Account{AccountID: au.AccountID, Email: au.Email, Name: au.Name, Org: au.Org, NS: e.TimestampNS,
+			Verified: e.Phase == events.PhaseCredential}
 		// A batch's event rows repeat their request's sighting exactly (same
 		// time): written once. Any other sighting is written, even with the same
 		// values: which value is latest is decided by time, downstream.

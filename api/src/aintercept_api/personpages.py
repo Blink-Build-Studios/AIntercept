@@ -1,10 +1,11 @@
 """The person pages over v9 (docs/PIPELINE.md §6.3): what each page shows, read from the facts and the rollups
 through a few indexed statements in the request's snapshot, and shaped by today's code.
 
-A person's scope is their accounts (`accounts` by email group: the URL's account and every account with its
-email), their sessions (`session_accounts` by account; `unattributed`: the sessions with a visible call and
-no account, `sessions.unattributed`) and their credentials (`session_credentials` of those sessions). Every
-page reads the scope first: the group's account rows, and the person's `sessions` rows (one per session).
+A person's scope is their accounts (`accounts` by email group: the URL's account and, when a provider has named
+it, every account a provider has named with its email: #155), their sessions (`session_accounts` by account;
+`unattributed`: the sessions with a visible call and no account, `sessions.unattributed`) and their credentials
+(`session_credentials` of those sessions). Every page reads the scope first: the group's account rows, and the
+person's `sessions` rows (one per session).
 
 Analytics events aren't in the database (they stay in the raw files): what only they fed (the plan,
 device details, bypass %, posture, missed calls and coverage, the analytics and friction lanes, the
@@ -82,11 +83,13 @@ _FAR = 1 << 62
 
 # --- the scope ------------------------------------------------------------------------------------------
 
-# The group: the URL's account, and every account with its email (lower(email), as today links them).
+# The group: the URL's account, and every account with its email (lower(email), as today links them), both
+# named by a provider (#155): an account only claims name is a group of its own.
 _GROUP = """SELECT * FROM accounts WHERE account_id = %(pid)s
 UNION
 SELECT b.* FROM accounts a JOIN accounts b ON lower(b.email) = lower(a.email)
-WHERE a.account_id = %(pid)s AND a.email <> '' AND b.email <> ''"""
+WHERE a.account_id = %(pid)s AND a.email <> '' AND b.email <> ''
+  AND a.verified_ns IS NOT NULL AND b.verified_ns IS NOT NULL"""
 # The person's sessions: those its accounts appear on.
 _SESSIONS_OF = """SELECT s.* FROM sessions s
 WHERE s.session_id IN (SELECT session_id FROM session_accounts WHERE account_id = ANY(%(accts)s))"""
@@ -250,6 +253,11 @@ def _first(rows: list[Row], col: str) -> Any:
     return next((r[col] for r in sorted(rows, key=lambda r: r["account_id"]) if r[col]), None)
 
 
+def _verified(rows: list[Row]) -> list[Row]:
+    """The accounts a provider has named: only they name a person (#155)."""
+    return [r for r in rows if r["verified_ns"] is not None]
+
+
 def _live(r: Row, now: int) -> bool:
     return bool(now - r["last_ns"] <= cc.LIVE_WITHIN_NS)
 
@@ -369,8 +377,8 @@ class PersonReads:
         limits = self._codex_limits(rs, now)
         header = PersonHeader(
             personId=pid,
-            name=_first(scope.accounts, "name"),
-            email=_first(scope.accounts, "email"),
+            name=_first(_verified(scope.accounts), "name"),
+            email=_first(_verified(scope.accounts), "email"),
             accountIdShort="—" if unattributed else _short(pid),
             orgIdShort=_short(org) if org else None,
             orgKind="unknown",

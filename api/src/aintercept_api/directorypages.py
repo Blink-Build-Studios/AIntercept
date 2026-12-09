@@ -2,7 +2,9 @@
 
 - /people: each person's row sums their accounts' `account_days` in the window (owner decision 2, §8
   difference 4): the UTC days the window touches, one row per (account, day, agent). A person is an email
-  group under its least account with a session, as today. One statement groups, filters (`agent`, `q` on
+  group under its least account with a session, as today, of the accounts a provider has named
+  (`accounts.verified_ns`): an account only a JWT's claims name links to no one and names no one, its own
+  row included (#155). One statement groups, filters (`agent`, `q` on
   name, email, id and device), sorts and pages the rows in SQL; the page's rows then read their members
   (`accounts`), devices (`account_devices`: the devices seen in the window) and Codex limits (the newest
   Codex session's). The 14-day activity strip is the last 14 days' rows; live is the newest day row's last
@@ -48,26 +50,32 @@ DAY = 86400 * NS
 _FAR = 1 << 62
 
 
+# Linked by email: both accounts a provider has named (#155). An account only claims name stays apart.
+_LINKED = """lower(b.email) = lower(a.email) AND a.email <> '' AND b.email <> ''
+    AND a.verified_ns IS NOT NULL AND b.verified_ns IS NOT NULL"""
+
+
 def _members(pid: str) -> str:
-    """A person's members (today's person_map directory rows): the account, and the accounts with a session
-    that share its email. Two indexed reads (the primary key, lower(email))."""
+    """A person's members (today's person_map directory rows): the account, and the verified accounts with a
+    session that share its email (a verified account's). Two indexed reads (the primary key, lower(email))."""
     return f"""SELECT b.* FROM accounts b WHERE b.account_id = {pid}
   UNION
-  SELECT b.* FROM accounts a JOIN accounts b ON lower(b.email) = lower(a.email)
-  WHERE a.account_id = {pid} AND a.email <> '' AND b.email <> ''
+  SELECT b.* FROM accounts a JOIN accounts b ON {_LINKED}
+  WHERE a.account_id = {pid}
     AND EXISTS (SELECT 1 FROM session_accounts sa WHERE sa.account_id = b.account_id)"""  # noqa: S608 (fixed text)
 
 
 # Each person's row over the window's day rows: an account's person is the least account with a session
-# among those sharing its email (today's person_map leader). Filters, sort and page are SQL; %(page)s NULL
-# reads every row (the overview).
+# among the verified ones sharing its email (today's person_map leader); an unverified account is its own.
+# A name or email is a verified account's. Filters, sort and page are SQL; %(page)s NULL reads every row
+# (the overview).
 _PEOPLE = f"""WITH win AS (
     SELECT * FROM account_days WHERE day_ns >= %(dlo)s AND day_ns <= %(dhi)s),
   acct AS (SELECT DISTINCT account_id FROM win),
   grp AS (
     SELECT x.account_id, coalesce((
-      SELECT min(b.account_id COLLATE "C") FROM accounts a JOIN accounts b ON lower(b.email) = lower(a.email)
-      WHERE a.account_id = x.account_id AND a.email <> '' AND b.email <> ''
+      SELECT min(b.account_id COLLATE "C") FROM accounts a JOIN accounts b ON {_LINKED}
+      WHERE a.account_id = x.account_id
         AND EXISTS (SELECT 1 FROM session_accounts sa WHERE sa.account_id = b.account_id)), x.account_id) AS pid
     FROM acct x),
   recent AS (
@@ -91,8 +99,10 @@ _PEOPLE = f"""WITH win AS (
       m.name, m.email
     FROM (SELECT * FROM rows JOIN sess USING (pid)) r LEFT JOIN strip s USING (pid) LEFT JOIN recent rc USING (pid)
     LEFT JOIN LATERAL (
-      SELECT (array_agg(b.name ORDER BY b.account_id COLLATE "C") FILTER (WHERE b.name <> ''))[1] AS name,
-             (array_agg(b.email ORDER BY b.account_id COLLATE "C") FILTER (WHERE b.email <> ''))[1] AS email
+      SELECT (array_agg(b.name ORDER BY b.account_id COLLATE "C")
+                FILTER (WHERE b.name <> '' AND b.verified_ns IS NOT NULL))[1] AS name,
+             (array_agg(b.email ORDER BY b.account_id COLLATE "C")
+                FILTER (WHERE b.email <> '' AND b.verified_ns IS NOT NULL))[1] AS email
       FROM ({_members("r.pid")}) b) m ON true),
   kept AS (
     SELECT * FROM named n

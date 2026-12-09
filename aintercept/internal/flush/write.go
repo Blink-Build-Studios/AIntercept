@@ -121,13 +121,15 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	accts := &insert{table: "accounts"}
 	as := r.Accounts
 	col(accts, as, "account_id", "text", func(a *Account) string { return a.ID })
-	newestCols(accts, as, "email", func(a *Account) Newest { return a.Email })
-	newestCols(accts, as, "name", func(a *Account) Newest { return a.Name })
-	newestCols(accts, as, "org", func(a *Account) Newest { return a.Org })
+	rankedCols(accts, as, "email", func(a *Account) Newest { return a.Email })
+	rankedCols(accts, as, "name", func(a *Account) Newest { return a.Name })
+	rankedCols(accts, as, "org", func(a *Account) Newest { return a.Org })
 	newestCols(accts, as, "codex_plan", func(a *Account) Newest { return a.CodexP })
 	col(accts, as, "seen_ns", "bigint", func(a *Account) int64 { return a.Seen })
-	accts.conflict = "ON CONFLICT (account_id) DO UPDATE SET " + newestSet("accounts", "email", "name", "org", "codex_plan") +
-		", seen_ns = greatest(accounts.seen_ns, excluded.seen_ns)"
+	col(accts, as, "verified_ns", "bigint", func(a *Account) *int64 { return num(a.Verified) })
+	accts.conflict = "ON CONFLICT (account_id) DO UPDATE SET " + rankedSet("accounts", "email", "name", "org") + ", " +
+		newestSet("accounts", "codex_plan") + ", seen_ns = greatest(accounts.seen_ns, excluded.seen_ns)" +
+		", verified_ns = greatest(accounts.verified_ns, excluded.verified_ns)"
 	stmts = append(stmts, accts)
 
 	// Counted endpoints (§3.5): the file's totals, set (not added), so a
@@ -393,6 +395,27 @@ func newestSet(table string, names ...string) string {
 			"excluded.%[2]s_ns = %[1]s.%[2]s_ns AND excluded.%[2]s > %[1]s.%[2]s)", table, f)
 		out = append(out, fmt.Sprintf("%[2]s = CASE WHEN %[3]s THEN excluded.%[2]s ELSE %[1]s.%[2]s END, "+
 			"%[2]s_ns = CASE WHEN %[3]s THEN excluded.%[2]s_ns ELSE %[1]s.%[2]s_ns END", table, f, newer))
+	}
+	return strings.Join(out, ", ")
+}
+
+// rankedCols is newestCols with the value's rank: whether a lookup said it
+// (Newest.Verified, as <name>_verified).
+func rankedCols[R any](in *insert, rows []R, name string, f func(*R) Newest) {
+	newestCols(in, rows, name, f)
+	col(in, rows, name+"_verified", "boolean", func(r *R) bool { return f(r).Verified })
+}
+
+// rankedSet is the SET for ranked columns, as Newest.offerFrom decides: a
+// lookup's value first, then the newest, then the greater.
+func rankedSet(table string, names ...string) string {
+	var out []string
+	for _, f := range names {
+		newer := fmt.Sprintf("excluded.%[2]s IS NOT NULL AND (%[1]s.%[2]s IS NULL OR "+
+			"(excluded.%[2]s_verified, excluded.%[2]s_ns, excluded.%[2]s) > (%[1]s.%[2]s_verified, %[1]s.%[2]s_ns, %[1]s.%[2]s))", table, f)
+		for _, c := range []string{f, f + "_ns", f + "_verified"} {
+			out = append(out, fmt.Sprintf("%[2]s = CASE WHEN %[3]s THEN excluded.%[2]s ELSE %[1]s.%[2]s END", table, c, newer))
+		}
 	}
 	return strings.Join(out, ", ")
 }

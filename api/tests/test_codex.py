@@ -19,7 +19,8 @@ S1 = "11111111-1111-4111-8111-111111111111"
 
 
 def claude_code_account(ds, email=EMAIL):
-    """A Claude Code person whose account endpoints name them (the accounts table)."""
+    """A Claude Code person whose account endpoints name them (the accounts table): the profile response, and
+    the credential row the observer writes for it (its owner, observed), which verifies the account."""
     cc = ClaudeCode(ds, S1)
     cc.event("2026-11-04T08:00:00", "tengu_input_prompt", prompt_index=1, cc_prompt_id="p1")
     cc.call("2026-11-04T08:00:10", prompt="p1")
@@ -27,12 +28,27 @@ def claude_code_account(ds, email=EMAIL):
     for r in ds.rows:
         if r["correlation_id"] == cid and r["phase"] == "complete":
             r["auth"] = {"account_id": ACCOUNT, "email": email, "name": "Ada Lovelace"}
+    ds.credential(
+        "2026-11-04T08:00:20", cc.key_hash, "sk-ant-oat01-…acc1", "person",
+        credential_type="anthropic-oauth", account=ACCOUNT, source="observed",
+    )  # fmt: skip
     return cc
+
+
+def codex_lookup(ds, email=EMAIL):
+    """ChatGPT confirms the Codex token's claims (wham/accounts/check lists their account): its lookup's
+    credential row names the account, its email and name."""
+    ds.credential(
+        "2026-11-04T15:52:59", f"kh-{CODEX_ACCOUNT[-4:]}", "eyJhb…c0de", "person",
+        credential_type="chatgpt", provider="openai", host="chatgpt.com", client="codex_exec/0.164.0",
+        account=CODEX_ACCOUNT, email=email, name="Ada Lovelace",
+    )  # fmt: skip
 
 
 def codex_work(ds, email=EMAIL):
     """A Codex exec thread: a prewarm, two turns (the first with its report), a title call; a
     subagent and a review thread under it, and a fork of it."""
+    codex_lookup(ds, email)
     root = Codex(ds, ROOT, email=email)
     root.turn("2026-11-04T15:53:00", None, kind="prewarm")
     root.turn("2026-11-04T15:53:02", "turn-1")

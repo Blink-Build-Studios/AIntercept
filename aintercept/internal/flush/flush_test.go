@@ -326,6 +326,8 @@ func corpus() []records.Record {
 			rs = append(rs, r)
 		}
 		rs = append(rs, sighting("acct1", fmt.Sprintf("p%d@example.com", s), "P", t0+int64(s)*minute))
+		// A lookup's sighting outranks every report, newer or not.
+		rs = append(rs, lookedUp(fmt.Sprintf("acct-%d", s%2), fmt.Sprintf("v%d@example.com", s), "V", t0+int64(s)*minute))
 		// Credentials: one per session, two sightings each, and two sightings
 		// of one at the same time (the greater account wins, in any order).
 		rs = append(rs, credential("kh-"+sid, "acct1", "lookup", t0+int64(s)*minute), credential("kh-"+sid, "acct1", "observed", t0+int64(s+5)*minute),
