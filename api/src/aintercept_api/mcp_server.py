@@ -19,16 +19,18 @@ import json
 import pathlib
 import re
 import zlib
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 import botocore.exceptions
 import psycopg
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from psycopg import sql as pgsql
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from aintercept_api import person, shapes
+from aintercept_api.kube import Kube, KubeError
 from aintercept_api.objects import Source
 
 # Limits on what one tool call can take and return.
@@ -42,13 +44,32 @@ SAMPLE_CAP = 500  # samples a schema_samples call returns
 LIST_CAP = 1000  # keys a raw_list call returns
 SHAPE_SAMPLE_CAP = 5000  # samples a shape call reads (more: truncated, and it says so)
 WINDOW_DAYS = 8  # the longest window schema_samples and shape read
+HISTORY_CAP = 200  # config_history entries a call returns (more: truncated)
+HISTORY_DAYS = 30  # config_history's default window
+COUNT_CAP = 100_000  # rows pipeline_status counts in one queue (more: capped, and it says so)
+GROUP_CAP = 200  # groups an open_calls call returns (more: truncated)
+OPEN_WINDOW_HOURS = 24  # the longest window open_calls reads
+HTTP_STALE_S = 15 * 60  # an HTTP call open this long isn't in flight: no model call takes 15 minutes
+WS_STALE_S = 2 * 60 * 60  # a WebSocket turn open this long isn't either
+POD_CAP = 50  # observer pods observer_stats and envoy_stats return (more: truncated)
+STALE_S = 5 * 60  # a pod with no summary this long (or three of its intervals) is stale
+SUMMARY_BYTES = 4 * 1024 * 1024  # one observer summary's size (more: skipped, and it says so)
+LIST_PAGES = 10  # key listings per hour observer_stats reads (1,000 keys each)
+ENVOY_STAT_CAP = 5000  # Envoy stats envoy_stats returns across pods (more: truncated)
+EVENT_CAP = 50  # warning events workloads returns
+COMPONENTS = ("envoy", "worker", "api", "certsvc", "postgres")
 
 CATALOG = pathlib.Path(__file__).with_name("endpoints.json")
 
 INSTRUCTIONS = """Read-only access to an AIntercept deployment's logged traffic: Postgres (`sql`, `schema`),
 the observers' raw files (`raw_list`, `raw_read`), the structure-only samples of traffic it doesn't
 recognize (`schema_samples`, and `shape`: an endpoint's samples merged into a schema definition) and
-the endpoint catalog (`catalog`). Start with `schema`: its table and column comments say what each
+the endpoint catalog (`catalog`). How the deployment is configured and whether its data is current:
+`config` (the settings in force), `config_history` (what changed, when), `pipeline_status` (freshness,
+queues, schema, retention), `open_calls` (calls with a start and no end), `observer_stats` and
+`envoy_stats` (each proxy pod's counters), `workloads` (pods, restarts, images, rollouts). Before
+comparing two days, read `pipeline_status` and `config_history`: a quiet day and a stalled pipeline look
+the same, and a deploy in between explains a change. Start with `schema`: its table and column comments say what each
 one means, which tables are facts and which are rollups, and which columns are indexed. Times are Unix
 nanoseconds (start_ns, end_ns). Calls are `calls` rows; a call's wire records are its raw file's
 lines (`calls.raw_key`, `raw_offset`, `raw_len`; `raw_read` with `correlation_id`). A time window on
@@ -63,8 +84,19 @@ where the deployment records bodies, conversation content: keep them out of anyt
 class Tools:
     """The tools' implementations, apart from the MCP plumbing so they test directly."""
 
-    def __init__(self, dsn: str, source: Source | None, prefix: str) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        source: Source | None,
+        prefix: str,
+        *,
+        config_view: pathlib.Path | None = None,
+        kube: Kube | None = None,
+        clock: Callable[[], dt.datetime] | None = None,
+    ) -> None:
         self.dsn, self.source, self.prefix = dsn, source, prefix
+        self.config_view, self.kube = config_view, kube
+        self.clock = clock or (lambda: dt.datetime.now(dt.UTC))
 
     # --- Postgres ------------------------------------------------------------------------------
 
@@ -262,12 +294,701 @@ class Tools:
     def _samples(self, start: dt.datetime, end: dt.datetime) -> _SampleReader:
         return _SampleReader(self._need_source(), self.prefix, start, end)
 
+    # --- how the deployment is configured, and whether its data is current (#148, #170) --------
+
+    def _read(
+        self, queries: Sequence[tuple[str | pgsql.SQL | pgsql.Composed, Mapping[str, Any]]]
+    ) -> list[list[tuple[Any, ...]]]:
+        """Each query's rows, in one READ ONLY transaction that's rolled back, with sql's statement
+        timeout, on a connection of its own (closed after)."""
+        with psycopg.connect(self.dsn, autocommit=True) as conn:
+            conn.execute("BEGIN TRANSACTION READ ONLY ISOLATION LEVEL REPEATABLE READ")
+            try:
+                conn.execute(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}")
+                return [conn.execute(q, p).fetchall() for q, p in queries]
+            finally:
+                conn.execute("ROLLBACK")
+
+    def _view(self) -> tuple[dict[str, Any] | None, str]:
+        """The configuration view (the chart's config.json), or None and why not."""
+        if self.config_view is None:
+            return None, (
+                "no configuration view: AINTERCEPT_CONFIG_VIEW is unset (the chart sets it; elsewhere, point it at "
+                "a config.json the chart rendered)"
+            )
+        try:
+            doc = json.loads(self.config_view.read_text())
+        except FileNotFoundError:
+            return None, "no configuration view at AINTERCEPT_CONFIG_VIEW's path (the chart mounts its ConfigMap there)"
+        except ValueError as e:
+            raise ValueError("config view: not JSON") from e
+        if not isinstance(doc, dict):
+            raise ValueError("config view: not a JSON object")
+        return doc, ""
+
+    def config(self) -> dict[str, Any]:
+        """The deployment's configuration in force (the chart's view, docs/MCP.md): what is intercepted
+        (each allowlisted host's route, probe and enforce scope; removed built-in providers; override
+        mode), what is recorded (interception mode, body buffer, sampling, raw files, limits,
+        retention), how identity is resolved, what the Interceptor does, and the pipeline's settings,
+        with release, chart, revision and rendered_at. Effective values, never a secret (a secret's
+        presence is a boolean). not_exposed lists the chart settings left out by design, and why."""
+        doc, note = self._view()
+        if doc is None or self.config_view is None:
+            return {"available": False, "note": note}
+        excluded: Any = None
+        try:  # the chart's coverage.json beside it: what the view leaves out, and why
+            excluded = json.loads(self.config_view.with_name("coverage.json").read_text()).get("excluded")
+        except (OSError, ValueError, AttributeError):
+            pass
+        return {"available": True, "view": doc, "not_exposed": excluded}
+
+    def config_history(self, since: str = "", until: str = "") -> dict[str, Any]:
+        """The deploys that changed the configuration view or the images, from `since` to `until` (UTC
+        YYYY-MM-DD, YYYY-MM-DDTHH or YYYY-MM-DDTHH:MM; `until` takes in its whole day, hour or minute;
+        default the last 30 days), newest first. Each entry: at, release, chart, revision, the images
+        (aintercept, api), the schema version, and its diff against the deploy before (added, removed
+        and changed settings by path, with old and new values; never a secret). A worker writes a row
+        at start when the settings or an image changed (config_history). At most 200 entries."""
+        now = self.clock()
+        hi = _end_of(until) if until else now
+        lo = _when(since) if since else hi - dt.timedelta(days=HISTORY_DAYS)
+        if hi < lo:
+            raise ValueError("until is before since")
+        window = {"since": lo.isoformat(), "until": hi.isoformat()}
+        cols = "id, at, release, chart, revision, image_aintercept, image_api, migration_version, config"
+        ((exists,),) = self._read([("SELECT to_regclass('config_history') IS NOT NULL", {})])[0]
+        if not exists:
+            note = (
+                "no history yet: the database predates migration 0012, which adds config_history (the workers add it)"
+            )
+            return {"window": window, "entries": [], "truncated": False, "notes": [note]}
+        rows, first = self._read(
+            [
+                (
+                    f"SELECT {cols} FROM config_history WHERE at >= %(lo)s AND at < %(hi)s"  # noqa: S608 (constant)
+                    " ORDER BY at DESC, id DESC LIMIT %(cap)s",
+                    {"lo": lo, "hi": hi, "cap": HISTORY_CAP + 1},
+                ),
+                ("SELECT min(at) FROM config_history", {}),
+            ]
+        )
+        truncated = len(rows) > HISTORY_CAP
+        before: tuple[Any, ...] | None = None
+        if truncated:
+            rows, before = rows[:HISTORY_CAP], rows[HISTORY_CAP]
+        elif rows:
+            prev = self._read(
+                [
+                    (
+                        f"SELECT {cols} FROM config_history WHERE (at, id) < (%(at)s, %(id)s)"  # noqa: S608 (constant)
+                        " ORDER BY at DESC, id DESC LIMIT 1",
+                        {"at": rows[-1][1], "id": rows[-1][0]},
+                    )
+                ]
+            )[0]
+            before = prev[0] if prev else None
+        entries = []
+        for i, r in enumerate(rows):
+            older = rows[i + 1] if i + 1 < len(rows) else before
+            entries.append(
+                {
+                    "at": r[1].isoformat(),
+                    "release": r[2],
+                    "chart": r[3],
+                    "revision": r[4],
+                    "images": {"aintercept": r[5], "api": r[6]},
+                    "migration_version": r[7],
+                    "first": older is None,
+                    "diff": None if older is None else _diff(_settings(older), _settings(r)),
+                }
+            )
+        notes = []
+        first_at = first[0][0]
+        if first_at is None:
+            notes.append(
+                "no history yet: the workers write the first row at their next start with a configuration view"
+            )
+        elif first_at > lo:
+            notes.append(
+                f"the first recorded configuration is at {first_at.isoformat()}: config_history starts with the first "
+                "deploy of the release that added it, so before that there's no history"
+            )
+        if truncated:
+            notes.append(f"stopped at {HISTORY_CAP} entries: narrow the window for the rest")
+        return {"window": window, "entries": entries, "truncated": truncated, "notes": notes}
+
+    def pipeline_status(self) -> dict[str, Any]:
+        """Is the data current? A quiet day and a stalled pipeline look the same in the data; this tells
+        them apart. Freshness (the newest call, the newest raw file loaded and the newest record, and
+        their lag), the ingest queue (raw files listed but not loaded, the oldest of them, quarantined
+        ones), the refresh queue (dirty rollup rows by kind and the oldest one's age: a growing age is
+        a stuck refresh), the schema version and whether this API reads it, retention (the oldest call
+        held, retention.days), and the calls with a start and no end by kind (stale: open past 15
+        minutes, 2 hours for a WebSocket turn: not in flight). Index reads and capped counts only."""
+        now = self.clock()
+        now_ns = int(now.timestamp() * 1e9)
+        params = {"now": now_ns, "http": HTTP_STALE_S * 10**9, "ws": WS_STALE_S * 10**9, "cap": COUNT_CAP + 1}
+        names = list(PIPELINE_READS)
+        got = dict(zip(names, self._read([(PIPELINE_READS[n], params) for n in names]), strict=True))
+        view, _ = self._view()
+
+        def at_ns(v: int | None) -> str | None:
+            return dt.datetime.fromtimestamp(v / 1e9, dt.UTC).isoformat() if v is not None else None
+
+        def ago(v: dt.datetime | int | None) -> float | None:
+            if v is None:
+                return None
+            t = v if isinstance(v, dt.datetime) else dt.datetime.fromtimestamp(v / 1e9, dt.UTC)
+            return round((now - t).total_seconds(), 3)
+
+        newest, oldest = got["newest_call"][0][0], got["oldest_call"][0][0]
+        load_at, record_ns, pods = got["pods"][0]
+        listed = got["newest_listed"][0] if got["newest_listed"] else None
+        unloaded = got["oldest_unloaded"][0] if got["oldest_unloaded"] else None
+        n_unloaded = got["unloaded"][0][0]
+        dirty = {k: n for k, n in got["dirty"]}
+        dirty_oldest = got["dirty_oldest"][0][0]
+        version = got["schema"][0][0]
+        from aintercept_api.pgstore import OLDEST
+
+        open_rows = got["open"]
+        days = ((view or {}).get("recorded") or {}).get("retention", {}).get("days") if view else None
+        return {
+            "now": now.isoformat(),
+            "freshness": {
+                "newest_call_at": at_ns(newest),
+                "newest_call_lag_seconds": ago(newest),
+                "newest_load_at": load_at.isoformat() if load_at else None,
+                "newest_load_lag_seconds": ago(load_at),
+                "newest_record_at": at_ns(record_ns),
+                "pods": pods,
+            },
+            "ingest": {
+                "newest_listed": {"key": listed[0], "listed_at": listed[1].isoformat() if listed[1] else None}
+                if listed
+                else None,
+                "oldest_unloaded": {
+                    "key": unloaded[0],
+                    "listed_at": unloaded[1].isoformat() if unloaded[1] else None,
+                    "age_seconds": ago(unloaded[1]),
+                }
+                if unloaded
+                else None,
+                "unloaded": min(n_unloaded, COUNT_CAP),
+                "unloaded_capped": n_unloaded > COUNT_CAP,
+                "quarantined": got["quarantined"][0][0],
+            },
+            "refresh": {
+                "dirty": {k: min(n, COUNT_CAP) for k, n in dirty.items()},
+                "dirty_total": min(sum(dirty.values()), COUNT_CAP),
+                "capped": sum(dirty.values()) > COUNT_CAP,
+                "oldest_since": dirty_oldest.isoformat() if dirty_oldest else None,
+                "oldest_age_seconds": ago(dirty_oldest),
+            },
+            "schema": {
+                "version": version,
+                "api_reads_from": OLDEST,
+                "api_reads": version is not None and version >= OLDEST,
+            },
+            "retention": {"oldest_call_at": at_ns(oldest), "days": days},
+            "open_calls": {
+                "by_kind": {k: {"open": n, "stale": stale, "oldest_at": at_ns(o)} for k, n, stale, o in open_rows},
+                "thresholds_seconds": {"http": HTTP_STALE_S, "websocket": WS_STALE_S},
+                "capped": sum(r[1] for r in open_rows) > COUNT_CAP,
+            },
+        }
+
+    def open_calls(
+        self, since: str = "", until: str = "", group_by: str = "host,kind,path", limit: int = GROUP_CAP
+    ) -> dict[str, Any]:
+        """Calls with a start and no end, the pipeline's leak detector: the calls that started from
+        `since` to `until` (UTC YYYY-MM-DDTHH:MM, or a date or hour; default the last hour; at most 24
+        hours), not probes, grouped by `group_by` (comma-separated: host, kind, path (its first two
+        segments, ids cut), pod (the observer that recorded its start)). Per group: started, ended,
+        swept (closed by the open-call sweep: no end ever came), open, open_young (open under the
+        threshold: maybe in flight), open_stale (open past it: 15 minutes for HTTP, 2 hours for a
+        WebSocket turn), open_by_age, mean_ms of the ended ones, expected_in_flight (Little's law:
+        calls started per second times their mean duration, what's open at any moment if nothing
+        leaks) and leak_share ((open_stale + swept) / started). At most 200 groups, most open first."""
+        now = self.clock()
+        hi = _when(until) if until else now
+        lo = _when(since) if since else hi - dt.timedelta(hours=1)
+        if hi <= lo:
+            raise ValueError("until is before since")
+        if hi - lo > dt.timedelta(hours=OPEN_WINDOW_HOURS):
+            raise ValueError(f"at most {OPEN_WINDOW_HOURS} hours per call: split the window")
+        dims = [d.strip() for d in group_by.split(",") if d.strip()]
+        if not dims or len(set(dims)) != len(dims) or not set(dims) <= OPEN_DIMS.keys():
+            raise ValueError(f"group_by is a comma-separated list of {', '.join(OPEN_DIMS)}")
+        cap = min(max(int(limit), 1), GROUP_CAP)
+        params = {
+            "lo": int(lo.timestamp() * 1e9),
+            "hi": int(hi.timestamp() * 1e9),
+            "now": int(now.timestamp() * 1e9),
+            "http": HTTP_STALE_S * 10**9,
+            "ws": WS_STALE_S * 10**9,
+            "cap": cap + 1,
+        }
+        select = pgsql.SQL(", ").join(pgsql.SQL(OPEN_DIMS[d] + " AS " + d) for d in dims)
+        names = pgsql.SQL(", ").join(pgsql.Identifier(d) for d in dims)
+        n = len(dims)  # most open first, then most started: the counts' positions after the dimensions
+        order = pgsql.SQL(f"{n + 4} DESC, {n + 1} DESC, " + ", ".join(str(i + 1) for i in range(n)))
+        grouped = pgsql.SQL(OPEN_GROUPS).format(select=select, names=names, order=order)
+        totals = pgsql.SQL(OPEN_TOTALS)
+        rows, (total,) = self._read([(grouped, params), (totals, params)])
+        window_s = (hi - lo).total_seconds()
+        groups = [
+            dict(zip(dims, r[: len(dims)], strict=True)) | _open_counts(r[len(dims) :], window_s) for r in rows[:cap]
+        ]
+        return {
+            "window": {"since": lo.isoformat(), "until": hi.isoformat()},
+            "group_by": dims,
+            "thresholds_seconds": {"http": HTTP_STALE_S, "websocket": WS_STALE_S},
+            "groups": groups,
+            "totals": _open_counts(total, window_s),
+            "truncated": len(rows) > cap,
+            "how_to_read": (
+                "open_stale and swept calls never ended: a leak (a call the observer or the pipeline lost the end "
+                "of). open_young above expected_in_flight means more calls are open than the traffic keeps in "
+                "flight: ends arriving late, or being lost. A call's pod is the observer that recorded its start."
+            ),
+        }
+
+    def observer_stats(self, at: str = "") -> dict[str, Any]:
+        """Each observer pod's latest counters (its /stats, written to the object store every 60 s under
+        observer-stats/): identity (outcomes by resolver, org only, credentials no resolver takes,
+        recent failures: hint, client, route, status; never a token), the Interceptor (delivered,
+        decided, failed, unparsed and why, answers not applied), recording (dropped records, the
+        spool, the memory budget) and the path probe (each host's ok, mode and last status). `at`
+        (UTC YYYY-MM-DDTHH:MM, default now) reads the summaries nearest before it, from the hour before.
+        A pod with no summary for 5 minutes (or three of its intervals) is marked stale, not dropped.
+        totals: the fresh pods' counts summed (ages and utilization their maximum). At most 50 pods."""
+        when = _when(at) if at else self.clock()
+        found, notes = self._summaries(when)
+        pods: list[dict[str, Any]] = []
+        totals: dict[str, Any] = {}
+        for p in found:
+            entry = {k: p[k] for k in ("pod", "at", "age_seconds", "stale", "interval_seconds")}
+            if "error" in p:
+                entry["error"] = p["error"]
+            else:
+                entry["stats"] = p["doc"].get("stats")
+                entry["path_probe"] = p["doc"].get("path_probe")
+                if not p["stale"]:
+                    _accumulate(totals, p["doc"].get("stats") or {})
+            pods.append(entry)
+        return {
+            "at": when.isoformat(),
+            "pods": pods,
+            "totals": totals,
+            "stale_pods": sum(1 for p in pods if p["stale"]),
+            "stale_after_seconds": STALE_S,
+            "truncated": any("stopped at" in n for n in notes),
+            "notes": notes,
+        }
+
+    def envoy_stats(self, prefix: str = "", at: str = "", pod: str = "") -> dict[str, Any]:
+        """Each proxy pod's Envoy counters and gauges, as its observer read them from its own Envoy's
+        admin endpoint (inside the pod) and wrote them to the object store every 60 s: only ext_proc.*
+        (the observer's streams), each cluster's upstream_rq_* and upstream_cx_* (status classes,
+        timeouts, resets, connect failures), and each listener's downstream_rq_* and downstream_cx_*
+        (resets and timeouts: Envoy's response flags, counted). Filtered by a name `prefix` (e.g.
+        "cluster.upstream_anthropic." or "http.ingress_https.ext_proc."), one `pod`, at `at` as
+        observer_stats. totals sums the fresh pods. At most 50 pods and 5,000 stats."""
+        when = _when(at) if at else self.clock()
+        found, notes = self._summaries(when)
+        pods: list[dict[str, Any]] = []
+        totals: dict[str, float] = {}
+        budget, cut = ENVOY_STAT_CAP, False
+        for p in found:
+            if pod and p["pod"] != pod:
+                continue
+            entry = {k: p[k] for k in ("pod", "at", "age_seconds", "stale")}
+            envoy = (p.get("doc") or {}).get("envoy") or {}
+            if p.get("error") or envoy.get("error"):
+                entry["error"] = p.get("error") or envoy.get("error")
+            stats = {k: v for k, v in sorted((envoy.get("stats") or {}).items()) if k.startswith(prefix)}
+            if len(stats) > budget:
+                stats, cut = dict(list(stats.items())[:budget]), True
+            budget -= len(stats)
+            entry["stats"] = stats
+            if not p["stale"]:
+                for k, v in stats.items():
+                    if isinstance(v, int | float):
+                        totals[k] = totals.get(k, 0) + v
+            pods.append(entry)
+        if cut:
+            notes.append(f"stopped at {ENVOY_STAT_CAP} stats: narrow the prefix or name a pod")
+        return {
+            "at": when.isoformat(),
+            "prefix": prefix,
+            "pods": pods,
+            "totals": totals,
+            "truncated": cut or any("stopped at" in n for n in notes),
+            "notes": notes,
+        }
+
+    def _summaries(self, when: dt.datetime) -> tuple[list[dict[str, Any]], list[str]]:
+        """The newest observer summary per pod at or before `when`, from the hour before it: the keys
+        <prefix>observer-stats/<date>/<hour>/<MMSS>-<pod>.json of when's hour up to it, and of the hour
+        before after it. Each read; at most POD_CAP pods."""
+        src = self._need_source()
+        when = when.astimezone(dt.UTC).replace(microsecond=0)
+        newest: dict[str, tuple[dt.datetime, str]] = {}
+        notes: list[str] = []
+        this_hour = when.replace(minute=0, second=0)
+        for hour in (this_hour, this_hour - dt.timedelta(hours=1)):
+            prefix = f"{self.prefix}observer-stats/{hour:%Y-%m-%d/%H}/"
+            after = ""
+            for _ in range(LIST_PAGES):
+                page = src.list_keys(prefix, after, 1000)
+                if not page:
+                    break
+                for key, _size in page:
+                    m = SUMMARY_KEY.fullmatch(key[len(prefix) :])
+                    if not m:
+                        continue
+                    t = hour.replace(minute=int(m[1][:2]), second=int(m[1][2:]))
+                    if when - dt.timedelta(hours=1) < t <= when and (m[2] not in newest or newest[m[2]][0] < t):
+                        newest[m[2]] = (t, key)
+                after = page[-1][0]
+            else:
+                notes.append(f"stopped listing {prefix} at {LIST_PAGES * 1000} keys")
+        pods = sorted(newest)
+        if len(pods) > POD_CAP:
+            notes.append(f"stopped at {POD_CAP} pods: name one with `pod` (envoy_stats)")
+            pods = pods[:POD_CAP]
+        if not pods:
+            notes.append(
+                f"no observer summaries in the hour before {when.isoformat()}: each observer writes one every 60 s "
+                "under observer-stats/ (from the release that added them)"
+            )
+        out = []
+        for name in pods:
+            t, key = newest[name]
+            entry: dict[str, Any] = {"pod": name, "at": t.isoformat(), "age_seconds": (when - t).total_seconds()}
+            try:
+                data = src.get(key)
+                if len(data) > SUMMARY_BYTES:
+                    raise ValueError(f"over {SUMMARY_BYTES} bytes")
+                doc = json.loads(data)
+                if not isinstance(doc, dict):
+                    raise ValueError("not a JSON object")
+                entry["doc"] = doc
+            except ValueError as e:
+                entry["error"], doc = f"summary unreadable: {e}", {}
+            interval = doc.get("interval_seconds")
+            entry["interval_seconds"] = interval
+            limit = max(STALE_S, 3 * interval) if isinstance(interval, int | float) else STALE_S
+            entry["stale"] = entry["age_seconds"] > limit
+            out.append(entry)
+        return out, notes
+
+    def workloads(self, events_minutes: int = 60) -> dict[str, Any]:
+        """Each component's pods (envoy with its observer, worker, api, certsvc, postgres): ready
+        containers, restarts, each container's state, last termination (reason, e.g. OOMKilled; exit
+        code; when), image and digest, and age; each Deployment's or StatefulSet's desired, ready and
+        updated replicas and its rollout (the replica sets with pods: revision, images); the chart and
+        app versions in force (config); and the namespace's warning events from the last
+        `events_minutes` (at most 50). Read through the chart's read-only Role (get and list on pods,
+        events, deployments, replicasets, statefulsets: api.mcp.enabled renders it). Never a pod's
+        spec, env or logs. Outside Kubernetes it says it's unavailable."""
+        if self.kube is None:
+            return {
+                "available": False,
+                "note": (
+                    "not running in Kubernetes with a ServiceAccount token: the chart mounts the API's, with its "
+                    "read-only Role, when api.mcp.enabled is on"
+                ),
+            }
+        k, now = self.kube, self.clock()
+        selector = "app in (" + ",".join(COMPONENTS) + ")"
+        pods = k.list("pods", limit="500", labelSelector=selector)
+        deployments = k.list("deployments", limit="100")
+        statefulsets = k.list("statefulsets", limit="100")
+        replicasets = k.list("replicasets", limit="500")
+        events = k.list("events", limit="500", fieldSelector="type=Warning")
+        view, _ = self._view()
+        components: dict[str, dict[str, Any]] = {}
+        for kind, items in (("Deployment", deployments), ("StatefulSet", statefulsets)):
+            for d in items:
+                name = _get(d, "metadata", "name")
+                if name not in COMPONENTS:
+                    continue
+                st = d.get("status") or {}
+                components[name] = {
+                    "name": name,
+                    "kind": kind,
+                    "desired": _get(d, "spec", "replicas"),
+                    "ready": st.get("readyReplicas", 0),
+                    "updated": st.get("updatedReplicas", 0),
+                    "available": st.get("availableReplicas", 0),
+                    "generation": _get(d, "metadata", "generation"),
+                    "observed_generation": st.get("observedGeneration"),
+                    "rollout": [],
+                    "pods": [],
+                }
+        for rs in replicasets:
+            owner = next(
+                (o.get("name") for o in _get(rs, "metadata", "ownerReferences") or [] if o.get("kind") == "Deployment"),
+                None,
+            )
+            if owner not in components or not (_get(rs, "status", "replicas") or 0):
+                continue
+            rev = (_get(rs, "metadata", "annotations") or {}).get("deployment.kubernetes.io/revision")
+            components[owner]["rollout"].append(
+                {
+                    "revision": int(rev) if rev and rev.isdigit() else rev,
+                    "images": [c.get("image") for c in _get(rs, "spec", "template", "spec", "containers") or []],
+                    "replicas": _get(rs, "status", "replicas") or 0,
+                    "ready": _get(rs, "status", "readyReplicas") or 0,
+                }
+            )
+        for c in components.values():
+            c["rollout"].sort(key=lambda r: str(r["revision"]).zfill(12), reverse=True)
+        for p in pods:
+            app = (_get(p, "metadata", "labels") or {}).get("app")
+            if app not in COMPONENTS:
+                continue
+            comp = components.setdefault(app, {"name": app, "kind": None, "rollout": [], "pods": []})
+            comp["pods"].append(_pod(p, now))
+        warnings = []
+        since = now - dt.timedelta(minutes=max(int(events_minutes), 1))
+        for e in events:
+            t = _time(e.get("lastTimestamp") or e.get("eventTime") or _get(e, "metadata", "creationTimestamp"))
+            if e.get("type") != "Warning" or t is None or t < since:
+                continue
+            obj = e.get("involvedObject") or {}
+            warnings.append(
+                {
+                    "at": t.isoformat(),
+                    "reason": e.get("reason"),
+                    "object": f"{obj.get('kind')}/{obj.get('name')}",
+                    "count": e.get("count"),
+                    "message": str(e.get("message") or "")[:300],
+                }
+            )
+        warnings.sort(key=lambda w: str(w["at"]), reverse=True)
+        return {
+            "available": True,
+            "namespace": k.namespace,
+            "versions": {key: view.get(key) for key in ("release", "chart", "revision")} if view else None,
+            "components": [components[n] for n in COMPONENTS if n in components],
+            "warnings": warnings[:EVENT_CAP],
+        }
+
     # --- what's covered ------------------------------------------------------------------------
 
     def catalog(self) -> dict[str, Any]:
         """The endpoint catalog this build runs (aintercept/internal/events/endpoints.json): every
         known endpoint, its channel and status (parsed, backlog, ignored, counted)."""
         return dict(json.loads(CATALOG.read_text()))
+
+
+# pipeline_status's reads (docs/PIPELINE.md §6.4): each an index endpoint, a partial index's rows or
+# a capped count, never a scan of calls or ingest_files (test_pipeline_status_reads_are_bounded).
+PIPELINE_READS = {
+    "newest_call": "SELECT max(start_ns) FROM calls WHERE NOT synthetic",
+    "oldest_call": "SELECT min(start_ns) FROM calls WHERE NOT synthetic",
+    "pods": "SELECT max(at), max(last_ns), count(*) FROM ingest_pods",
+    "newest_listed": "SELECT key, listed_at FROM ingest_files ORDER BY key DESC LIMIT 1",
+    "oldest_unloaded": (
+        "SELECT key, listed_at FROM ingest_files WHERE loaded_at IS NULL AND quarantined_at IS NULL"
+        " ORDER BY key LIMIT 1"
+    ),
+    "unloaded": (
+        "SELECT count(*) FROM (SELECT 1 FROM ingest_files WHERE loaded_at IS NULL AND quarantined_at IS NULL"
+        " LIMIT %(cap)s) u"
+    ),
+    "quarantined": "SELECT count(*) FROM ingest_files WHERE quarantined_at IS NOT NULL",
+    "dirty": "SELECT kind, count(*) FROM (SELECT kind FROM dirty LIMIT %(cap)s) d GROUP BY kind ORDER BY kind",
+    "dirty_oldest": "SELECT min(since) FROM dirty",
+    "schema": "SELECT max(version_id) FROM goose_db_version",
+    # The calls with a start and no end, by kind (the partial index on start_ns WHERE end_ns IS NULL).
+    "open": (
+        "SELECT kind, count(*), count(*) FILTER (WHERE %(now)s - start_ns > CASE WHEN transport = 'websocket'"
+        " THEN %(ws)s ELSE %(http)s END), min(start_ns)"
+        " FROM (SELECT kind, start_ns, transport FROM calls WHERE end_ns IS NULL AND start_ns IS NOT NULL"
+        " AND NOT synthetic LIMIT %(cap)s) o GROUP BY kind ORDER BY kind"
+    ),
+}
+
+# open_calls' dimensions: a call's host, kind, path (its first two segments, ids cut, as the skill's
+# normalized path) and pod (the observer whose raw file holds its start: raw/<date>/<hour>/<pod>/…).
+OPEN_DIMS = {
+    "host": "coalesce(host, '')",
+    "kind": "kind",
+    "path": (
+        "regexp_replace(coalesce(substring(split_part(path, '?', 1) from '^(/[^/]*(?:/[^/]*)?)'), ''),"
+        " '[0-9a-f-]{20,}|[A-Za-z0-9_-]{24,}', '{id}', 'g')"
+    ),
+    "pod": "coalesce(split_part(substring(raw_key from 'raw/(.*)$'), '/', 3), '')",
+}
+AGE_BUCKETS = (("<1m", 0, 60), ("1-5m", 60, 300), ("5-15m", 300, 900), ("15m-1h", 900, 3600), ("1-6h", 3600, 21600))
+_OPEN_COUNTS = (
+    "count(*), count(*) FILTER (WHERE end_ns IS NOT NULL AND NOT swept), count(*) FILTER (WHERE swept),"
+    " count(*) FILTER (WHERE end_ns IS NULL),"
+    " count(*) FILTER (WHERE end_ns IS NULL AND %(now)s - start_ns >"
+    " CASE WHEN transport = 'websocket' THEN %(ws)s ELSE %(http)s END),"
+    " avg((end_ns - start_ns) / 1e6) FILTER (WHERE end_ns IS NOT NULL AND NOT swept), "
+    + ", ".join(
+        f"count(*) FILTER (WHERE end_ns IS NULL AND %(now)s - start_ns >= {lo}e9 AND %(now)s - start_ns < {hi}e9)"
+        for _, lo, hi in AGE_BUCKETS
+    )
+    + f", count(*) FILTER (WHERE end_ns IS NULL AND %(now)s - start_ns >= {AGE_BUCKETS[-1][2]}e9)"
+)
+_OPEN_WINDOW = "WHERE start_ns >= %(lo)s AND start_ns < %(hi)s AND NOT synthetic"
+# Constants only: the dimensions are OPEN_DIMS' fixed expressions, the values are parameters.
+OPEN_GROUPS = (
+    "WITH w AS (SELECT {select}, transport, start_ns, end_ns, swept FROM calls "  # noqa: S608
+    + _OPEN_WINDOW
+    + ") SELECT {names}, "
+    + _OPEN_COUNTS
+    + " FROM w GROUP BY {names} ORDER BY {order} LIMIT %(cap)s"
+)
+OPEN_TOTALS = "SELECT " + _OPEN_COUNTS + " FROM calls " + _OPEN_WINDOW  # noqa: S608
+
+# An observer summary's name under its hour: <MMSS>-<pod>.json (the observer's StatsKey).
+SUMMARY_KEY = re.compile(r"(\d{4})-([A-Za-z0-9][A-Za-z0-9._-]{0,252})\.json")
+
+
+def _open_counts(r: Sequence[Any], window_s: float) -> dict[str, Any]:
+    started, ended, swept, open_, stale, mean = r[:6]
+    mean_ms = round(float(mean)) if mean is not None else None
+    ages = dict(zip([b[0] for b in AGE_BUCKETS] + [">6h"], r[6:], strict=True))
+    return {
+        "started": started,
+        "ended": ended,
+        "swept": swept,
+        "open": open_,
+        "open_young": open_ - stale,
+        "open_stale": stale,
+        "open_by_age": {k: n for k, n in ages.items() if n},
+        "mean_ms": mean_ms,
+        "expected_in_flight": round(started / window_s * mean_ms / 1000, 6) if mean_ms is not None else None,
+        "leak_share": round((stale + swept) / started, 4) if started else None,
+    }
+
+
+_MAXED = re.compile(r"(^|_)(age|utilization|peak)(_|$)|_seconds$")
+
+
+def _accumulate(into: dict[str, Any], stats: Mapping[str, Any]) -> None:
+    """Adds one pod's /stats into totals: counts summed, a true flag counted, ages, peaks and utilization
+    their maximum; lists and text left out."""
+    for k, v in stats.items():
+        if isinstance(v, bool):
+            into[k] = into.get(k, 0) + int(v)
+        elif isinstance(v, int | float):
+            cur = into.get(k)
+            if not isinstance(cur, int | float):
+                into[k] = v
+            else:
+                into[k] = max(cur, v) if _MAXED.search(k) else cur + v
+        elif isinstance(v, Mapping):
+            sub = into.setdefault(k, {})
+            if isinstance(sub, dict):
+                _accumulate(sub, v)
+
+
+def _when(s: str) -> dt.datetime:
+    """A UTC time: YYYY-MM-DD, YYYY-MM-DDTHH or YYYY-MM-DDTHH:MM."""
+    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H", "%Y-%m-%d"):
+        try:
+            return dt.datetime.strptime(s, fmt).replace(tzinfo=dt.UTC)
+        except ValueError:
+            continue
+    raise ValueError("a time is YYYY-MM-DD, YYYY-MM-DDTHH or YYYY-MM-DDTHH:MM (UTC)")
+
+
+def _end_of(s: str) -> dt.datetime:
+    """The end of the day, hour or minute s names."""
+    unit = {10: dt.timedelta(days=1), 13: dt.timedelta(hours=1)}.get(len(s), dt.timedelta(minutes=1))
+    return _when(s) + unit
+
+
+def _flatten(v: Any, path: str, out: dict[str, Any]) -> None:
+    """A view as {dotted path: value}: objects by key, a list of hosts by host (`allowlist[<host>]`)."""
+    if isinstance(v, dict) and v:
+        for k, x in v.items():
+            _flatten(x, f"{path}.{k}" if path else str(k), out)
+    elif isinstance(v, list) and v and all(isinstance(x, dict) and isinstance(x.get("host"), str) for x in v):
+        for x in v:
+            out[f"{path}[{x['host']}]"] = x
+    else:
+        out[path] = v
+
+
+def _settings(row: Sequence[Any]) -> dict[str, Any]:
+    """A config_history row's settings, flattened: the view less revision and rendered_at, the images and
+    the schema version."""
+    out: dict[str, Any] = {}
+    view = row[8] if isinstance(row[8], dict) else {}
+    _flatten({k: v for k, v in view.items() if k not in ("revision", "rendered_at")}, "", out)
+    out.update({"images.aintercept": row[5], "images.api": row[6], "migration_version": row[7]})
+    return out
+
+
+def _diff(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "added": {k: new[k] for k in new if k not in old},
+        "removed": {k: old[k] for k in old if k not in new},
+        "changed": {k: {"old": old[k], "new": new[k]} for k in new if k in old and old[k] != new[k]},
+    }
+
+
+def _get(v: Any, *path: str) -> Any:
+    for p in path:
+        v = v.get(p) if isinstance(v, dict) else None
+    return v
+
+
+def _time(s: Any) -> dt.datetime | None:
+    if not isinstance(s, str) or not s:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.UTC)
+
+
+def _pod(p: Mapping[str, Any], now: dt.datetime) -> dict[str, Any]:
+    """A pod's health, from its status only (never its spec: env values stay out)."""
+    containers = []
+    for c in _get(p, "status", "containerStatuses") or []:
+        state = c.get("state") or {}
+        s = next(iter(state), None)
+        reason = (state.get(s) or {}).get("reason") if s else None
+        last = (c.get("lastState") or {}).get("terminated")
+        image_id = str(c.get("imageID") or "")
+        containers.append(
+            {
+                "name": c.get("name"),
+                "ready": bool(c.get("ready")),
+                "restarts": c.get("restartCount", 0),
+                "image": c.get("image"),
+                "digest": image_id.split("@", 1)[1] if "@" in image_id else None,
+                "state": f"{s}: {reason}" if s and reason else s,
+                "last_termination": {
+                    "reason": last.get("reason"),
+                    "exit_code": last.get("exitCode"),
+                    "finished_at": last.get("finishedAt"),
+                }
+                if last
+                else None,
+            }
+        )
+    created = _time(_get(p, "metadata", "creationTimestamp"))
+    return {
+        "name": _get(p, "metadata", "name"),
+        "phase": _get(p, "status", "phase"),
+        "ready": f"{sum(c['ready'] for c in containers)}/{len(containers)}",
+        "restarts": sum(c["restarts"] or 0 for c in containers),
+        "age_seconds": (now - created).total_seconds() if created else None,
+        "containers": containers,
+    }
 
 
 class _SampleReader:
@@ -405,6 +1126,13 @@ def explain(exc: BaseException) -> str | None:
         return f"object store credentials: {exc}"
     if isinstance(exc, botocore.exceptions.BotoCoreError):
         return f"object store: {exc}"
+    if isinstance(exc, KubeError):
+        if exc.status in (401, 403):
+            return (
+                f"kubernetes: {exc} (the API reads its namespace through the chart's read-only Role, which "
+                "api.mcp.enabled renders)"
+            )
+        return f"kubernetes: {exc}"
     if isinstance(exc, FileNotFoundError):
         return "no such object"
     if isinstance(exc, psycopg.errors.QueryCanceled):
@@ -474,6 +1202,43 @@ def build_server(tools: Tools) -> MCPServer[Any]:
     @_explained
     def shape(host: str, method: str, path_template: str, since: str, until: str = "") -> dict[str, Any]:
         return tools.shape(host, method, path_template, since, until)
+
+    @server.tool(description=Tools.config.__doc__)
+    @_explained
+    def config() -> dict[str, Any]:
+        return tools.config()
+
+    @server.tool(description=Tools.config_history.__doc__)
+    @_explained
+    def config_history(since: str = "", until: str = "") -> dict[str, Any]:
+        return tools.config_history(since, until)
+
+    @server.tool(description=Tools.pipeline_status.__doc__)
+    @_explained
+    def pipeline_status() -> dict[str, Any]:
+        return tools.pipeline_status()
+
+    @server.tool(description=Tools.open_calls.__doc__)
+    @_explained
+    def open_calls(
+        since: str = "", until: str = "", group_by: str = "host,kind,path", limit: int = GROUP_CAP
+    ) -> dict[str, Any]:
+        return tools.open_calls(since, until, group_by, limit)
+
+    @server.tool(description=Tools.observer_stats.__doc__)
+    @_explained
+    def observer_stats(at: str = "") -> dict[str, Any]:
+        return tools.observer_stats(at)
+
+    @server.tool(description=Tools.envoy_stats.__doc__)
+    @_explained
+    def envoy_stats(prefix: str = "", at: str = "", pod: str = "") -> dict[str, Any]:
+        return tools.envoy_stats(prefix, at, pod)
+
+    @server.tool(description=Tools.workloads.__doc__)
+    @_explained
+    def workloads(events_minutes: int = 60) -> dict[str, Any]:
+        return tools.workloads(events_minutes)
 
     @server.tool(description=Tools.catalog.__doc__)
     @_explained

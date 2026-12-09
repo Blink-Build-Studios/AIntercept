@@ -587,10 +587,10 @@ Nothing in the chart provisions AWS resources; it consumes them.
 
 | Component | AWS access it needs | Chart values |
 |---|---|---|
-| observer | `s3:PutObject` on `<prefix>/raw/*` and `<prefix>/schema-samples/*` (write-only); `secretsmanager:GetSecretValue` on the salt secret | `observer.serviceAccount`, `objectStore.*`, `observer.keyHashSaltSecretsManagerId` |
+| observer | `s3:PutObject` on `<prefix>/raw/*`, `<prefix>/schema-samples/*` and `<prefix>/observer-stats/*` (write-only); `secretsmanager:GetSecretValue` on the salt secret | `observer.serviceAccount`, `objectStore.*`, `observer.keyHashSaltSecretsManagerId` |
 | certsvc | `kms:GetPublicKey`, `kms:Sign` on the intermediate's key | `certsvc.serviceAccount`, `certsvc.kms.keyId` |
 | worker | `s3:ListBucket` on the bucket (prefix `<prefix>/raw/`), `s3:GetObject` on `<prefix>/raw/*`; Postgres through the Secret's `worker-url` | `worker.serviceAccount`, `postgres.*` |
-| api | `s3:GetObject` on `<prefix>/raw/*` (a call's raw member, one ranged GET); Postgres through the Secret's `api-url` | `api.serviceAccount`, `postgres.*` |
+| api | `s3:GetObject` on `<prefix>/raw/*` (a call's raw member, one ranged GET); with `api.mcp.enabled`, also `s3:ListBucket` (prefixes `<prefix>/raw/`, `<prefix>/schema-samples/`, `<prefix>/observer-stats/`) and `s3:GetObject` on `<prefix>/schema-samples/*` and `<prefix>/observer-stats/*` (docs/MCP.md); Postgres through the Secret's `api-url` | `api.serviceAccount`, `postgres.*` |
 
 - **EKS Pod Identity:** associate each role with its ServiceAccount
   (`aintercept-observer`, `aintercept-certsvc`, `aintercept-worker`,

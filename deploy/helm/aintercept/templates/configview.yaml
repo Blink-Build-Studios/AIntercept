@@ -1,0 +1,15 @@
+# The configuration view (_configview.tpl; docs/MCP.md, `config`): the settings
+# in force that decide what gets logged and how to read it, never a secret.
+# The API mounts it read-only for its MCP `config` tool; the workers read it at
+# start and record each change in config_history. revision and rendered_at are
+# this render's, outside the settings (a re-deploy of the same settings is no
+# change).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aintercept-config-view
+  labels:
+    {{- include "aintercept.labels" . | nindent 4 }}
+data:
+  config.json: {{ merge (include "aintercept.configView" . | fromJson) (dict "revision" .Release.Revision "rendered_at" (dateInZone "2006-01-02T15:04:05Z" now "UTC")) | toJson | quote }}
+  coverage.json: {{ include "aintercept.configViewCoverage" . | quote }}

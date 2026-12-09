@@ -16,7 +16,9 @@ func podAnnotations(docs []map[string]any, name string) map[string]any {
 func TestDSNReadersPodAnnotations(t *testing.T) {
 	docs := render(t, "api.enabled=true")
 	for _, n := range []string{"worker", "api"} {
-		if a := podAnnotations(docs, n); len(a) != 0 {
+		a := podAnnotations(docs, n)
+		delete(a, "checksum/config-view") // the workers roll on the configuration view (TestConfigViewIsMounted)
+		if len(a) != 0 {
 			t.Errorf("%s: annotations %v by default, want none", n, a)
 		}
 	}

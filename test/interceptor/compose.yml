@@ -140,6 +140,13 @@ services:
       OBSERVER_PROBE_TARGET: "127.0.0.1:443"
       OBSERVER_PROBE_ROOTS: /ca/ca-chain.crt
       OBSERVER_PROBE_INTERVAL: "2s"
+      # The stats summary (docs/MCP.md, observer_stats, envoy_stats): to a local
+      # store every 2 s, with this pod's Envoy counters from its admin endpoint
+      # on localhost (the chart's config).
+      OBSERVER_LOCAL_DIR: /out/catchall-store
+      OBSERVER_SPOOL_DIR: /out/catchall-spool
+      OBSERVER_STATS_SUMMARY_SECONDS: "2"
+      OBSERVER_S3_MAX_AGE_SECONDS: "1"
     volumes: ["./out:/out", "./out/catchall/ca:/ca:ro"]
   # Upstreams for the new hosts, which Envoy resolves through Docker's DNS
   # (envoy.upstreamDnsResolvers: 127.0.0.11). Its certificate names

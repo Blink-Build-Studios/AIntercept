@@ -20,6 +20,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -275,4 +277,54 @@ func TestCatchallPathProbe(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 	t.Fatalf("/healthz/path never showed %v; last: %s", want, last)
+}
+
+var catchallStore = envOr("E2E_CATCHALL_STORE", "../../../test/interceptor/out/catchall-store")
+
+// The stats summary (docs/MCP.md, observer_stats and envoy_stats) through the
+// chart's own Envoy config: the observer reads its pod's Envoy admin endpoint
+// on localhost and writes /stats, the path probe and the allowlisted Envoy
+// counters to the store under observer-stats/; only ext_proc's, the clusters'
+// upstream_rq_*/upstream_cx_* and the listeners' downstream_rq_*/_cx_* stats.
+func TestCatchallStatsSummary(t *testing.T) {
+	resp, _ := catchallGet(t, "new.example.test", "new.example.test", "/"+tag(t), false)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	allowed := regexp.MustCompile(`^(http\.[a-z0-9_]+\.ext_proc\.|cluster\.[a-z0-9_]+\.upstream_(rq|cx)_|http\.[a-z0-9_]+\.downstream_(rq|cx)_)`)
+	deadline := time.Now().Add(30 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		var newest string
+		_ = filepath.Walk(filepath.Join(catchallStore, "observer-stats"), func(p string, info os.FileInfo, err error) error {
+			if err == nil && !info.IsDir() && p > newest {
+				newest = p
+			}
+			return nil
+		})
+		if newest != "" {
+			b, _ := os.ReadFile(newest)
+			last = string(b)
+			var s struct {
+				Pod   string         `json:"pod"`
+				Stats map[string]any `json:"stats"`
+				Envoy struct {
+					Stats map[string]float64 `json:"stats"`
+					Error string             `json:"error"`
+				} `json:"envoy"`
+				PathProbe []map[string]any `json:"path_probe"`
+			}
+			if json.Unmarshal(b, &s) == nil && s.Envoy.Stats["http.ingress_https.ext_proc.streams_started"] > 0 &&
+				s.Envoy.Stats["cluster.upstream_dynamic.upstream_rq_total"] > 0 && len(s.PathProbe) > 0 && s.Stats != nil {
+				for name := range s.Envoy.Stats {
+					if !allowed.MatchString(name) {
+						t.Errorf("a stat outside the allowlist: %s", name)
+					}
+				}
+				return
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatalf("no stats summary with Envoy's ext_proc and upstream counters in %s; last: %.2000s", catchallStore, last)
 }

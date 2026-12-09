@@ -325,7 +325,24 @@ func Run() {
 	mux := statsMux(proc, budget, ic, writer, ids, gate, srv)
 	mux.HandleFunc("/prestop", preStop(envDefault("OBSERVER_ENVOY_ADMIN", "127.0.0.1:9901"),
 		time.Duration(envInt("OBSERVER_PRESTOP_TIMEOUT_SECONDS", 600))*time.Second))
-	stopPathProbe := startPathProbe(mux, keyHashSalt)
+	monitor, stopPathProbe := startPathProbe(mux, keyHashSalt)
+	// The stats summary (summary.go, docs/MCP.md): /stats, the path probe and
+	// this pod's Envoy counters, to the object store every interval.
+	stopSummary := func() {}
+	if every := envInt("OBSERVER_STATS_SUMMARY_SECONDS", 60); writer != nil && every > 0 {
+		cfg := summaryConfig{
+			Stats: statsSource{proc: proc, budget: budget, ic: ic, writer: writer, ids: ids, gate: gate, srv: srv}.doc,
+			// Envoy's admin endpoint, inside this pod: read here, never exposed further.
+			EnvoyAdmin: envDefault("OBSERVER_ENVOY_ADMIN", "127.0.0.1:9901"),
+			Pod:        instanceID, Prefix: rawPrefix, Every: time.Duration(every) * time.Second,
+			Put: writer.NewObjectStream(events.ObjectStreamConfig{Target: rawTarget, ContentType: "application/json"}).Put,
+		}
+		if monitor != nil {
+			cfg.Probe = monitor.Results
+		}
+		stopSummary = startStatsSummary(cfg)
+		slog.Info("stats summary enabled", "key", StatsKey(rawPrefix, instanceID, time.Now()), "every_seconds", every)
+	}
 	httpSrv := &http.Server{Addr: httpAddr, Handler: mux}
 	go func() {
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -366,8 +383,9 @@ func Run() {
 	if ic != nil {
 		ic.Close() // delivers queued callbacks (bounded by their timeout)
 	}
-	stopIDs()    // the lookups in flight end and their rows are offered; nothing is offered after this
-	proc.Close() // drains buffer and flushes sinks
+	stopIDs()     // the lookups in flight end and their rows are offered; nothing is offered after this
+	proc.Close()  // drains buffer and flushes sinks
+	stopSummary() // a last summary, before the writer flushes
 	if fileSink != nil {
 		if err := fileSink.Close(); err != nil {
 			slog.Error("capture file close error", "err", err)
@@ -451,7 +469,7 @@ func loadKeyHashSalt() string {
 // OBSERVER_PROBE_HOSTS is set: it probes each host through Envoy (see
 // internal/probe) and serves the verdict at /healthz/path. It needs only the
 // public interception CA chain. Returns a stop function.
-func startPathProbe(mux *http.ServeMux, salt string) func() {
+func startPathProbe(mux *http.ServeMux, salt string) (*probe.Monitor, func()) {
 	// OBSERVER_PROBE_TARGETS overrides what is requested per allowlist entry
 	// ("entry=host/path"): a gentle path for bot-protected web hosts, a
 	// concrete host for a wildcard entry (skipped without one). The entries in
@@ -459,7 +477,7 @@ func startPathProbe(mux *http.ServeMux, salt string) func() {
 	// handshake only, unless a target names them.
 	targets := probe.ParseTargets(envList("OBSERVER_PROBE_HOSTS"), envList("OBSERVER_PROBE_TARGETS"), envList("OBSERVER_PROBE_TLS_ONLY"))
 	if len(targets) == 0 {
-		return func() {}
+		return nil, func() {}
 	}
 	rootsPath := envDefault("OBSERVER_PROBE_ROOTS", "/etc/aintercept/ca/ca-chain.crt")
 	pemBytes, err := os.ReadFile(rootsPath)
@@ -485,10 +503,11 @@ func startPathProbe(mux *http.ServeMux, salt string) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	go m.Run(ctx)
 	slog.Info("path probe enabled", "target", m.Prober.Target, "targets", targets, "interval", m.Interval)
-	return cancel
+	return m, cancel
 }
 
 func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache, gate *override.Gate, srv *extproc.Server) *http.ServeMux {
+	src := statsSource{proc: proc, budget: budget, ic: ic, writer: writer, ids: ids, gate: gate, srv: srv}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -504,43 +523,60 @@ func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.
 	})
 	mux.HandleFunc("/stats", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		var ics *interceptor.Stats
-		if ic != nil {
-			s := ic.Stats()
-			ics = &s
-		}
-		var ws *events.WriterStats
-		if writer != nil {
-			s := writer.Stats()
-			ws = &s
-		}
-		var is *identity.Stats
-		if ids != nil {
-			s := ids.Stats()
-			is = &s
-		}
-		var ovs *override.Stats
-		if gate != nil {
-			s := gate.Stats()
-			ovs = &s
-		}
-		var held uint64
-		if srv != nil {
-			held = srv.HoldExpired()
-		}
-		_ = json.NewEncoder(w).Encode(struct {
-			events.Stats
-			Memory      budgetStats         `json:"memory"`
-			Interceptor *interceptor.Stats  `json:"interceptor,omitempty"`
-			Writer      *events.WriterStats `json:"writer,omitempty"`
-			Identity    *identity.Stats     `json:"identity,omitempty"`
-			Override    *override.Stats     `json:"override,omitempty"`
-			// EnforceHoldExpired: enforced requests whose body hadn't arrived
-			// by the hold deadline.
-			EnforceHoldExpired uint64 `json:"enforce_hold_expired"`
-		}{proc.Stats(), statsOf(budget), ics, ws, is, ovs, held})
+		_ = json.NewEncoder(w).Encode(src.doc())
 	})
 	return mux
+}
+
+// statsSource is what /stats serves, and what the stats summary writes to the
+// object store (summary.go): each component's counters, only what's safe to
+// show.
+type statsSource struct {
+	proc   *events.Processor
+	budget *membudget.Budget
+	ic     *interceptor.Client
+	writer *events.Writer
+	ids    *identity.Cache
+	gate   *override.Gate
+	srv    *extproc.Server
+}
+
+func (s statsSource) doc() any {
+	var ics *interceptor.Stats
+	if s.ic != nil {
+		st := s.ic.Stats()
+		ics = &st
+	}
+	var ws *events.WriterStats
+	if s.writer != nil {
+		st := s.writer.Stats()
+		ws = &st
+	}
+	var is *identity.Stats
+	if s.ids != nil {
+		st := s.ids.Stats()
+		is = &st
+	}
+	var ovs *override.Stats
+	if s.gate != nil {
+		st := s.gate.Stats()
+		ovs = &st
+	}
+	var held uint64
+	if s.srv != nil {
+		held = s.srv.HoldExpired()
+	}
+	return struct {
+		events.Stats
+		Memory      budgetStats         `json:"memory"`
+		Interceptor *interceptor.Stats  `json:"interceptor,omitempty"`
+		Writer      *events.WriterStats `json:"writer,omitempty"`
+		Identity    *identity.Stats     `json:"identity,omitempty"`
+		Override    *override.Stats     `json:"override,omitempty"`
+		// EnforceHoldExpired: enforced requests whose body hadn't arrived
+		// by the hold deadline.
+		EnforceHoldExpired uint64 `json:"enforce_hold_expired"`
+	}{s.proc.Stats(), statsOf(s.budget), ics, ws, is, ovs, held}
 }
 
 func defaultInstanceID() string {

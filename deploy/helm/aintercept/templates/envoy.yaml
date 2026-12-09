@@ -54,6 +54,11 @@ spec:
       annotations:
         # Roll pods when the embedded Envoy config changes.
         checksum/config: {{ include "aintercept.envoyConfig" . | sha256sum }}
+        {{- if include "aintercept.chartSaltSecret" . }}
+        # Roll pods when the chart's salt Secret changes (as the literal in the
+        # pod spec once did): its manifest's hash, never the salt itself.
+        checksum/key-hash-salt: {{ include (print $.Template.BasePath "/keyhashsalt-secret.yaml") . | sha256sum }}
+        {{- end }}
     spec:
       # The pod is the whole ingest stack: Envoy and the observer (its ext_proc
       # server, over localhost). Shutdown is ordered by the two preStop hooks:
@@ -66,6 +71,9 @@ spec:
       {{- $flush := .Values.observer.flushSeconds | default 100 }}
       terminationGracePeriodSeconds: {{ max (add $preStop $drainTime $flush) (.Values.observer.terminationGracePeriodSeconds | default 300) }}
       serviceAccountName: {{ .Values.observer.serviceAccount.name }}
+      # No Kubernetes API access: the token isn't mounted (the Interceptor's,
+      # when configured, is its own projected volume).
+      automountServiceAccountToken: false
       {{- if .Values.imagePullSecret }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecret }}

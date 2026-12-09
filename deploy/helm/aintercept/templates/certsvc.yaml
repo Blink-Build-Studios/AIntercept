@@ -39,6 +39,8 @@ spec:
       {{- if $sa.create }}
       serviceAccountName: {{ $sa.name | default "aintercept-certsvc" }}
       {{- end }}
+      # No Kubernetes API access: the token isn't mounted.
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532

@@ -28,6 +28,10 @@ spec:
       # Its own ServiceAccount, never the observer's, so the observer's AWS role
       # stays write-only. Its role needs the reads in docs/PRODUCTION.md §7.
       serviceAccountName: {{ include "aintercept.readerServiceAccountName" (dict "c" .Values.api "component" "api" "root" $) }}
+      # The only pod that mounts its ServiceAccount token, and only with MCP on:
+      # the workloads tool reads the namespace's pods and rollouts through the
+      # read-only Role in api-rbac.yaml.
+      automountServiceAccountToken: {{ .Values.api.mcp.enabled }}
       {{- if .Values.imagePullSecret }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecret }}
@@ -38,12 +42,15 @@ spec:
         runAsGroup: 65532
         fsGroup: 65532
         seccompProfile: { type: RuntimeDefault }
-      {{- if .Values.postgres.caConfigMap }}
       volumes:
+        # The configuration view (configview.yaml): the MCP config tool's.
+        - name: config-view
+          configMap: { name: aintercept-config-view }
+        {{- if .Values.postgres.caConfigMap }}
         # The RDS CA bundle the DSN's sslrootcert names (docs/PRODUCTION.md).
         - name: postgres-ca
           configMap: { name: {{ .Values.postgres.caConfigMap }} }
-      {{- end }}
+        {{- end }}
       {{- with (include "aintercept.scheduling" .Values.api) }}{{ . | nindent 6 }}{{ end }}
       containers:
         - name: api
@@ -88,6 +95,7 @@ spec:
             # The MCP server at /mcp (docs/MCP.md), behind the check above.
             - { name: AINTERCEPT_MCP_ENABLED, value: "true" }
             {{- end }}
+            - { name: AINTERCEPT_CONFIG_VIEW, value: /etc/aintercept/config-view/config.json }
           ports:
             - { name: http, containerPort: 8787 }
           # Ready once the database holds this build's schema (a 503 until the
@@ -101,10 +109,11 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 30
             timeoutSeconds: 10
-          {{- if .Values.postgres.caConfigMap }}
           volumeMounts:
+            - { name: config-view, mountPath: /etc/aintercept/config-view, readOnly: true }
+            {{- if .Values.postgres.caConfigMap }}
             - { name: postgres-ca, mountPath: /etc/aintercept/postgres-ca, readOnly: true }
-          {{- end }}
+            {{- end }}
           resources:
             {{- toYaml .Values.api.resources | nindent 12 }}
           securityContext:

@@ -8,6 +8,15 @@ is the whole ingest stack, Envoy and the observer together, scaled as one
 {{- if $spool.maxBytes -}}{{ int64 $spool.maxBytes }}{{- else -}}{{ int64 ($spool.maxBytesDefault | default 9663676416) }}{{- end -}}
 {{- end -}}
 
+{{/*
+Whether the chart keeps the salt in its own Secret (aintercept-key-hash-salt):
+a literal observer.keyHashSalt, with neither the Secrets Manager id nor
+keyHashSaltSecret (which take precedence) set. "true" or "".
+*/}}
+{{- define "aintercept.chartSaltSecret" -}}
+{{- if and .Values.observer.keyHashSalt (not .Values.observer.keyHashSaltSecretsManagerId) (not .Values.observer.keyHashSaltSecret) -}}true{{- end -}}
+{{- end -}}
+
 {{- define "aintercept.observerContainer" -}}
 - name: observer
   image: {{ include "aintercept.ainterceptImage" . }}
@@ -54,7 +63,10 @@ is the whole ingest stack, Envoy and the observer together, scaled as one
       valueFrom:
         secretKeyRef: { name: {{ .Values.observer.keyHashSaltSecret }}, key: salt }
     {{- else if .Values.observer.keyHashSalt }}
-    - { name: OBSERVER_KEY_HASH_SALT, value: {{ .Values.observer.keyHashSalt | quote }} }
+    # A literal salt, from the chart's Secret (keyhashsalt-secret.yaml): never in the pod spec.
+    - name: OBSERVER_KEY_HASH_SALT
+      valueFrom:
+        secretKeyRef: { name: aintercept-key-hash-salt, key: salt }
     {{- end }}
     # ── Object store sink ──
     - { name: OBSERVER_S3_BUCKET, value: {{ .Values.objectStore.bucket | quote }} }
