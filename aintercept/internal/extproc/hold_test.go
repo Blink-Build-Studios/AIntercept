@@ -119,15 +119,18 @@ func TestEnforceHoldDeadlineRefuses(t *testing.T) {
 		t.Fatalf("refused after %v, before the deadline", took)
 	}
 	r.stream.in <- eReqBody(`]}`, true) // too late: nothing more goes upstream
+	completes := 0
 	for _, e := range r.end(t) {
 		if e.Phase == events.PhaseComplete {
+			completes++
 			if e.Status != 408 || !strings.Contains(e.Error, "denied by interceptor") {
 				t.Fatalf("complete row %+v", e)
 			}
-			return
 		}
 	}
-	t.Fatal("the refused call has no complete row")
+	if completes != 1 {
+		t.Fatalf("%d complete rows for the refused call, want exactly 1", completes)
+	}
 }
 
 // With onError: allow, the deadline releases what was held, unevaluated, and
@@ -182,6 +185,20 @@ func TestEnforceRefusesAnOversizedContentLengthAtOnce(t *testing.T) {
 	}
 	if out := r.send(eReqBody(strings.Repeat("x", 1<<10), false)); len(out) != 0 || r.st.enf.reqBody != nil {
 		t.Fatalf("the refused request's body was held (%d bytes) or answered: %v", len(r.st.enf.reqBody), out)
+	}
+	r.send(eReqBody("", true))
+	r.proc.Close()
+	completes := 0
+	for _, e := range r.sink.ev {
+		if e.Phase == events.PhaseComplete {
+			completes++
+			if e.Status != 413 {
+				t.Fatalf("complete row status %d, want 413", e.Status)
+			}
+		}
+	}
+	if completes != 1 {
+		t.Fatalf("%d complete rows for the refused call, want exactly 1", completes)
 	}
 
 	ok := newRig(t, rabbitV2(), interceptor.Config{Content: true, Deadline: 5e9})
