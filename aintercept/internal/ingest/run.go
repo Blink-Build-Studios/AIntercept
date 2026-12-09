@@ -51,6 +51,9 @@ import (
 //	                       every fact reloads from the raw files (default true;
 //	                       false: the worker refuses to start)
 //	WORKER_HTTP_LISTEN     /healthz, /lag and /metrics (default 0.0.0.0:9005)
+//	AINTERCEPT_CONFIG_VIEW the chart's configuration view (config.json), recorded
+//	                       in config_history at start when it changed, with
+//	                       AINTERCEPT_IMAGE_AINTERCEPT and AINTERCEPT_IMAGE_API
 func Run() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -94,6 +97,11 @@ func Run() {
 		slog.Warn("worker: reset the database: every fact reloads from the raw files", "from", a.From, "version", a.To)
 	case a.V062 || a.From != a.To:
 		slog.Info("worker: migrated the database", "from", a.From, "v0.6.2", a.V062, "version", a.To, "reload", a.Reload)
+	}
+	// The configuration in force, when it changed (config_history, docs/MCP.md).
+	// A failure here never stops the worker: the history misses a row, the data doesn't.
+	if err := recordConfigFromEnv(ctx, db, os.Getenv, a.To); err != nil {
+		slog.Warn("worker: config_history not written", "err", err)
 	}
 	days := 15
 	if n, err := strconv.Atoi(os.Getenv("WORKER_RETENTION_DAYS")); err == nil && n >= 0 {
