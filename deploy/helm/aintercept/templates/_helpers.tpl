@@ -649,7 +649,8 @@ are removed before upstream.
     # the bare host. Every upstream is TLS, so :scheme is https from here on.
     strip_any_host_port: true
     scheme_header_transformation: { scheme_to_overwrite: https }
-    http2_protocol_options: { allow_connect: true }
+    # No extended CONNECT toward clients, as on the transparent listener
+    # (files/envoy.multi.yaml): WebSockets arrive over HTTP/1.1, with their key.
     upgrade_configs:
       - upgrade_type: websocket
 {{- if .trusted }}

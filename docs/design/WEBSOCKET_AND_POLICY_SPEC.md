@@ -52,7 +52,7 @@ Isolated harness: Envoy → a test ext_proc server that decodes WebSocket frames
 | Test | Result |
 |---|---|
 | Current mode (`STREAMED`) + WebSocket upgrade | **Hangs.** ext_proc gets request headers (`end_of_stream=false`); Envoy never forwards the upgrade upstream. Matches production. |
-| ext_proc skipped for upgrades, upstream over HTTP/2 | chatgpt.com answers `400`: it rejects WebSocket-over-HTTP/2 (RFC 8441). Upgrades must go upstream over **HTTP/1.1**. |
+| ext_proc skipped for upgrades, upstream over HTTP/2 | chatgpt.com answers `400`: it rejects WebSocket-over-HTTP/2 (RFC 8441). Upgrades must go upstream over **HTTP/1.1**. The client side follows: the listeners don't offer clients extended CONNECT either (INTERCEPTION_ISSUES.md P8). |
 | **`FULL_DUPLEX_STREAMED`** + HTTP/1.1 upstream | **Works.** Every frame, both directions, reaches the processor in order. Envoy forwards only what the processor streams back (it owns the bytes). ~1.5–2 ms per round trip locally. |
 | **`observability_mode`** + HTTP/1.1 upstream | **Works.** Same frames, async; the processor can't act. `source.address` is still delivered (per-device attribution intact). |
 | One policy on both transports (full-duplex) | **Works.** One function ("redact `secret`") rewrote a WebSocket message (decode → modify → re-encode with new length and mask) and an HTTP body; upstream received the redacted text both ways. |

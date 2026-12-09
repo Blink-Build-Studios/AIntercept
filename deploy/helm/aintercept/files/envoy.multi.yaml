@@ -121,9 +121,14 @@ static_resources:
                 # the virtual hosts name. Only this listener's port (443) is stripped;
                 # another port is another origin and stays unmatched.
                 strip_matching_host_port: true
-                # Accept HTTP/2 extended CONNECT from downstream so a WS upgrade
-                # can be carried when the client speaks h2 (RFC 8441).
-                http2_protocol_options: { allow_connect: true }
+                # No extended CONNECT (RFC 8441) toward clients: none of the
+                # providers offers WebSocket over HTTP/2, so a client opens its
+                # WebSockets over HTTP/1.1, as it would without the proxy, and
+                # sends the Sec-WebSocket-Key the upstream handshake needs.
+                # Offering it made browsers (Claude desktop's dictation) open
+                # WebSockets over h2, which have no key; Envoy's upgrade to the
+                # HTTP/1.1 upstream then went without one and strict upstreams
+                # answered 400. Upgrades below still apply to HTTP/1.1 clients.
                 # Allow WebSocket upgrades so clients that stream completions over
                 # WS (e.g. Codex's chatgpt.com/backend-api/codex/responses) connect
                 # through the proxy instead of being 403'd into an HTTPS fallback.
