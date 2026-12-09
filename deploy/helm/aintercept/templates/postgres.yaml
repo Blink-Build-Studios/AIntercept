@@ -36,6 +36,7 @@ spec:
         # A changed init script only matters to a fresh volume, but keeps the pod honest.
         checksum/init: {{ printf "%s%s" (.Files.Get "files/postgres/initdb.sh") (.Files.Get "files/postgres/logins.sql") | sha256sum }}
     spec:
+      automountServiceAccountToken: false
       # The image's postgres user (alpine: 70).
       securityContext:
         runAsNonRoot: true

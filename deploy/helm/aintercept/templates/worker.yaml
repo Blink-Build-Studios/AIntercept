@@ -24,24 +24,31 @@ spec:
   template:
     metadata:
       labels: { app: worker }
-      {{- with (include "aintercept.dsnPodAnnotations" (dict "c" .Values.worker "root" $)) }}
       annotations:
+        # A changed configuration view rolls the workers, and the new ones
+        # record it in config_history (a re-deploy of the same settings doesn't).
+        checksum/config-view: {{ include "aintercept.configView" . | sha256sum }}
+        {{- with (include "aintercept.dsnPodAnnotations" (dict "c" .Values.worker "root" $)) }}
         {{- . | nindent 8 }}
-      {{- end }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "aintercept.readerServiceAccountName" (dict "c" .Values.worker "component" "worker" "root" $) }}
+      automountServiceAccountToken: false
       {{- if .Values.imagePullSecret }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecret }}
       {{- end }}
       # A file being loaded when the pod stops is rolled back and loaded again.
       terminationGracePeriodSeconds: 30
-      {{- if .Values.postgres.caConfigMap }}
       volumes:
+        # The configuration view (configview.yaml), recorded in config_history.
+        - name: config-view
+          configMap: { name: aintercept-config-view }
+        {{- if .Values.postgres.caConfigMap }}
         # The RDS CA bundle the DSN's sslrootcert names (docs/PRODUCTION.md).
         - name: postgres-ca
           configMap: { name: {{ .Values.postgres.caConfigMap }} }
-      {{- end }}
+        {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -77,6 +84,10 @@ spec:
             {{- end }}
             - { name: WORKER_SCHEMA_RESET, value: {{ .Values.worker.schemaReset | quote }} }
             - { name: WORKER_HTTP_LISTEN, value: "0.0.0.0:9005" }
+            # What config_history records at start: the view, and the images in force.
+            - { name: AINTERCEPT_CONFIG_VIEW, value: /etc/aintercept/config-view/config.json }
+            - { name: AINTERCEPT_IMAGE_AINTERCEPT, value: {{ include "aintercept.ainterceptImage" . | quote }} }
+            - { name: AINTERCEPT_IMAGE_API, value: {{ include "aintercept.apiImage" . | quote }} }
             - name: GOMEMLIMIT
               valueFrom:
                 resourceFieldRef: { resource: limits.memory, divisor: "1" }
@@ -99,10 +110,11 @@ spec:
             periodSeconds: 20
           resources:
             {{- toYaml .Values.worker.resources | nindent 12 }}
-          {{- if .Values.postgres.caConfigMap }}
           volumeMounts:
+            - { name: config-view, mountPath: /etc/aintercept/config-view, readOnly: true }
+            {{- if .Values.postgres.caConfigMap }}
             - { name: postgres-ca, mountPath: /etc/aintercept/postgres-ca, readOnly: true }
-          {{- end }}
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

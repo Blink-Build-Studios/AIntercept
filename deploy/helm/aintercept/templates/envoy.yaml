@@ -66,6 +66,9 @@ spec:
       {{- $flush := .Values.observer.flushSeconds | default 100 }}
       terminationGracePeriodSeconds: {{ max (add $preStop $drainTime $flush) (.Values.observer.terminationGracePeriodSeconds | default 300) }}
       serviceAccountName: {{ .Values.observer.serviceAccount.name }}
+      # No Kubernetes API access: the token isn't mounted (the Interceptor's,
+      # when configured, is its own projected volume).
+      automountServiceAccountToken: false
       {{- if .Values.imagePullSecret }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecret }}

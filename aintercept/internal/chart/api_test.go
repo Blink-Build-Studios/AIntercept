@@ -7,7 +7,8 @@ import (
 
 // The API is stateless (docs/PIPELINE.md §6): it reads Postgres and a call's raw
 // member itself, so it has no fixed replica count (an HPA on CPU scales it), no
-// mirror sidecar and no volume but the read-only RDS CA bundle.
+// mirror sidecar and no volume but the read-only RDS CA bundle and the
+// configuration view (configview.yaml).
 func TestStatelessAPI(t *testing.T) {
 	docs := render(t, "api.enabled=true")
 	dep := find(docs, "Deployment", "api")
@@ -23,6 +24,7 @@ func TestStatelessAPI(t *testing.T) {
 	}
 	vols := byName(get(dep, "spec", "template", "spec", "volumes"))
 	delete(vols, "postgres-ca")
+	delete(vols, "config-view")
 	if len(vols) != 0 {
 		t.Errorf("volumes %v: the API keeps nothing", vols)
 	}

@@ -1,0 +1,44 @@
+{{- if and .Values.api.enabled .Values.api.mcp.enabled }}
+{{- /*
+The MCP workloads tool (docs/MCP.md): each component's pods, readiness,
+restarts, last termination reason, image digest and age, and the rollouts in
+progress. Read-only and namespaced, for the API's own ServiceAccount:
+- only get and list, on pods, events, deployments, replicasets and
+  statefulsets;
+- never secrets or configmaps, pods/exec, /log, /attach, /portforward,
+  serviceaccounts/token, any write verb, or a ClusterRole.
+A Role can't grant more than its rules, and none of these resources or verbs
+creates a pod, reads a secret or binds a role, so the API can't widen its own
+access. TestAPIRoleIsReadOnly holds the rules to exactly this list.
+*/}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aintercept-api-workloads
+  labels:
+    app: api
+    {{- include "aintercept.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aintercept-api-workloads
+  labels:
+    app: api
+    {{- include "aintercept.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aintercept-api-workloads
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "aintercept.readerServiceAccountName" (dict "c" .Values.api "component" "api" "root" $) }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

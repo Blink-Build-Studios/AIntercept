@@ -1,0 +1,194 @@
+{
+  "chart": "0.6.10",
+  "identity": {
+    "cache": {
+      "errorTtl": "60s",
+      "maxEntries": 100000,
+      "negativeTtl": "1h",
+      "ttl": "24h"
+    },
+    "directory": {
+      "anthropic": {
+        "configured": false,
+        "interval": "15m"
+      }
+    },
+    "keyHashSalt": {
+      "configured": true
+    },
+    "lookup": {
+      "burst": 20,
+      "enabled": true,
+      "enforceMaxWaitMs": 300,
+      "maxInFlight": 8,
+      "maxWaitMs": 300,
+      "providers": [],
+      "ratePerSecond": 5,
+      "timeoutMs": 2000
+    }
+  },
+  "intercepted": {
+    "allowlist": [
+      {
+        "enforce": false,
+        "host": "api.anthropic.com",
+        "probe": {
+          "mode": "http",
+          "target": "api.anthropic.com/"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "api.openai.com",
+        "probe": {
+          "mode": "http",
+          "target": "api.openai.com/"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "chatgpt.com",
+        "probe": {
+          "mode": "http",
+          "target": "chatgpt.com/cdn-cgi/trace"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "ab.chatgpt.com",
+        "probe": {
+          "mode": "http",
+          "target": "ab.chatgpt.com/cdn-cgi/trace"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "ws.chatgpt.com",
+        "probe": {
+          "mode": "http",
+          "target": "ws.chatgpt.com/cdn-cgi/trace"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "*.oaiusercontent.com",
+        "probe": {
+          "mode": "http",
+          "target": "sdmntprcentralus.oaiusercontent.com/"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "claude.ai",
+        "probe": {
+          "mode": "http",
+          "target": "claude.ai/cdn-cgi/trace"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "a.claude.ai",
+        "probe": {
+          "mode": "http",
+          "target": "a.claude.ai/cdn-cgi/trace"
+        },
+        "route": "dedicated"
+      },
+      {
+        "enforce": false,
+        "host": "cloudflare-ech.com",
+        "probe": {
+          "mode": "http",
+          "target": "cloudflare-ech.com/cdn-cgi/trace"
+        },
+        "route": "dedicated"
+      }
+    ],
+    "override": {
+      "enabled": false
+    },
+    "removed_builtin": [
+      "bzr.openai.com",
+      "generativelanguage.googleapis.com"
+    ]
+  },
+  "interceptor": {
+    "configured": false
+  },
+  "pipeline": {
+    "api": {
+      "enabled": false,
+      "mcp": {
+        "enabled": false
+      }
+    },
+    "pathProbe": {
+      "enabled": true,
+      "interval": "15s",
+      "minLeafValidity": "30m"
+    },
+    "worker": {
+      "autoscaling": {
+        "keda": true,
+        "lagTargetSeconds": 30,
+        "maxReplicas": 10,
+        "minReplicas": 1
+      },
+      "enabled": true,
+      "listSeconds": 5,
+      "loaders": 2,
+      "rawFileMB": 128,
+      "refreshers": 2,
+      "schemaReset": true
+    }
+  },
+  "recorded": {
+    "bodyBufferBytes": 16384,
+    "clientIPHeaders": [],
+    "interceptionMode": "content-free",
+    "limits": {
+      "headerValueBytes": 8192,
+      "textBytes": 4096,
+      "toolListBytes": 65536,
+      "toolNameBytes": 256,
+      "tools": 1024
+    },
+    "memoryBudget": "",
+    "proxyProtocol": false,
+    "rawFiles": {
+      "flushBytes": 8388608,
+      "flushSeconds": 30,
+      "uploadEverySeconds": 10,
+      "written": true
+    },
+    "retention": {
+      "chatterDays": 0,
+      "chatterKinds": [
+        "analytics",
+        "session",
+        "config",
+        "catalog",
+        "metrics",
+        "flags",
+        "usage",
+        "infra"
+      ],
+      "configHistory": "never pruned",
+      "days": 15
+    },
+    "schemaSampling": {
+      "enabled": true,
+      "samplesPerMinute": 120
+    },
+    "spoolMaxBytes": 9663676416
+  },
+  "release": "0.6.10",
+  "revision": 1
+}
