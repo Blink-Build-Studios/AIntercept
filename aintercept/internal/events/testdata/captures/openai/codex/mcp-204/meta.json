@@ -1,0 +1,9 @@
+{
+  "provider": "openai",
+  "client": "codex",
+  "api": "chatgpt_backend",
+  "client_version": "0.173.0",
+  "shape": "mcp-204",
+  "captured": "2026-12-09",
+  "notes": "An MCP notification answered 204 No Content: no body, so the response headers end the call (#169)."
+}

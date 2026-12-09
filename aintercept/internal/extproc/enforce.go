@@ -128,7 +128,7 @@ func (srv *Server) processEnforce(stream extprocv3.ExternalProcessor_ProcessServ
 		}
 		for _, r := range out {
 			if err := stream.Send(r); err != nil {
-				srv.wsClose(st)
+				srv.streamEnded(st, err)
 				return err
 			}
 		}
@@ -146,12 +146,11 @@ func (srv *Server) processEnforce(stream extprocv3.ExternalProcessor_ProcessServ
 		req = r.req
 		err := r.err
 		if err == io.EOF {
-			srv.wsClose(st)
+			srv.streamEnded(st, nil)
 			return nil
 		}
 		if err != nil {
-			srv.wsClose(st)
-			srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: err.Error()})
+			srv.streamEnded(st, err)
 			return err
 		}
 	}

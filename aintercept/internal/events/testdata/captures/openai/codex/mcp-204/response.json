@@ -1,0 +1,18 @@
+{
+  "status": 204,
+  "headers": {
+    ":status": "204",
+    "cf-cache-status": "value_2",
+    "cf-ray": "x0000x000xx00x0x-XX8",
+    "cross-origin-opener-policy": "value_3",
+    "date": "Xxx, 00 Xxx 0000 00:00:00 XXX",
+    "nel": "{\"xxxxxx_xx\":\"xx-xxx\",\"xxxxxxx_xxxxxxxx\":0.00,\"xxx_xxx\":000009}",
+    "referrer-policy": "value_4",
+    "report-to": "{\"xxxxx\":\"xx-xxx\",\"xxx_xxx\":000009,\"xxxxxxxxx\":[{\"xxx\":\"xxxxx://x.xxx.xxxxxxxxxx.xxx/xxxxxx/x0?x=Xx0X0xxxxx0X0X000x0xxxXXxxxXXxXXxX0xXxXXxxx0x0xxxXXxx10%0XxXxXxxxxXxx0xxx0XXXX11%0X%0XxXxXxxxxxxXXXXXx012%0XXXXxXX0xX13%0XxxxxXxx0xX14\"}]}",
+    "server": "value_5",
+    "strict-transport-security": "xxx-xxx=0000000f; xxxxxxxXxxXxxxxxx; xxxxxxx",
+    "x-content-type-options": "value_6",
+    "x-oai-request-id": "00000000-0000-4000-8000-000000000010",
+    "x-openai-proxy-wasm": "value_7"
+  }
+}

@@ -311,16 +311,11 @@ func (srv *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) err
 			return srv.processEnforce(stream, st, req)
 		}
 		if err == io.EOF {
-			srv.wsClose(st)
+			srv.streamEnded(st, nil)
 			return nil
 		}
 		if err != nil {
-			srv.wsClose(st)
-			// Downstream/filter went away. Record a disconnect observation.
-			srv.offer(st, events.Event{
-				Phase: events.PhaseDisconnect,
-				Error: err.Error(),
-			})
+			srv.streamEnded(st, err)
 			return err
 		}
 
@@ -332,9 +327,40 @@ func (srv *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) err
 		}
 		// ACK immediately. If the send fails the stream is dead; return.
 		if err := stream.Send(resp); err != nil {
-			srv.wsClose(st)
+			srv.streamEnded(st, err)
 			return err
 		}
+	}
+}
+
+// endedBeforeResponse is the error a call gets when its stream ends before
+// any response: Envoy ends the stream with its filter, so the downstream
+// went away (or Envoy reset it) while the request was in flight.
+const endedBeforeResponse = "ended before any response: the client went away or Envoy reset the call"
+
+// streamEnded ends what the stream's call still has open when the stream
+// ends: Envoy closing it (err nil) or resetting it (which of the two the
+// observer sees is a race in Envoy's close, so both end the call alike).
+//
+//   - A WebSocket's connection row (wsClose).
+//   - An HTTP call whose response had begun: its complete row, with the
+//     response's status and the bytes that came, and no error. A client that
+//     goes away mid-response, or ends a long poll, isn't a failure, and a
+//     headers-only answer (a 304) Envoy reset is that answer (#169).
+//   - A call with no response: a disconnect row, whose error ends the call.
+//
+// A reset stream's disconnect row is kept whatever came before it, as the
+// stream's own record; a call that already ended ignores it.
+func (srv *Server) streamEnded(st *streamState, err error) {
+	srv.wsClose(st)
+	if st.ws == nil && !st.completeEmitted && st.respStartNS != 0 {
+		srv.emitComplete(st)
+	}
+	switch {
+	case err != nil:
+		srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: err.Error()})
+	case st.ws == nil && !st.completeEmitted && st.reqStartNS != 0:
+		srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: endedBeforeResponse})
 	}
 }
 

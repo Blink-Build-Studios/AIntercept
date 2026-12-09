@@ -7,7 +7,7 @@
 //   - GET  /stream          an SSE stream of several events (tests streaming)
 //   - POST /echo            echoes the request body back (proves request-body
 //     bytes are observable end-to-end)
-//   - /v1/messages, /ws, /ws/refuse   the Interceptor end-to-end test's routes
+//   - /v1/messages, /ws, /ws/refuse, /slow   the Interceptor end-to-end test's routes
 //     (interceptor.go)
 //   - POST /grpc.health.v1.Health/Check   a gRPC call (grpc.go)
 //   - /headers, /v1/organizations/me   override mode's end-to-end test (override.go)

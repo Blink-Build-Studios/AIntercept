@@ -57,6 +57,11 @@ var corpusShapes = []string{
 	"anthropic/claude-code/error-529",
 	"anthropic/claude-code/error-midstream",
 	"anthropic/curl/error-401",
+	// Answers whose headers end them, with no body (#169).
+	"anthropic/claude-desktop/not-modified-304", // a conditional GET answered 304
+	"anthropic/claude-desktop/error-401-empty",  // a 401 with no body
+	"anthropic/claude-desktop/ws-refused",       // a WebSocket upgrade refused with an empty 400 (#156)
+	"openai/codex/mcp-204",                      // an MCP notification answered 204
 	// Override mode (docs/OVERRIDE.md): a call through an alias host, next to
 	// its transparent twin (TestCorpusOverrideTwins).
 	"anthropic/claude-code/model-stream-override",

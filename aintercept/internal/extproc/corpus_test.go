@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -235,14 +236,17 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	switch {
 	case ws:
 		replayWS(t, srv, st, c)
-		srv.wsClose(st)
 	case len(c.RespBody) > 0:
 		for _, ch := range chunks(t, c.RespBody, c.Response.Encoding, c.Response.Chunks) {
 			srv.handle(st, &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseBody{ResponseBody: ch}})
 		}
-	case c.Response.Error != "":
-		srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: c.Response.Error})
 	}
+	// The stream ends as it did: Envoy closing it, or the error it ended with.
+	var end error
+	if c.Response.Error != "" {
+		end = errors.New(c.Response.Error)
+	}
+	srv.streamEnded(st, end)
 	ic.Ended(st.correlationID)
 	proc.Close()
 	ic.Close()
