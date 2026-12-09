@@ -147,6 +147,9 @@ services:
       OBSERVER_SPOOL_DIR: /out/catchall-spool
       OBSERVER_STATS_SUMMARY_SECONDS: "2"
       OBSERVER_S3_MAX_AGE_SECONDS: "1"
+      # Envoy's access log (docs/MCP.md, envoy_log): to the same store every 1 s.
+      OBSERVER_ENVOY_LOG_SECONDS: "1"
+      OBSERVER_RAW_FLUSH_SECONDS: "2"
     volumes: ["./out:/out", "./out/catchall/ca:/ca:ro"]
   # Upstreams for the new hosts, which Envoy resolves through Docker's DNS
   # (envoy.upstreamDnsResolvers: 127.0.0.11). Its certificate names
@@ -215,6 +218,13 @@ services:
       OBSERVER_OVERRIDE_ALIASES: ${OVERRIDE_ALIASES:-} # set by scripts/test-interceptor.sh, as the chart renders it
       OBSERVER_OVERRIDE_ORGANIZATIONS_ANTHROPIC: e2e-org
       OBSERVER_OVERRIDE_ORGANIZATIONS_CHATGPT: e2e-workspace
+      # Its raw files and Envoy's access log (docs/MCP.md, envoy_log): to a
+      # local store, every 1 s.
+      OBSERVER_LOCAL_DIR: /out/override-store
+      OBSERVER_SPOOL_DIR: /out/override-spool
+      OBSERVER_S3_MAX_AGE_SECONDS: "1"
+      OBSERVER_RAW_FLUSH_SECONDS: "1"
+      OBSERVER_ENVOY_LOG_SECONDS: "1"
     volumes: ["./out:/out"]
   # The ingress's stand-in (a tunnel connector): from 10.250.0.10, the one
   # trusted proxy, straight through to the override listener.

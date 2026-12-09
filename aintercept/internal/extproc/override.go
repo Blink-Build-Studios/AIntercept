@@ -133,7 +133,7 @@ func (srv *Server) gateDecide(st *streamState, req *extprocv3.ProcessingRequest,
 func (srv *Server) gateRefuse(st *streamState, req *extprocv3.ProcessingRequest, h *extprocv3.HttpHeaders, v override.Verdict, code, message string) *extprocv3.ProcessingResponse {
 	st.override, st.gate = true, true
 	st.orgCheck, st.checkedOrg = v.Check, v.Org
-	st.ip = peerAddress(req)
+	st.ip, st.envoyID = peerAddress(req), envoyID(req)
 	srv.observeHeaders(st, events.DirInbound, events.PhaseRequestHeaders, h)
 	dn := denial{status: 403, reason: message, host: st.host, path: st.path, code: code}
 	switch dn.format() {

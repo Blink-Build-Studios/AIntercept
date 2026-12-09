@@ -1863,6 +1863,15 @@ clusters:
             keepalive_probes: 3
             keepalive_time: 60
 http_filters:
+    - name: aintercept.envoy_id
+      typed_config:
+        '@type': type.googleapis.com/envoy.extensions.filters.http.set_filter_state.v3.Config
+        on_request_headers:
+            - factory_key: envoy.string
+              format_string:
+                text_format_source:
+                    inline_string: '%UNIQUE_ID%'
+              object_key: aintercept.envoy_id
     - name: envoy.filters.http.ext_proc
       typed_config:
         '@type': type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
@@ -1881,6 +1890,7 @@ http_filters:
             response_trailer_mode: SKIP
         request_attributes:
             - source.address
+            - filter_state['aintercept.envoy_id']
         response_attributes:
             - response.code_details
     - name: envoy.filters.http.dynamic_forward_proxy

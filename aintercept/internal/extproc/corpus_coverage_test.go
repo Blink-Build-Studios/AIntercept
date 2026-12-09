@@ -158,6 +158,8 @@ func respOption(k string) string { return "on_call_complete.response.options:" +
 var notCallFields = corpusSet("row.client_event", "row.verdict", "row.credential", "row.schema_fingerprint",
 	"row.synthetic", "row.intercept_mode", "call.synthetic", "call.swept", "call.hidden_kind_note",
 	"on_request.fetched", "on_call_start.call.mode", "on_call_complete.call.mode",
+	// Envoy's id for the request: Envoy's, not the traffic's (envoyid_test.go).
+	"row.envoy_id",
 	// The Interceptor's own decisions, not the traffic's.
 	"on_call_complete.respond", "on_call_complete.verdicts")
 

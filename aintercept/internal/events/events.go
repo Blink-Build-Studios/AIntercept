@@ -216,6 +216,13 @@ type Event struct {
 	// disconnect rows.
 	Alias    string `json:"alias,omitempty"`
 	OrgCheck string `json:"org_check,omitempty"`
+	// EnvoyID is the id Envoy generated for the request (its set_filter_state
+	// filter's %UNIQUE_ID%, sent as a request attribute; never a header, so
+	// it never reaches the upstream). Envoy's access-log line for the request
+	// carries the same id, so the line joins to the call (docs/MCP.md,
+	// envoy_log, trace_call). Set on request-header, complete, WebSocket and
+	// disconnect rows.
+	EnvoyID string `json:"envoy_id,omitempty"`
 	// clientEvents are parsed from an analytics request during deferred
 	// extraction; the processor fans each out as its own row.
 	clientEvents []ClientEvent

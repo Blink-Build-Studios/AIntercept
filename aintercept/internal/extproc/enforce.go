@@ -163,7 +163,7 @@ func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingReque
 	e := st.enf
 	switch v := req.Request.(type) {
 	case *extprocv3.ProcessingRequest_RequestHeaders:
-		st.ip = peerAddress(req)
+		st.ip, st.envoyID = peerAddress(req), envoyID(req)
 		srv.observeHeaders(st, events.DirInbound, events.PhaseRequestHeaders, v.RequestHeaders)
 		if v.RequestHeaders.GetEndOfStream() || st.wsRequested {
 			e.reqDone = true

@@ -150,10 +150,11 @@ func TestOverrideVirtualHosts(t *testing.T) {
 func TestOverrideFilters(t *testing.T) {
 	hcm := overrideHCM(t, overrideListener(envoyConfig(t, overrideSet(t)...)), 0)
 	filters := asList(get(hcm, "http_filters"))
-	if got := names(filters); !slices.Equal(got, []string{"aintercept.ingress_headers", "aintercept.org_gate",
+	if got := names(filters); !slices.Equal(got, []string{"aintercept.envoy_id", "aintercept.ingress_headers", "aintercept.org_gate",
 		"envoy.filters.http.ext_proc", "envoy.filters.http.dynamic_forward_proxy", "envoy.filters.http.router"}) {
 		t.Fatalf("filters %v", got)
 	}
+	filters = filters[1:] // after the request's Envoy id (envoylog_test.go)
 	gate := get(filters[1], "typed_config")
 	if get(gate, "observability_mode") == true || get(gate, "failure_mode_allow") != true {
 		t.Errorf("gate: %v; want blocking, failing open", gate)

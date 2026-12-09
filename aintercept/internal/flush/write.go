@@ -139,6 +139,8 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(calls, cs, "org_check", "text", func(c *Call) *string { return str(c.R.OrgCheck) })
 	col(calls, cs, "reported_account_id", "text", func(c *Call) *string { return str(c.R.PersonID) })
 	col(calls, cs, "account_verified", "boolean", func(c *Call) bool { return c.Verified })
+	col(calls, cs, "envoy_id", "text", func(c *Call) *string { return str(c.R.EnvoyID) })
+	col(calls, cs, "trail", "text", func(c *Call) *string { return str(c.R.Trail) })
 	// A start fills in nothing once there's an end; an end replaces a start, a
 	// swept end, or an earlier end, keeping the start's time if it has none,
 	// and its place in a raw file if it names none.
