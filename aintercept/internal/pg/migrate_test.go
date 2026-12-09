@@ -579,17 +579,30 @@ func versions(t *testing.T, p *pgxpool.Pool) string {
 	return s
 }
 
+// versionList is the versions applied up to n: this build's chain's (its
+// numbers, which a migration in flight on another branch can leave a gap in),
+// then each one pgtest.Chain adds past Latest.
 func versionList(n int64) string {
+	ms, err := pg.ParseMigrations(pg.Migrations)
+	if err != nil {
+		panic(err)
+	}
 	var out []string
-	for v := int64(1); v <= n; v++ {
+	for _, m := range ms {
+		if m.Version <= n {
+			out = append(out, fmt.Sprint(m.Version))
+		}
+	}
+	for v := pg.Latest + 1; v <= n; v++ {
 		out = append(out, fmt.Sprint(v))
 	}
 	return strings.Join(out, " ")
 }
 
 // catalog is the database's schema, one line each: its tables' columns in
-// order (type, collation, NOT NULL, default, identity), its constraints and
-// its indexes (without their generated names).
+// order (type, collation, NOT NULL, default, identity), its constraints, its
+// indexes (without their generated names) and its tables' and columns'
+// comments (what the MCP schema tool shows, docs/MCP.md).
 func catalog(t *testing.T, p *pgxpool.Pool) []string {
 	t.Helper()
 	var out []string
@@ -608,6 +621,10 @@ func catalog(t *testing.T, p *pgxpool.Pool) []string {
 		FROM pg_constraint WHERE connamespace = current_schema()::regnamespace ORDER BY 1`,
 		`SELECT 'index ' || regexp_replace(pg_get_indexdef(indexrelid), '^CREATE (UNIQUE )?INDEX \S+ ', 'CREATE \1INDEX ')
 		FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+		WHERE c.relnamespace = current_schema()::regnamespace ORDER BY 1`,
+		`SELECT 'comment ' || c.relname || coalesce('.' || a.attname, '') || ' ' || d.description
+		FROM pg_description d JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass
+		LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid AND d.objsubid > 0
 		WHERE c.relnamespace = current_schema()::regnamespace ORDER BY 1`,
 	} {
 		r, err := p.Query(ctx(t), q)

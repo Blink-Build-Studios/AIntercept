@@ -108,6 +108,19 @@ Every tool only reads.
 
 Results are JSON. Timestamps are Unix nanoseconds, as the tables have them.
 
+**Time windows on `calls`:** add `NOT synthetic` to a `start_ns` range
+(`WHERE start_ns >= … AND NOT synthetic`), with bigint bounds. The B-tree
+indexes on `start_ns` alone are partial (`WHERE NOT synthetic` among them), and
+the unconditional one is BRIN, which rows loaded out of time order turn into a
+scan: without it the query runs into the statement timeout. The server's
+instructions, the timeout's message and the `schema` comments say so.
+
+**The `schema` comments** say what each table holds (a fact or a rollup, and
+what it answers), what each column means and which are indexed: migration
+`0010_schema_comments.sql`, mirrored in `schema.sql`. Every table has one, and
+every column of the tables an investigation starts from (`COMMENTED` in
+`api/tests/test_mcp.py`, which fails on a column without one).
+
 **The object store:** `raw_list`, `schema_samples` and `shape` list keys,
 and `schema_samples` and `shape` read whole objects under `schema-samples/`. On AWS, the API's
 role then needs `s3:ListBucket` on the bucket for the `raw/` and

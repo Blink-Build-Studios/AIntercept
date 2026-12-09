@@ -105,6 +105,80 @@ def test_schema(tools):
     assert cols["call_id"]["nullable"] is False and cols["call_id"]["type"] == "text"
 
 
+# The tables an investigation starts from: every column has a comment, since `schema` is how an agent
+# on a deployment learns what a column means (docs/PIPELINE.md and the migrations aren't there). It
+# holds every table this file's and the skill's queries read (test_the_commented_tables_cover_the_queries).
+COMMENTED = {
+    "calls",
+    "credentials",
+    "credential_lookups",
+    "accounts",
+    "account_devices",
+    "sessions",
+    "session_accounts",
+    "session_credentials",
+    "session_edges",
+    "account_days",
+    "cred_minutes",
+    "cred_hours",
+    "cred_days",
+    "counted_calls",
+    "ingest_pods",
+}
+
+
+def test_schema_comments(tools):
+    """Every table has a comment, and every column of the tables an investigation starts from, so a new
+    one can't land without saying what it is."""
+    tables = {t["table"]: t for t in tools.schema()["tables"]}
+    assert COMMENTED <= tables.keys()
+    assert [t for t, v in tables.items() if not (v["comment"] or "").strip()] == []
+    missing = [
+        f"{t}.{c['name']}" for t in sorted(COMMENTED) for c in tables[t]["columns"] if not (c["comment"] or "").strip()
+    ]
+    assert missing == []
+
+
+def test_the_commented_tables_cover_the_queries(tools):
+    """The schema's tables this file's and the coverage-review skill's queries use are all in COMMENTED."""
+    sources = [pathlib.Path(__file__).read_text(), *skill_queries()]
+    used = {t for s in sources for t in re.findall(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)\b", s)}
+    used &= {t["table"] for t in tools.schema()["tables"]}
+    assert {"calls", "ingest_pods", "credentials", "counted_calls"} <= used
+    assert used <= COMMENTED, used - COMMENTED
+
+
+def test_schema_says_how_to_window_calls(tools, pg):
+    """A time window on calls needs `NOT synthetic` to use an index (#157): the start_ns B-tree indexes are
+    partial, and the unconditional one is BRIN, which rows loaded out of order defeat. calls, start_ns and
+    synthetic say so, and the index they name exists."""
+    calls = next(t for t in tools.schema()["tables"] if t["table"] == "calls")
+    cols = {c["name"]: c["comment"] for c in calls["columns"]}
+    for said in (calls["comment"], cols["start_ns"], cols["synthetic"]):
+        assert "NOT synthetic" in said
+    assert "nanoseconds" in cols["start_ns"] and "bigint" in cols["start_ns"]  # a numeric bound uses no index
+    defs = [r[0] for r in tools.sql("SELECT indexdef FROM pg_indexes WHERE tablename = 'calls'")["rows"]]
+    assert any(d.endswith("btree (start_ns) WHERE (NOT synthetic)") for d in defs), defs
+
+
+def test_schema_isnt_cut_at_the_row_cap(tools, monkeypatch):
+    """schema returns every column however many there are: the sql tool's row cap is for results."""
+    monkeypatch.setattr(mcp_server, "ROW_CAP", 10)
+    got = sum(len(t["columns"]) for t in tools.schema()["tables"])
+    n = tools.sql(
+        """SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')"""
+    )["rows"][0][0]
+    assert n > 10 and got == n
+
+
+def test_the_instructions_say_how_to_window_calls():
+    """The server's instructions, which a client reads before any tool, name the NOT synthetic rule (#157)."""
+    for said in ("NOT synthetic", "start_ns", "bigint"):
+        assert said in mcp_server.INSTRUCTIONS, said
+
+
 # ── the raw files ─────────────────────────────────────────────────────────────
 
 
@@ -357,6 +431,8 @@ def test_explain_postgres(tools):
                 tools.sql(query)
         except psycopg.Error as e:
             assert (mcp_server.explain(e) or "").startswith(said)
+            if "sleep" in query:  # the hint names the fix a calls time window needs (#157)
+                assert "NOT synthetic" in (mcp_server.explain(e) or "") and "start_ns" in (mcp_server.explain(e) or "")
         else:
             pytest.fail(query)
 
