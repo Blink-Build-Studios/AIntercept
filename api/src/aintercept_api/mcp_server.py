@@ -33,6 +33,7 @@ from aintercept_api.objects import Source
 
 # Limits on what one tool call can take and return.
 ROW_CAP = 500  # rows a sql call returns (more: truncated, and it says so)
+SCHEMA_CAP = 100_000  # columns schema returns: all of them
 STATEMENT_TIMEOUT_MS = 15_000  # one sql statement's time
 LINE_CAP = 200  # raw lines a raw_read returns
 LINE_BYTES = 64 * 1024  # one raw line's characters (longer: cut, and it says so)
@@ -47,11 +48,16 @@ CATALOG = pathlib.Path(__file__).with_name("endpoints.json")
 INSTRUCTIONS = """Read-only access to an AIntercept deployment's logged traffic: Postgres (`sql`, `schema`),
 the observers' raw files (`raw_list`, `raw_read`), the structure-only samples of traffic it doesn't
 recognize (`schema_samples`, and `shape`: an endpoint's samples merged into a schema definition) and
-the endpoint catalog (`catalog`). Start with `schema`. Times are Unix
+the endpoint catalog (`catalog`). Start with `schema`: its table and column comments say what each
+one means, which tables are facts and which are rollups, and which columns are indexed. Times are Unix
 nanoseconds (start_ns, end_ns). Calls are `calls` rows; a call's wire records are its raw file's
-lines (`calls.raw_key`, `raw_offset`, `raw_len`; `raw_read` with `correlation_id`). Results can include
-identifiers and, where the deployment records bodies, conversation content: keep them out of anything
-you publish."""
+lines (`calls.raw_key`, `raw_offset`, `raw_len`; `raw_read` with `correlation_id`). A time window on
+`calls` needs `NOT synthetic` beside its `start_ns` range (`WHERE start_ns >= … AND NOT synthetic`):
+the B-tree indexes on start_ns alone are partial, and without it the query scans the table and times
+out. Bound it with bigints (`(extract(epoch FROM now() - interval '1 hour') * 1e9)::bigint`): a
+numeric or float bound uses no index. For totals over a long window, read the rollups (`cred_days`,
+`cred_hours`, `account_days`, `sessions`) rather than `calls`. Results can include identifiers and,
+where the deployment records bodies, conversation content: keep them out of anything you publish."""
 
 
 class Tools:
@@ -66,8 +72,13 @@ class Tools:
         """One statement, in a READ ONLY transaction that's rolled back, with a statement timeout and
         a row cap, on a connection of its own (closed after: its settings never reach the API's
         pool). Postgres refuses more than one statement (it's prepared) and any write (read only, and
-        the API's login can only read)."""
-        cap = min(max(int(row_cap), 1), ROW_CAP)
+        the API's login can only read). Times are Unix nanoseconds. A time window on calls needs
+        `NOT synthetic` beside its start_ns range to use an index (`schema` says which columns are
+        indexed)."""
+        return self._query(query, min(max(int(row_cap), 1), ROW_CAP))
+
+    def _query(self, query: str, cap: int) -> dict[str, Any]:
+        """sql's run, at most cap rows."""
         with psycopg.connect(self.dsn, autocommit=True) as conn:
             conn.execute("BEGIN TRANSACTION READ ONLY ISOLATION LEVEL REPEATABLE READ")
             try:
@@ -89,7 +100,9 @@ class Tools:
                 conn.execute("ROLLBACK")
 
     def schema(self) -> dict[str, Any]:
-        """The public schema's tables: each one's comment and columns (name, type, nullable, comment)."""
+        """The public schema's tables: each one's comment and columns (name, type, nullable, comment).
+        The comments say what a table holds (a fact, or a rollup and what it answers), what a column
+        means, and which columns are indexed."""
         q = """SELECT c.relname, obj_description(c.oid, 'pg_class'), a.attname, format_type(a.atttypid, a.atttypmod),
                       NOT a.attnotnull, col_description(c.oid, a.attnum)
                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -97,7 +110,7 @@ class Tools:
                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')
                ORDER BY c.relname, a.attnum"""
         tables: dict[str, dict[str, Any]] = {}
-        for t, tcomment, col, typ, nullable, ccomment in self.sql(q, ROW_CAP)["rows"]:
+        for t, tcomment, col, typ, nullable, ccomment in self._query(q, SCHEMA_CAP)["rows"]:
             entry = tables.setdefault(t, {"table": t, "comment": tcomment, "columns": []})
             entry["columns"].append({"name": col, "type": typ, "nullable": nullable, "comment": ccomment})
         return {"tables": list(tables.values())}
@@ -395,7 +408,10 @@ def explain(exc: BaseException) -> str | None:
     if isinstance(exc, FileNotFoundError):
         return "no such object"
     if isinstance(exc, psycopg.errors.QueryCanceled):
-        return f"query canceled after {STATEMENT_TIMEOUT_MS} ms: narrow it (WHERE on an indexed time, LIMIT)"
+        return (
+            f"query canceled after {STATEMENT_TIMEOUT_MS} ms: narrow it (WHERE on an indexed time, LIMIT). "
+            "On calls, add NOT synthetic to a start_ns range: the B-tree indexes on start_ns alone are partial"
+        )
     if isinstance(exc, psycopg.Error):
         diag = exc.diag
         return f"postgres {diag.sqlstate or ''}: {diag.message_primary or str(exc).splitlines()[0]}".strip()
