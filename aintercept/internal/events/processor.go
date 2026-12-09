@@ -55,6 +55,9 @@ type Processor struct {
 	schemaShapeRepeat atomic.Uint64
 	schemaEmitErrs    atomic.Uint64
 	panics            atomic.Uint64
+	// capped counts rows with a field cut to its cap (limits).
+	capped atomic.Uint64
+	limits Limits
 
 	// alarmEvery controls how often a sustained-drop summary is logged.
 	alarmEvery uint64
@@ -93,6 +96,10 @@ type ProcessorConfig struct {
 	// Full reports the writer's spool full; while it does, Offer drops (the
 	// counted last resort). nil: never full.
 	Full func() bool
+
+	// Limits caps what a row records of a value a client or provider sends;
+	// unset caps are DefaultLimits'.
+	Limits Limits
 }
 
 // NewProcessor starts the drain goroutine and returns the processor.
@@ -114,6 +121,7 @@ func NewProcessor(sink Sink, cfg ProcessorConfig) *Processor {
 		budget:            cfg.Budget,
 		onComplete:        cfg.OnComplete,
 		full:              cfg.Full,
+		limits:            cfg.Limits.withDefaults(),
 		done:              make(chan struct{}),
 	}
 	if cfg.SchemaSink != nil {
@@ -186,6 +194,7 @@ func (p *Processor) drain() {
 // drain goroutine.
 func (p *Processor) processOne(e Event) {
 	raw := e // as it arrived, for a panic below
+	defer func() { releaseDecoded(e.decoded) }()
 	defer func() {
 		if r := recover(); r != nil {
 			n := p.panics.Add(1)
@@ -201,6 +210,9 @@ func (p *Processor) processOne(e Event) {
 	// ext_proc serving goroutine, so the heavy JSON parse never adds latency
 	// to the proxied request path. No-op for events without attached bodies.
 	e.ExtractDeferred()
+	// Cap what the row records before anything reads it (the Interceptor's
+	// record, the identity cache, the sinks).
+	p.capRow(&e)
 	if p.onComplete != nil && (e.Phase == PhaseComplete || e.Phase == PhaseWSConnection) {
 		p.onComplete(&e)
 	}
@@ -234,6 +246,7 @@ func (p *Processor) processOne(e Event) {
 	e.clearBuffers()
 	p.emit(e)
 	for _, row := range clientRows {
+		p.capRow(&row)
 		p.sampleNewClientEvent(row)
 		p.emit(row)
 	}
@@ -260,7 +273,20 @@ func (p *Processor) emitRaw(e Event) {
 		}
 	}()
 	e.clearBuffers()
+	p.capRow(&e)
 	p.emit(e)
+}
+
+// capRow cuts the row's fields to the processor's limits, counting a row
+// that had any cut.
+func (p *Processor) capRow(e *Event) {
+	if !p.limits.Apply(e) {
+		return
+	}
+	if n := p.capped.Add(1); n == 1 || n%p.alarmEvery == 0 {
+		slog.Warn("a recorded value was over its cap and was cut", "rows_capped", n,
+			"phase", e.Phase, "host", e.Host, "path", e.Path)
+	}
 }
 
 // Close stops accepting events (an Offer after it is counted and dropped),
@@ -293,8 +319,10 @@ type Stats struct {
 	SchemaShapeRepeat uint64 // known endpoints' samples of a shape already sent
 	// DroppedAfterClose: events offered after Close (stragglers at shutdown).
 	DroppedAfterClose uint64
-	Depth             int
-	Capacity          int
+	// Capped: rows with a field cut to its cap (Limits).
+	Capped   uint64
+	Depth    int
+	Capacity int
 }
 
 // Stats returns a counter snapshot (for the /stats endpoint and periodic logs).
@@ -309,6 +337,7 @@ func (p *Processor) Stats() Stats {
 		SchemaSampled:     p.schemaSampled.Load(),
 		SchemaCapHit:      p.schemaCapHit.Load(),
 		SchemaShapeRepeat: p.schemaShapeRepeat.Load(),
+		Capped:            p.capped.Load(),
 		Depth:             len(p.buf),
 		Capacity:          cap(p.buf),
 	}

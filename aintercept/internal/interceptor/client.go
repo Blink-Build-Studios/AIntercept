@@ -750,3 +750,7 @@ func (c *Client) unparsedReasons() map[string]uint64 {
 	}
 	return out
 }
+
+// FailsOpen reports whether enforce lets a call through when it can't be
+// decided in time (onError: allow); false without an Interceptor.
+func (c *Client) FailsOpen() bool { return c != nil && c.cfg.OnError == "allow" }

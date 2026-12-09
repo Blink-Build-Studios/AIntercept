@@ -117,14 +117,27 @@ const maxDecodedBody = 32 << 20
 
 // decodeBody undoes a body's content-encoding: gzip, br (Brotli, which
 // Anthropic uses for non-streaming JSON responses), or zstd (which Codex uses
-// for request bodies). Other encodings are returned as-is.
+// for request bodies). Other encodings are returned as-is. The decoded bytes
+// are charged to the decode budget while it decodes, and decoding stops
+// where the budget has no room (decodebudget.go); the charge is released when
+// it returns.
 func decodeBody(body []byte, encoding string) ([]byte, error) {
+	out, _, charged, err := decodeHeld(body, encoding)
+	releaseDecoded(charged)
+	return out, err
+}
+
+// decodeHeld is decodeBody keeping its charge to the decode budget, for a
+// caller that holds the decoded body a while: it releases charged
+// (releaseDecoded) when it drops it. cut: the budget stopped the decode, and
+// out is what it had decoded.
+func decodeHeld(body []byte, encoding string) (out []byte, cut bool, charged int64, err error) {
 	var r io.Reader
 	switch enc := strings.ToLower(strings.TrimSpace(encoding)); {
 	case strings.Contains(enc, "gzip"):
 		gr, err := gzip.NewReader(bytes.NewReader(body))
 		if err != nil {
-			return nil, err
+			return nil, false, 0, err
 		}
 		defer gr.Close()
 		r = gr
@@ -136,24 +149,25 @@ func decodeBody(body []byte, encoding string) ([]byte, error) {
 			// decoder would allocate before reading any data.
 			zstd.WithDecoderMaxWindow(8<<20), zstd.WithDecoderMaxMemory(maxDecodedBody))
 		if err != nil {
-			return nil, err
+			return nil, false, 0, err
 		}
 		defer zr.Close()
 		r = zr
 	default:
-		return body, nil
+		return body, false, 0, nil
 	}
 	r = io.LimitReader(r, maxDecodedBody)
 	// A response that exceeded the capture cap is a TRUNCATED compressed stream,
-	// so io.ReadAll returns an error along with everything decoded so far. Keep
+	// so reading it returns an error along with everything decoded so far. Keep
 	// that partial plaintext: it still contains the early message_start frame
 	// (input/cache tokens), so we salvage usage rather than discarding the whole
 	// response. Only a stream that yields nothing is an error.
-	out, err := io.ReadAll(r)
+	out, cut, charged, err = readDecoded(r)
 	if err != nil && len(out) == 0 {
-		return nil, err
+		releaseDecoded(charged)
+		return nil, false, 0, err
 	}
-	return out, nil
+	return out, cut, charged, nil
 }
 
 // decodable reports whether decodeBody understands encoding.

@@ -69,6 +69,7 @@ is the whole ingest stack, Envoy and the observer together, scaled as one
     - { name: INTERCEPTOR_TURNS, value: {{ .turns | default false | toString | quote }} }
     - { name: INTERCEPTOR_DEADLINE_MS, value: {{ .deadlineMs | toString | quote }} }
     - { name: INTERCEPTOR_ON_ERROR, value: {{ .onError | quote }} }
+    - { name: INTERCEPTOR_HOLD_TIMEOUT_SECONDS, value: {{ .holdTimeoutSeconds | default 60 | int | toString | quote }} }
     {{- if .tls.enabled }}
     - { name: INTERCEPTOR_TLS, value: "true" }
     {{- if .tls.serverName }}
@@ -140,6 +141,13 @@ is the whole ingest stack, Envoy and the observer together, scaled as one
     {{- with .Values.observer.memoryBudget }}
     - { name: OBSERVER_MEMORY_BUDGET, value: {{ . | quote }} }
     {{- end }}
+    # ── Caps on recorded values (events.Limits) ──
+    {{- $limits := .Values.observer.limits | default dict }}
+    - { name: OBSERVER_LIMIT_TOOL_NAME_BYTES, value: {{ $limits.toolNameBytes | default 256 | int | toString | quote }} }
+    - { name: OBSERVER_LIMIT_TOOLS, value: {{ $limits.tools | default 1024 | int | toString | quote }} }
+    - { name: OBSERVER_LIMIT_TOOL_LIST_BYTES, value: {{ $limits.toolListBytes | default 65536 | int | toString | quote }} }
+    - { name: OBSERVER_LIMIT_HEADER_VALUE_BYTES, value: {{ $limits.headerValueBytes | default 8192 | int | toString | quote }} }
+    - { name: OBSERVER_LIMIT_TEXT_BYTES, value: {{ $limits.textBytes | default 4096 | int | toString | quote }} }
     {{- $probe := .Values.observer.pathProbe | default dict }}
     {{- if $probe.enabled }}
     # ── Interception-path health check (/healthz/path) ──

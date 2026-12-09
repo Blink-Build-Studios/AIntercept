@@ -46,6 +46,12 @@ interceptor:
   # happens when it doesn't (or fails): deny (fail closed) or allow.
   deadlineMs: 50
   onError: deny
+  # Enforce holds a request until its whole body has arrived (up to 32 MiB; a
+  # Content-Length over that is refused with a 413 at once). Envoy has no
+  # timeout for that hold, so a client that never finishes its upload would
+  # be held as long as it liked: past this, onError decides (deny: a 408;
+  # allow: what was held goes upstream unevaluated).
+  holdTimeoutSeconds: 60
   # Enforce scopes: each host (and optional path prefixes) whose calls the
   # Interceptor's verdicts apply to. Everything else is observed only.
   #   - host: api.anthropic.com
@@ -524,10 +530,24 @@ observer:
     requests: { cpu: "50m", memory: "64Mi" }
     limits: { cpu: "500m", memory: "1Gi" }
   # Memory budget: bytes in-flight traffic (buffered bodies, WebSocket state,
-  # bodies queued for extraction) may hold per pod, reported on /stats. It
-  # measures and never refuses, and no autoscaler reads it. Empty: half the
-  # memory limit. GOMEMLIMIT defaults to 90% of the memory limit.
+  # bodies held for an enforce verdict, bodies queued for extraction and what
+  # compressed ones decode to) may hold per pod, reported on /stats. Traffic
+  # is never refused by it; decoding a compressed body stops at it (the body
+  # reads as truncated, counted as memory.decode_refused), so a small body
+  # that inflates can't take the pod past it. No autoscaler reads it. Empty:
+  # half the memory limit. GOMEMLIMIT defaults to 90% of the memory limit.
   memoryBudget: ""
+  # Caps on what the observer records of a value a client or provider sends,
+  # so one request can't make a row (or what the observer and the workers
+  # hold for it) arbitrarily large. A value over its cap is cut to its first
+  # bytes; a tool list keeps its first entries. Cut rows are counted on
+  # /stats (Capped). Bodies recorded in full interception are never cut.
+  limits:
+    toolNameBytes: 256      # each tool name
+    tools: 1024             # entries in one tool list
+    toolListBytes: 65536    # one tool list's names, together
+    headerValueBytes: 8192  # each recorded header value
+    textBytes: 4096         # every other text field
   # Interception-path health check, served on the observer's HTTP port as
   # GET /healthz/path: 200 when every allowlisted host passed its last probe,
   # 503 otherwise, with per-host JSON. Each probe does a TLS handshake through
