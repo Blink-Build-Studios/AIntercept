@@ -353,11 +353,12 @@ func atomicCases() []atomicCase {
 		{label: CaseCredential + "/a failure names no account: its outcome, by its credential (handoff §11U)", row: row(func() events.Event {
 			e := cred
 			e.Auth, e.Credential = nil, &events.Credential{Source: "lookup", Outcome: "refused", HTTPStatus: 403, Attempts: 2, NextNS: at(time.Hour),
-				Type: "anthropic-oauth", Provider: "anthropic", Host: "api.anthropic.com", Client: "claude-cli/2.1.308"}
+				Type: "anthropic-oauth", Provider: "anthropic", Host: "api.anthropic.com", Client: "claude-cli/2.1.308", TokenKind: "sk-ant-oat01"}
 			return e
 		}()), want: []want{{KindCredential, "", "c:kh-9:" + t1.UTC().Format("2006-01-02"), func(t *testing.T, r Record) {
 			want := Credential{KeyHash: "kh-9", KeyHint: "sk-ant…0009", Source: "lookup", NS: at(0), Outcome: "refused", HTTPStatus: 403, Attempts: 2,
-				NextNS: at(time.Hour), Type: "anthropic-oauth", Provider: "anthropic", Host: "api.anthropic.com", Client: "claude-cli/2.1.308"}
+				NextNS: at(time.Hour), Type: "anthropic-oauth", Provider: "anthropic", Host: "api.anthropic.com", Client: "claude-cli/2.1.308",
+				TokenKind: "sk-ant-oat01"}
 			if c := r.Credential; c == nil || *c != want {
 				t.Errorf("credential %+v", c)
 			}

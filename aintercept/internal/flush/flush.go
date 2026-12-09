@@ -132,6 +132,9 @@ type Credential struct {
 	HTTPStatus, Attempts, LastAttempt, NextAttempt int64
 	Type, Provider, Host, Client                   string
 	ServiceAccount                                 bool
+	// TokenKind is the token's (issue #159): the same in every record that
+	// names one, so the greatest such, whatever the order.
+	TokenKind string
 }
 
 // Lookup is a credential_lookups row: one record of a credential (handoff
@@ -262,6 +265,7 @@ func Collapse(recs []records.Record) Rows {
 				c.KeyHint, c.Outcome, c.HTTPStatus, c.Attempts, c.LastAttempt, c.NextAttempt = s.KeyHint, o, s.HTTPStatus, s.Attempts, s.NS, s.NextNS
 				c.Type, c.Provider, c.Host, c.Client, c.ServiceAccount = s.Type, s.Provider, s.Host, s.Client, s.ServiceAccount
 			}
+			c.TokenKind = max(c.TokenKind, s.TokenKind)
 			lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}] = max(lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}], s.HTTPStatus)
 			c.First = min(c.First, s.NS)
 			last = max(last, s.NS)

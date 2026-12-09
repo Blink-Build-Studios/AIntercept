@@ -150,7 +150,9 @@ CREATE TABLE credentials (
     last_attempt_ns bigint,
     next_attempt_ns bigint,
     -- A key that belongs to a service, not a person (handoff §11V): the newest record's.
-    service_account boolean
+    service_account boolean,
+    -- The token's type marker (issue #159): its leading non-secret segments. The greatest recorded.
+    token_kind text
 );
 CREATE INDEX ON credentials (account_id);
 
@@ -1034,6 +1036,10 @@ COMMENT ON COLUMN credentials.next_attempt_ns IS
     'When it''s looked up again, on its next call (Unix ns).';
 COMMENT ON COLUMN credentials.service_account IS
     'A key that belongs to a service, not a person (an OpenAI service-account key): never looked up.';
+COMMENT ON COLUMN credentials.token_kind IS
+    'The token''s type marker: its leading non-secret segments (sk-ant-oat01, sk-ant-admin01, sk-proj, '
+    'jwt; other for a token of no known shape). Says what kind an `other` credential is. The greatest '
+    'recorded; NULL until a record names it.';
 
 COMMENT ON COLUMN credential_lookups.key_hash IS
     'The credential (credentials.key_hash).';

@@ -71,11 +71,13 @@ type Learned struct {
 	NextNS   int64
 	// Type is the credential's type: the resolver's Name (with
 	// anthropic-oauth-inference for an OAuth token without the profile
-	// scope); for one no resolver takes, anthropic-worker (a cloud-session
-	// worker's sk-ant-si token) or other. Provider is the company that
+	// scope); for one no resolver of its own takes, anthropic-worker (a
+	// cloud-session worker's sk-ant-si token) or other. TokenKind is the
+	// token's type marker (tokenKind: "sk-ant-admin01", never its secret),
+	// which says what an other is; "" in an observed owner's. Provider is the company that
 	// serves the host (events.ProviderOf), Host the host without its port,
 	// Client the User-Agent's first token (its product and version).
-	Type, Provider, Host, Client string
+	Type, TokenKind, Provider, Host, Client string
 	// ServiceAccount marks a key that belongs to a service, not a person
 	// (an OpenAI service-account key): no lookup is made for it (handoff §11V).
 	ServiceAccount bool
@@ -284,8 +286,9 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 		if provider := events.ProviderOf(host); provider != "" {
 			c.creds.put(keyHash, noLookup, now.Add(c.cfg.NegativeTTL))
 			l = &Learned{KeyHash: keyHash, KeyHint: keyHint, NS: now.UnixNano(), Outcome: OutcomeNoLookup,
-				NextNS: now.Add(c.cfg.NegativeTTL).UnixNano(), Type: c.typeOf(host, hdrs), Provider: provider,
-				Host: hostOf(host), Client: requestOf(hdrs).Client, ServiceAccount: service}
+				NextNS: now.Add(c.cfg.NegativeTTL).UnixNano(), Type: c.typeOf(host, hdrs), TokenKind: tokenKind(events.APIKey(hdrs)),
+				Provider: provider, Host: hostOf(host), Client: requestOf(hdrs).Client, ServiceAccount: service}
+			c.stats.other(l.Type, l.TokenKind, l.Outcome)
 		}
 		c.mu.Unlock()
 		if l != nil {
@@ -324,10 +327,14 @@ func serviceAccount(host string, hdrs map[string]string) bool {
 }
 
 // typeOf is the type of a credential no lookup is made for: the name of a
-// resolver that would take it (lookups off, or its provider not looked up),
-// else anthropic-worker for a cloud-session worker's token, else other.
+// resolver of its own that would take it (lookups off, or its provider not
+// looked up), else anthropic-worker for a cloud-session worker's token, else
+// other (the kinds anthropicOther takes too).
 func (c *Cache) typeOf(host string, hdrs map[string]string) string {
 	for _, r := range c.cfg.Resolvers {
+		if _, catchAll := r.(anthropicOther); catchAll {
+			continue
+		}
 		if tok, ok := r.Credential(host, hdrs); ok && tok != "" {
 			return r.Name()
 		}
@@ -414,8 +421,13 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Fai
 	cancel()
 	res := result(o, err)
 	now := c.cfg.Now()
+	if _, catchAll := r.(anthropicOther); catchAll && res != "ok" {
+		c.notLookedUp(r, token, keyHash, keyHint, host, req, res, err, took, now)
+		close(p.done)
+		return
+	}
 	learned := Learned{KeyHash: keyHash, KeyHint: keyHint, How: "lookup", NS: now.UnixNano(), Outcome: outcomeOf(res, o),
-		Type: r.Name(), Provider: events.ProviderOf(host), Host: hostOf(host), Client: req.Client}
+		Type: r.Name(), TokenKind: tokenKind(token), Provider: events.ProviderOf(host), Host: hostOf(host), Client: req.Client}
 	c.mu.Lock()
 	c.stats.lookups[res]++
 	req.Resolver, req.Result, req.KeyHint, req.At = r.Name(), res, keyHint, now.UTC().Format(time.RFC3339)
@@ -451,6 +463,7 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Fai
 		learned.Attempts = c.failed(keyHash)
 	}
 	learned.NextNS = expires.UnixNano()
+	c.stats.other(learned.Type, learned.TokenKind, learned.Outcome)
 	delete(c.inflight, keyHash)
 	c.mu.Unlock()
 	if res != "ok" {
@@ -459,6 +472,35 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Fai
 	}
 	c.cfg.Learned(learned)
 	close(p.done)
+}
+
+// notLookedUp ends a catch-all lookup (anthropicOther) that failed, however
+// it failed: the credential is what it was before such lookups were made (a
+// kind no resolver takes), so it's kept and recorded as no lookup made, type
+// other, until NegativeTTL; this call counts under no_resolver, as its next
+// ones will. The lookup itself counts in lookups and by_resolver, never as a
+// failure: an unknown kind's refusal is expected.
+func (c *Cache) notLookedUp(r Resolver, token, keyHash, keyHint, host string, req Failure, res string, err error, took time.Duration, now time.Time) {
+	expires := now.Add(c.cfg.NegativeTTL)
+	l := Learned{KeyHash: keyHash, KeyHint: keyHint, NS: now.UnixNano(), Outcome: OutcomeNoLookup, NextNS: expires.UnixNano(),
+		Type: "other", TokenKind: tokenKind(token), Provider: events.ProviderOf(host), Host: hostOf(host), Client: req.Client}
+	status := 0
+	var se *StatusError
+	if errors.As(err, &se) {
+		status = se.Code
+	}
+	c.mu.Lock()
+	c.stats.lookups[res]++
+	c.stats.count(r.Name(), res, false)
+	c.stats.lookupMS.add(took)
+	c.creds.put(keyHash, noLookup, expires)
+	c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: l.TokenKind, Client: req.Client, Route: req.Route})
+	c.stats.other(l.Type, l.TokenKind, l.Outcome)
+	delete(c.inflight, keyHash)
+	c.mu.Unlock()
+	slog.Debug("identity lookup: a kind no resolver of its own takes isn't answered", "resolver", r.Name(), "key_hint", keyHint,
+		"kind", l.TokenKind, "result", res, "status", status, "client", req.Client, "route", req.Route)
+	c.cfg.Learned(l)
 }
 
 // failed counts a credential's failed lookup and returns its failures in a

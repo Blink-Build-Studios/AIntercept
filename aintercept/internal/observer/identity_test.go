@@ -21,7 +21,7 @@ import (
 func TestIdentityRows(t *testing.T) {
 	p := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/api/oauth/profile" && r.Header.Get("Authorization") == "Bearer sk-ant-oat01-FAKEgone":
+		case r.URL.Path == "/api/oauth/profile" && r.Header.Get("Authorization") == "Bearer sk-ant-oat01-FAKEgoneTOKENobserver01":
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/api/oauth/profile":
 			_, _ = w.Write([]byte(`{"account":{"uuid":"acc-1","email":"a@example.com","full_name":"Ada Example"},"organization":{"uuid":"org-1","name":"Example Co"}}`))
@@ -40,9 +40,9 @@ func TestIdentityRows(t *testing.T) {
 	ids, _ := setupIdentity(context.Background(), cfg, "pod-1", func(e events.Event) { mu.Lock(); rows = append(rows, e); mu.Unlock() })
 	ua := map[string]string{"user-agent": "claude-cli/2.1.308 (external, cli)"}
 	with := func(k, v string) map[string]string { return map[string]string{k: v, "user-agent": ua["user-agent"]} }
-	ids.Begin("kh-oauth", "sk-ant…0001", "api.anthropic.com", with("authorization", "Bearer sk-ant-oat01-FAKE")).Wait(2 * time.Second)
-	ids.Begin("kh-key", "sk-ant…0002", "api.anthropic.com", with("x-api-key", "sk-ant-api03-FAKE")).Wait(2 * time.Second)
-	ids.Begin("kh-gone", "sk-ant…0004", "api.anthropic.com", with("authorization", "Bearer sk-ant-oat01-FAKEgone")).Wait(2 * time.Second)
+	ids.Begin("kh-oauth", "sk-ant…0001", "api.anthropic.com", with("authorization", "Bearer sk-ant-oat01-FAKEoauthTOKENobserver1")).Wait(2 * time.Second)
+	ids.Begin("kh-key", "sk-ant…0002", "api.anthropic.com", with("x-api-key", "sk-ant-api03-FAKEapiKEYobserver00001")).Wait(2 * time.Second)
+	ids.Begin("kh-gone", "sk-ant…0004", "api.anthropic.com", with("authorization", "Bearer sk-ant-oat01-FAKEgoneTOKENobserver01")).Wait(2 * time.Second)
 	ids.Observe(&events.Event{Host: "api.anthropic.com", Path: "/api/claude_cli/bootstrap", Status: 200, KeyHash: "kh-seen", KeyHint: "sk-ant…0003",
 		Client: ua, Auth: &events.AuthIdentity{AccountID: "acc-2", Email: "b@example.com"}})
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
@@ -68,16 +68,16 @@ func TestIdentityRows(t *testing.T) {
 	at := func(r events.Event, d time.Duration) int64 { return r.TimestampNS + int64(d) }
 	l, k, g, o := byKey["kh-oauth"], byKey["kh-key"], byKey["kh-gone"], byKey["kh-seen"]
 	if want := (events.Credential{AccountID: "acc-1", Source: "lookup", Outcome: "person", Type: "anthropic-oauth", Provider: "anthropic",
-		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", OrgID: "org-1", Org: "Example Co", NextNS: at(l, 24*time.Hour)}); l.KeyHint != "sk-ant…0001" ||
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", OrgID: "org-1", Org: "Example Co", NextNS: at(l, 24*time.Hour), TokenKind: "sk-ant-oat01"}); l.KeyHint != "sk-ant…0001" ||
 		*l.Credential != want || l.Auth == nil || l.Auth.Email != "a@example.com" || l.Auth.Org != "Example Co" {
 		t.Errorf("lookup row %+v %+v", l, l.Credential)
 	}
 	if want := (events.Credential{Source: "lookup", Outcome: "org_only", Type: "anthropic-key", Provider: "anthropic",
-		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", OrgID: "org-1", Org: "Example Co", NextNS: at(k, 24*time.Hour)}); *k.Credential != want || k.Auth != nil {
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", OrgID: "org-1", Org: "Example Co", NextNS: at(k, 24*time.Hour), TokenKind: "sk-ant-api03"}); *k.Credential != want || k.Auth != nil {
 		t.Errorf("org-only row %+v %+v", k, k.Credential)
 	}
 	if want := (events.Credential{Source: "lookup", Outcome: "refused", HTTPStatus: 401, Attempts: 1, Type: "anthropic-oauth", Provider: "anthropic",
-		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", NextNS: at(g, time.Hour)}); *g.Credential != want || g.Auth != nil {
+		Host: "api.anthropic.com", Client: "claude-cli/2.1.308", NextNS: at(g, time.Hour), TokenKind: "sk-ant-oat01"}); *g.Credential != want || g.Auth != nil {
 		t.Errorf("failed row %+v %+v", g, g.Credential)
 	}
 	if want := (events.Credential{AccountID: "acc-2", Source: "observed", Outcome: "person", Type: "anthropic-oauth", Provider: "anthropic",

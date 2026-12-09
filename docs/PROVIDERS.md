@@ -248,6 +248,7 @@ What each credential resolves to today:
 | Anthropic OAuth (`sk-ant-oat…`, Claude Code) | — (opaque) | `/api/oauth/profile`, `/api/claude_cli/bootstrap` | `GET https://api.anthropic.com/api/oauth/profile`, `Authorization: Bearer` (the client's own call) | person (account, email, name) and org: `CREDENTIAL` |
 | Anthropic OAuth without the profile scope (`claude setup-token`, the Agent SDK's token, the Claude desktop app's environment runner): the profile answers 403 `oauth_scope_insufficient` | — | — | then `GET https://api.anthropic.com/api/claude_code/policy_limits` (the client's own call, which these tokens reach), reading its `anthropic-organization-id` header | the org only: no endpoint these tokens reach names the person |
 | Anthropic API key (`sk-ant-api…`) | — | — | `GET https://api.anthropic.com/v1/organizations/me`, `x-api-key`, `anthropic-version: 2023-06-01` | the org; the person who created the key when the Anthropic admin directory is on (`observer.identityDirectory.anthropic.adminKeySecret`: the org's keys are listed with the Admin API, and a key whose `partial_key_hint` matches exactly one is attributed to its creator): `CREDENTIAL` |
+| Any other Anthropic credential (`sk-ant-…` sent to `api.anthropic.com` as `x-api-key` or a bearer token, of a kind without a row above: an Admin API key, a kind that's new; never a cloud-session worker's `sk-ant-si…` or a cookie) | — | — | `GET https://api.anthropic.com/v1/organizations/me`, `x-api-key`, `anthropic-version: 2023-06-01` (resolver `anthropic-other`) | the org when the provider answers (`org_only`, type still `other`); one it doesn't answer is recorded exactly as before it was looked up (`no_lookup`, type `other`, not a failure in `/stats`) |
 | OpenAI API key (`sk-…` on `api.openai.com`) | — | — | `GET https://api.openai.com/v1/me`, `Authorization: Bearer` | person and default org: `CREDENTIAL` |
 | ChatGPT / Codex (JWT bearer on `chatgpt.com`) | email, name, account (`events.AuthIdentityFromHeaders`) | — | `GET https://chatgpt.com/backend-api/wham/accounts/check` (Codex's own call), which lists the accounts a token ChatGPT accepts can reach | the claims, confirmed when the claims' account is listed: `CREDENTIAL`; else `CLAIMS` |
 | Gemini API key | — | — | none: a key belongs to a GCP project, not a person | key hash and hint only |
@@ -261,8 +262,20 @@ latest failures are listed (`identity.recent_failures`: resolver, result,
 status, key hint, client, the request's first two path segments). Calls whose
 credential no resolver takes are counted by host, the token's type marker
 (`sk-ant-oat01`, `jwt`: never more of the token), client and route
-(`identity.no_resolver`). That is how to see which kind of credential a
-provider refuses, and which kinds have no lookup yet.
+(`identity.no_resolver`). Credentials of type `other` are also counted by
+their type marker, then outcome (`identity.other_kinds`: `org_only` when the
+catch-all lookup named the org, `no_lookup` otherwise), once per record, so a
+new kind shows up whether or not its lookup answers. That is how to see which
+kind of credential a provider refuses, and which kinds have no lookup yet.
+
+**The type marker** (`tokenKind`, `resolvers.go`) is strict, since what
+follows it is the secret: `sk` and at most two segments after it, each a
+known marker (`ant`, `si`, `proj`, `svcacct`, `admin`) or lowercase letters
+and a two-digit version (`oat01`, `admin01`), and only when a dash and at
+least 16 more characters follow. Any other segment ends it, so a token of an
+unexpected structure gives fewer segments (`sk-ant`, `sk`), never a character
+of its secret; a JWT is `jwt`, anything else `other`
+(`TestTokenKindIsSafe`, `FuzzTokenKind`).
 
 **Every outcome is also recorded** (handoff §11U, the Attribution page): each
 lookup's, each owner observed, and once per pod per negative TTL each
@@ -277,7 +290,8 @@ no one, `unreachable` for a timeout, a transport failure or another status,
 it's looked up again, its type (the resolver's `Name`; `anthropic-oauth-inference`
 when the profile's refusal fell back to the org; for a credential no resolver
 takes `anthropic-worker` for a cloud-session worker's `sk-ant-si…`, else `other`),
-its provider, host and client, and on success its owner. An OpenAI service-account key (`sk-svcacct-…`) belongs to a service, not a
+its token kind (the type marker above, `credentials.token_kind`: what an `other`
+is), its provider, host and client, and on success its owner. An OpenAI service-account key (`sk-svcacct-…`) belongs to a service, not a
 person: it isn't looked up, and its `no_lookup` record says it's a service
 account (from the provider and the key, never the hint; handoff §11V). Every
 record is also a row in the credential's lookup log (`credential_lookups`).

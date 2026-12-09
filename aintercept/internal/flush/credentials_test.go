@@ -247,3 +247,51 @@ func TestCredentialServiceAccount(t *testing.T) {
 		}
 	}
 }
+
+// A credential's token kind (issue #159: its leading non-secret segments,
+// identity's tokenKind) is the token's, the same in every record that names
+// one: a record without one (an observed owner's) never erases it, and the
+// greatest wins, in one flush or one a flush, in any order.
+func TestCredentialTokenKind(t *testing.T) {
+	kind := func(r records.Record, k string) records.Record {
+		c := *r.Credential
+		c.TokenKind = k
+		r.Credential = &c
+		return r
+	}
+	recs := []records.Record{
+		kind(outcome("kh-1", "no_lookup", t0, 0), "sk-ant-admin01"),
+		kind(outcome("kh-1", "org_only", t0+minute, 0), "sk-ant-admin01"),
+		outcome("kh-1", "person", t0+2*minute, 0), // observed: no kind
+	}
+	db := fresh(t)
+	perm(len(recs), func(order []int) {
+		for _, oneAFlush := range []bool{false, true} {
+			if _, err := db.Exec(ctx(t), "TRUNCATE credentials"); err != nil {
+				t.Fatal(err)
+			}
+			var rs []records.Record
+			for _, i := range order {
+				if oneAFlush {
+					write(t, db, recs[i])
+				}
+				rs = append(rs, recs[i])
+			}
+			if !oneAFlush {
+				write(t, db, rs...)
+			}
+			var got *string
+			if err := db.QueryRow(ctx(t), "SELECT token_kind FROM credentials WHERE key_hash = 'kh-1'").Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got == nil || *got != "sk-ant-admin01" {
+				t.Fatalf("order %v (one a flush %v): token_kind %v", order, oneAFlush, got)
+			}
+		}
+	})
+	write(t, db, outcome("kh-2", "no_lookup", t0, 0))
+	var got *string
+	if err := db.QueryRow(ctx(t), "SELECT token_kind FROM credentials WHERE key_hash = 'kh-2'").Scan(&got); err != nil || got != nil {
+		t.Errorf("a record from before kinds: token_kind %v (%v), want NULL", got, err)
+	}
+}

@@ -718,6 +718,9 @@ type Credential struct {
 	Org   string `json:"org,omitempty"`
 	// ServiceAccount marks a key that belongs to a service, not a person.
 	ServiceAccount bool `json:"service_account,omitempty"`
+	// TokenKind is the token's type marker, its leading non-secret segments
+	// ("sk-ant-admin01"; identity's tokenKind): what an other is.
+	TokenKind string `json:"token_kind,omitempty"`
 }
 
 // APIKey is the raw credential a request carries (the one key_hash hashes),

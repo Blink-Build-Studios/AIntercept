@@ -114,7 +114,8 @@ decision, never widen it:
 3. **Allowed** only when the checked org is in the list **and** the provider
    confirmed it for the credential:
    - Anthropic: the identity lookup's organization (the OAuth profile, the
-     policy-limits fallback, `/v1/organizations/me` for an API key), or the
+     policy-limits fallback, `/v1/organizations/me` for an API key or any other
+     `sk-ant-` kind it answers for), or the
      `anthropic-organization-id` an earlier response named;
    - OpenAI: the organizations the identity lookup's `/v1/me` lists for the
      key's user (`orgs.data[].id`); a call that names no org acts in its
