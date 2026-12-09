@@ -477,7 +477,9 @@ observer:
   #     startup with the observer's AWS identity (needs GetSecretValue). The
   #     secret is the salt, or JSON with a "salt" field.
   #   keyHashSaltSecret — an existing Kubernetes Secret with key `salt`.
-  #   keyHashSalt — inline (throwaway demos only).
+  #   keyHashSalt — inline (throwaway demos only). The chart keeps it in its own
+  #     Secret (aintercept-key-hash-salt) and the observer reads it from there:
+  #     never in the pod spec.
   keyHashSaltSecretsManagerId: ""
   keyHashSalt: ""
   keyHashSaltSecret: ""   # name of an existing Secret with key `salt`

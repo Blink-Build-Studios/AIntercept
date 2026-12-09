@@ -192,10 +192,8 @@ API.
   create a pod, read a secret or bind a role, so it can't raise its own
   access. Only the API's pod mounts a ServiceAccount token, and only with MCP
   on; every other pod has `automountServiceAccountToken: false`. The tool
-  reads pods' status only. A pod's spec still holds any env value set as a
-  literal rather than from a Secret (`observer.keyHashSalt`, unlike
-  `keyHashSaltSecret`), so a deployment that enables MCP should keep its salt
-  in a Secret.
+  reads pods' status only. Secrets only ever live in Secrets, which the Role
+  can't read: no secret's value is ever in a pod spec (`TestNoSecretInAPodSpec`).
 
 ## Notes
 

@@ -54,6 +54,11 @@ spec:
       annotations:
         # Roll pods when the embedded Envoy config changes.
         checksum/config: {{ include "aintercept.envoyConfig" . | sha256sum }}
+        {{- if include "aintercept.chartSaltSecret" . }}
+        # Roll pods when the chart's salt Secret changes (as the literal in the
+        # pod spec once did): its manifest's hash, never the salt itself.
+        checksum/key-hash-salt: {{ include (print $.Template.BasePath "/keyhashsalt-secret.yaml") . | sha256sum }}
+        {{- end }}
     spec:
       # The pod is the whole ingest stack: Envoy and the observer (its ext_proc
       # server, over localhost). Shutdown is ordered by the two preStop hooks:
