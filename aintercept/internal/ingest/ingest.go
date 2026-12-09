@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -176,6 +177,7 @@ func Load(ctx context.Context, db *pgxpool.Pool, store process.Store) (string, e
 			slog.Error("ALARM worker: a raw file is quarantined: its attempts never finished", "key", key, "attempts", MaxAttempts)
 			continue
 		}
+		var st flush.Stats
 		err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 			var unloaded bool
 			if err := tx.QueryRow(ctx, "SELECT loaded_at IS NULL FROM ingest_files WHERE key = $1 FOR UPDATE", key).Scan(&unloaded); err != nil || !unloaded {
@@ -185,10 +187,13 @@ func Load(ctx context.Context, db *pgxpool.Pool, store process.Store) (string, e
 			if err != nil {
 				return storeError{fmt.Errorf("ingest: %s: %w", key, err)}
 			}
-			return LoadTx(ctx, tx, key, b)
+			st, err = LoadTx(ctx, tx, key, b)
+			return err
 		})
 		if err != nil {
 			release(ctx, db, key, err)
+		} else {
+			mismatched.Add(uint64(st.Mismatched))
 		}
 		return key, err
 	}
@@ -264,22 +269,34 @@ func Quarantined(ctx context.Context, db *pgxpool.Pool) (int64, error) {
 }
 
 // LoadTx writes one raw file's contents in tx (each completed call's row with
-// its member's byte range) and marks it loaded.
-func LoadTx(ctx context.Context, tx pgx.Tx, key string, b []byte) error {
+// its member's byte range) and marks it loaded. It returns what the flush did
+// that /metrics counts once tx commits.
+func LoadTx(ctx context.Context, tx pgx.Tx, key string, b []byte) (flush.Stats, error) {
 	recs, ranges, err := records.ReadRawFile(b)
 	if err != nil {
-		return fileError{fmt.Errorf("ingest: %s: %w", key, err)}
+		return flush.Stats{}, fileError{fmt.Errorf("ingest: %s: %w", key, err)}
 	}
 	pod, _ := records.RawPod(key)
-	if err := flush.WriteTx(ctx, tx, pod, recs, key, ranges); err != nil {
-		return fmt.Errorf("ingest: %s: %w", key, err)
+	st, err := flush.WriteTx(ctx, tx, pod, recs, key, ranges)
+	if err != nil {
+		return flush.Stats{}, fmt.Errorf("ingest: %s: %w", key, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO ingest_files (key, listed_at, loaded_at) VALUES ($1, now(), now())
 		ON CONFLICT (key) DO UPDATE SET loaded_at = now(), retry_at = NULL, quarantined_at = NULL`, key); err != nil {
-		return fmt.Errorf("ingest: %s: %w", key, err)
+		return flush.Stats{}, fmt.Errorf("ingest: %s: %w", key, err)
 	}
-	return nil
+	return st, nil
 }
+
+// mismatched counts the calls this worker's loads attributed to their
+// credential's verified owner rather than the account they report (#166):
+// /metrics' aintercept_ingest_account_mismatch_total. Postgres holds them all:
+// calls WHERE reported_account_id <> account_id.
+var mismatched atomic.Uint64
+
+// Mismatched is how many calls this worker's committed loads attributed away
+// from the account they report.
+func Mismatched() uint64 { return mismatched.Load() }
 
 // Lag is the age of the oldest unloaded file or dirty rollup row (0: none):
 // /lag (docs/PIPELINE.md §5.5, refresh.Lag).

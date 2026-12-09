@@ -185,7 +185,8 @@ times longer escaped, beside a session id) are each about 2.1 KB at most.
 | `call_id` text PK | `corr`, or `corr#turn` for a WebSocket turn. A start inserts the row; the end fills it in. A start never overwrites a row that already has an end |
 | `session_id` | The call's own session |
 | `scope_session_id` | The session whose Requests tab lists it: its own. An analytics post is a call like any other: nothing inside it is read (§3.2) |
-| `prompt_id`, `account_id`, `device_id`, `org_id`, `agent_id`, `key_hash`, `key_hint`, `source` | From the record |
+| `prompt_id`, `device_id`, `org_id`, `agent_id`, `key_hash`, `key_hint`, `source` | From the record |
+| `account_id`, `reported_account_id`, `account_verified` | Attribution (#166, §3.3): `account_id` is the account the call is attributed to, its credential's verified owner (`credentials.account_id`) when a lookup has named one, else the account the record reports; `reported_account_id` is what the record reports, kept and never attributed when it disagrees (those calls are `reported_account_id <> account_id`); `account_verified` says which `account_id` is. Calls stored before migration 0011 keep their account as reported, verified where their credential's owner agreed |
 | `kind` | The request kind (model, analytics, auth, …) derived from host and path at insert, as the Requests tab's filter uses it |
 | `host`, `method`, `path`, `status`, `ip`, `transport`, `ws_turn` | From the record |
 | `start_ns`, `end_ns`, `swept` | `end_ns` NULL while open; `swept` when the open-call sweep closed it (§5.5). A real end replaces a swept one |
@@ -209,7 +210,8 @@ session's calls by their time, for its newest values) and partial
 (its calls with no prompt, and its hidden calls). For a step's exit codes (§5.2
 `steps`): GIN on `detail -> 'results'` and on `detail -> 'calls'` (the results a
 call carries back and the tool calls it made, by tool call id). For the label
-(§6.1): partial `(account_id, start_ns) WHERE hidden_kind = 'title'`. For
+(§6.1): partial `(account_id, start_ns) WHERE hidden_kind = 'title'`. For an account's devices when a lookup moves
+calls off it (§3.3): partial `(account_id, device_id) WHERE hidden_kind IS NULL AND device_id IS NOT NULL`. For
 `/status` (§6.4): partial `(end_ns) WHERE start_ns IS NULL` (a WebSocket turn has
 only an end), `(start_ns) WHERE synthetic` (the first probe) and
 `(start_ns) WHERE detail IS NOT NULL AND kind = 'model'` (whether any call kept its content; its
@@ -272,11 +274,11 @@ unchanged until the pages are redrawn):
 | Table | Row | Written |
 |---|---|---|
 | `accounts` | one per account: email, name, org (its sightings'), codex plan, `seen_ns`; whether each of email, name and org came from a lookup (`*_verified`), and `verified_ns`, when a provider last named the account as a credential's owner (a lookup, or its account response to a call with the credential; NULL: only unverified claims name it). Index `(lower(email))` | Upsert; email, name and org: a lookup's value outranks every reported one (a JWT's claims, an account response), then the newest wins; codex plan: the newest wins; `greatest` on `verified_ns` |
-| `session_accounts` | (session, account), first/last ns. Index `(account_id, start_ns)` | Upsert; `least`/`greatest` on the times |
+| `session_accounts` | (session, account), first/last ns, from its visible calls' attributed accounts (`calls.account_id`). Index `(account_id, start_ns)` | Upsert; `least`/`greatest` on the times |
 | `credentials` | one per credential (`key_hash`, never the credential), from every lookup's outcome (handoff §11U): its owner (account, org and its name, how that was learned: `lookup` or `observed`; NULL until one names it) verified at `verified_ns`, and its newest attempt's status (outcome, HTTP status, failed attempts in a row, `last_attempt_ns`, `next_attempt_ns`, type, provider, host, client, hint, whether the key is a service account's: handoff §11V); its `token_kind` (the token's type marker, such as `sk-ant-admin01`: the greatest recorded); `first_ns`. Many to one account. Index `(account_id)`. Retention deletes a row whose newest record, `greatest(verified_ns, last_attempt_ns)`, is before the cutoff | Upsert: the owner columns change only on a `person` or `org_only` record, the newest winning, so a failure never erases a known owner; the status columns take the newest record's; `least` on `first_ns` |
 | `credential_lookups` | one per credential record (key_hash, ns, outcome, HTTP status): the credential's lookup log, the credential drawer's latest five (handoff §11V). Retention by its time | Insert; the same record again changes nothing |
 | `session_credentials` | (session, key_hash), first/last ns: its visible calls' credentials. Index `(key_hash, last_ns)`: a credential's sessions in a window | Same |
-| `account_devices` | (account, device): agent, version, first/last ns, from its visible calls | Same |
+| `account_devices` | (account, device): agent, version, first/last ns, from its visible calls' attributed accounts | Same |
 | `session_edges` | (child session, parent session) | Insert if absent |
 | `ingest_pods` | one per observer pod: `last_ns` (its newest record) | Upsert per file |
 | `ingest_files` | one per raw file: key, listed, loaded; its attempts, lease or wait (`retry_at`), last error and when it was quarantined | §2.2 |
@@ -291,6 +293,36 @@ say-so, so an account only claims name is a person of its own, unnamed, and
 can't take over anyone's entry or add calls to their pages (#155). A claim
 never replaces a lookup's email, name or org either, so it can't move a named
 account into another group.
+
+**A call's account (#166).** The account a call reports (Claude Code's
+`metadata.user_id`, Codex's `chatgpt-account-id` header) is the client's
+say-so too: a client could put another person's account on its calls. So a
+call is attributed to its credential's verified owner (`credentials.account_id`)
+whenever a lookup has named one, and to the account it reports only when none
+has (lookups off, no resolver, an org-only key, a lookup pending or failed:
+`account_verified` false). `session_accounts`, `account_devices` and every
+account rollup read the attributed account. A report that disagrees stays on
+the call as `reported_account_id`, and the workers count those calls on
+`/metrics` (`aintercept_ingest_account_mismatch_total`).
+
+A credential's calls and lookups land in any order, so the flush does two
+things:
+- **It takes turns on each credential.** Before reading the stored owners, a
+  flush takes a transaction-scoped advisory lock per credential it touches
+  (shared for its calls, exclusive for a credential one of its lookups names
+  an owner of; in one order). A flush writing a credential's calls and one
+  changing its owner can't both miss each other.
+- **A lookup that names another account moves the credential's stored
+  calls.** When the newest owner record names a different account than the
+  stored one (first confirmed, changed, or taken away by an org-only record),
+  the flush attributes the credential's stored calls again, through the
+  `(key_hash, start_ns)` index: one credential's calls, never all history.
+  The accounts they join get their `session_accounts` and `account_devices`
+  rows; the accounts they leave have those rows recomputed from the calls they
+  still have (by session, and by the `(account_id, device_id)` index), a row
+  whose first time predates every stored call keeping what retention deleted.
+  It marks the moved calls' minutes (so their sessions' rows and accounts'
+  days) and the accounts' days (every day of a session an account left).
 
 ### 3.4 Changing the schema: migrations
 
@@ -395,7 +427,9 @@ COMMIT;
 ```
 
 3. **What it marks dirty** (§5.1): the minutes and credentials its calls fall
-   in, and the step of each call with a prompt. A call carrying back tool
+   in, and the step of each call with a prompt. A lookup that moves a
+   credential's stored calls to another account (§3.3) marks their minutes and
+   both accounts' days. A call carrying back tool
    calls' results also marks the steps of the calls that made them (one lookup
    per tool call id on the GIN index of `detail -> 'calls'`).
 
@@ -481,13 +515,13 @@ A turn (handoff §11R) is a `prompts` row and a step a `steps` row; the turn led
 
 | Kind | Marked by |
 |---|---|
-| `minute` (session, minute) | a flush with a call in that minute; a `step` refresh of a step in it (its work keys) |
+| `minute` (session, minute) | a flush with a call in that minute, or whose lookup moves one to another account (§3.3); a `step` refresh of a step in it (its work keys) |
 | `hour` (session, hour) | a `minute` refresh |
 | `step` (call id) | a flush with that call (with a prompt); a flush with a call that carries back the result of one of its tool calls (by tool call id); the sweep closing it |
 | `prompt` | retention (§5.5), for a prompt that held calls before the cut: recomputed from all its calls at once |
 | `session` | an `hour`, `step` or `prompt` refresh |
 | `cred_minute`, `cred_hour`, `cred_day` | a flush with a call of that credential (not a probe); a `cred_minute` refresh marks its hour, a `cred_hour` refresh its day; retention, the day its cut falls in |
-| `account_day` | a `session` refresh, for each account of the session and each day it has hours (so an account seen on a session late still gets its earlier days) |
+| `account_day` | a `session` refresh, for each account of the session and each day it has hours (so an account seen on a session late still gets its earlier days); a flush whose lookup moves a credential's calls to another account (§3.3), for both accounts |
 
 ### 5.4 Computed at read instead
 

@@ -44,15 +44,38 @@ type Rows struct {
 	// of the calls that made those tool calls are marked dirty too.
 	ResultIDs []string
 	LastNS    int64 // the newest time in the records
+	// Changes are the credentials whose verified owner's account the
+	// records change from the stored one (#166): their stored calls are
+	// attributed again (reattribute).
+	Changes []Change
+	// Mismatched is how many of Calls (with an end) are attributed to their
+	// credential's verified owner rather than the account they report.
+	Mismatched int64
 }
 
+// Owner is a credential's stored verified owner (credentials' owner columns,
+// verified_ns set): what Collapse attributes the credential's calls to, unless
+// the records hold a newer one.
+type Owner struct {
+	AccountID, OrgID, OrgName, Source string
+	Verified                          int64
+}
+
+// Change is a credential whose verified owner names another account than the
+// stored one: Account, or "" for none (its calls go back to what they report).
+type Change struct{ KeyHash, Account string }
+
 // Call is a calls row: the record's request, and what's derived at insert:
-// its scope session, its kind and whether it's a model call to a provider
-// (canon.IsInference).
+// its scope session, its kind, whether it's a model call to a provider
+// (canon.IsInference), and the account it's attributed to (#166): its
+// credential's verified owner when one is known (Verified), else the account
+// it reports (R.PersonID).
 type Call struct {
 	R           canon.Request
 	Scope, Kind string
 	Inference   bool
+	Account     string
+	Verified    bool
 	// Raw is the call's member in the raw file being loaded (WriteTx; RawKey
 	// "": none).
 	RawKey            string
@@ -173,6 +196,13 @@ func (c *Credential) newerOwner(s *records.Credential) bool {
 		cmp.Compare(s.OrgName, c.OrgName), cmp.Compare(s.Source, c.Source)) > 0
 }
 
+// ownerAfter reports whether c's owner is newer than stored owner o, as the
+// upsert decides (newerOwner).
+func (c *Credential) ownerAfter(o Owner) bool {
+	return cmp.Or(cmp.Compare(c.Verified, o.Verified), cmp.Compare(c.AccountID, o.AccountID), cmp.Compare(c.OrgID, o.OrgID),
+		cmp.Compare(c.OrgName, o.OrgName), cmp.Compare(c.Source, o.Source)) > 0
+}
+
 // newerStatus reports whether record s is newer than c's newest, as the
 // upsert decides: by time, then each status value in turn.
 func (c *Credential) newerStatus(s *records.Credential) bool {
@@ -194,8 +224,14 @@ type Dirty struct{ Kind, Key string }
 
 // Collapse merges records by key: an end wins over a start, sightings keep
 // the newest value, spans the earliest and latest times. Analytics events are
-// skipped (docs/PIPELINE.md §3.2).
-func Collapse(recs []records.Record) Rows {
+// skipped (docs/PIPELINE.md §3.2). A call is attributed to the account it
+// reports, or to its credential's verified owner when the records name one.
+func Collapse(recs []records.Record) Rows { return collapse(recs, nil) }
+
+// collapse is Collapse, with the credentials' stored verified owners: a call
+// is attributed to its credential's owner, the stored one or a newer one in
+// the records, when that names an account (#166).
+func collapse(recs []records.Record, stored map[string]Owner) Rows {
 	calls := map[string]*Call{}
 	accts := map[string]*Account{}
 	sessAccts, sessCreds := map[[2]string]*Span{}, map[[2]string]*Span{}
@@ -242,6 +278,60 @@ func Collapse(recs []records.Record) Rows {
 		}
 	}
 
+	// The credential records first: a call is attributed to its credential's
+	// owner, which a record anywhere in the file can name.
+	for i := range recs {
+		r := &recs[i]
+		if r.Kind != records.KindCredential || r.Credential == nil || outcomeOf(r.Credential) == "" {
+			continue
+		}
+		s := r.Credential
+		o := outcomeOf(s)
+		c := creds[s.KeyHash]
+		if c == nil {
+			c = &Credential{KeyHash: s.KeyHash, First: s.NS}
+			creds[s.KeyHash] = c
+		}
+		if (o == outcomePerson || o == outcomeOrgOnly) && c.newerOwner(s) {
+			c.Owner, c.AccountID, c.OrgID, c.OrgName, c.Source, c.Verified = true, s.AccountID, s.OrgID, s.OrgName, s.Source, s.NS
+		}
+		if (o == outcomePerson || o == outcomeOrgOnly) && s.AccountID != "" { // the provider named the account
+			a := account(s.AccountID, s.NS)
+			a.Verified = max(a.Verified, s.NS)
+		}
+		if c.newerStatus(s) {
+			c.KeyHint, c.Outcome, c.HTTPStatus, c.Attempts, c.LastAttempt, c.NextAttempt = s.KeyHint, o, s.HTTPStatus, s.Attempts, s.NS, s.NextNS
+			c.Type, c.Provider, c.Host, c.Client, c.ServiceAccount = s.Type, s.Provider, s.Host, s.Client, s.ServiceAccount
+		}
+		c.TokenKind = max(c.TokenKind, s.TokenKind)
+		lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}] = max(lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}], s.HTTPStatus)
+		c.First = min(c.First, s.NS)
+		last = max(last, s.NS)
+	}
+	// Each credential's verified owner's account: the stored owner, or the
+	// records' when it's newer (a change to the stored calls when it names
+	// another account).
+	owners := map[string]string{}
+	for k, o := range stored {
+		if o.AccountID != "" {
+			owners[k] = o.AccountID
+		}
+	}
+	var changes []Change
+	for k, c := range creds {
+		o, ok := stored[k]
+		if !c.Owner || ok && !c.ownerAfter(o) {
+			continue
+		}
+		if c.AccountID != o.AccountID {
+			changes = append(changes, Change{KeyHash: k, Account: c.AccountID})
+		}
+		delete(owners, k)
+		if c.AccountID != "" {
+			owners[k] = c.AccountID
+		}
+	}
+
 	for i := range recs {
 		r := &recs[i]
 		switch {
@@ -260,29 +350,8 @@ func Collapse(recs []records.Record) Rows {
 			}
 			last = max(last, s.NS)
 
-		case r.Kind == records.KindCredential && r.Credential != nil && outcomeOf(r.Credential) != "":
-			s := r.Credential
-			o := outcomeOf(s)
-			c := creds[s.KeyHash]
-			if c == nil {
-				c = &Credential{KeyHash: s.KeyHash, First: s.NS}
-				creds[s.KeyHash] = c
-			}
-			if (o == outcomePerson || o == outcomeOrgOnly) && c.newerOwner(s) {
-				c.Owner, c.AccountID, c.OrgID, c.OrgName, c.Source, c.Verified = true, s.AccountID, s.OrgID, s.OrgName, s.Source, s.NS
-			}
-			if (o == outcomePerson || o == outcomeOrgOnly) && s.AccountID != "" { // the provider named the account
-				a := account(s.AccountID, s.NS)
-				a.Verified = max(a.Verified, s.NS)
-			}
-			if c.newerStatus(s) {
-				c.KeyHint, c.Outcome, c.HTTPStatus, c.Attempts, c.LastAttempt, c.NextAttempt = s.KeyHint, o, s.HTTPStatus, s.Attempts, s.NS, s.NextNS
-				c.Type, c.Provider, c.Host, c.Client, c.ServiceAccount = s.Type, s.Provider, s.Host, s.Client, s.ServiceAccount
-			}
-			c.TokenKind = max(c.TokenKind, s.TokenKind)
-			lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}] = max(lookups[Lookup{KeyHash: s.KeyHash, Outcome: o, NS: s.NS}], s.HTTPStatus)
-			c.First = min(c.First, s.NS)
-			last = max(last, s.NS)
+		case r.Kind == records.KindCredential:
+			// Read first, above: the calls are attributed by them.
 
 		case r.Kind == records.KindClientEvent:
 			// An analytics event: in the raw files only (§3.2).
@@ -301,7 +370,12 @@ func Collapse(recs []records.Record) Rows {
 		case r.Call != nil:
 			c := r.Call
 			// kind: the Requests tab's channel (the endpoint catalog, events/endpoints.json).
-			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path), Inference: canon.IsInference(c)}
+			row := &Call{R: *c, Scope: c.SessionID, Kind: process.RequestKind(c.Host, c.Method, c.Path), Inference: canon.IsInference(c),
+				Account: c.PersonID}
+			acct := c.PersonID // the account it's attributed to (#166)
+			if o, ok := owners[c.KeyHash]; ok && c.KeyHash != "" {
+				acct, row.Account, row.Verified = o, o, true
+			}
 			if cur := calls[c.CallID]; cur == nil {
 				calls[c.CallID] = row
 			} else if c.EndNS != 0 && (cur.R.EndNS == 0 || c.EndNS > cur.R.EndNS) {
@@ -331,9 +405,9 @@ func Collapse(recs []records.Record) Rows {
 				continue
 			}
 			// A coding agent's model call (the API's agent_calls; process/personmap.go).
-			if c.Product == canon.ProductCodex && c.PersonID != "" {
+			if c.Product == canon.ProductCodex && acct != "" {
 				if plan, ok := process.CodexPlanOf(c.ProviderJSON); ok {
-					account(c.PersonID, at).CodexP.offer(plan, at)
+					account(acct, at).CodexP.offer(plan, at)
 				}
 			}
 			if c.Product == canon.ProductCodex {
@@ -349,10 +423,10 @@ func Collapse(recs []records.Record) Rows {
 			if c.HiddenKind != "" { // the cc_calls view: the calls the user sees
 				continue
 			}
-			if c.PersonID != "" {
-				span(sessAccts, c.SessionID, c.PersonID, at)
+			if acct != "" {
+				span(sessAccts, c.SessionID, acct, at)
 				if c.DeviceID != "" {
-					d := device(c.PersonID, c.DeviceID, at)
+					d := device(acct, c.DeviceID, at)
 					d.Agent.offer(c.Product, at)
 					d.Version.offer(c.ClientVersion, at)
 				}
@@ -365,6 +439,13 @@ func Collapse(recs []records.Record) Rows {
 
 	out := Rows{LastNS: last}
 	out.Calls = sortedBy(calls, func(c *Call) string { return c.R.CallID })
+	for _, c := range out.Calls {
+		if c.R.EndNS != 0 && mismatch(c.R.PersonID, c.Account, c.Verified) {
+			out.Mismatched++
+		}
+	}
+	slices.SortFunc(changes, func(a, b Change) int { return strings.Compare(a.KeyHash, b.KeyHash) })
+	out.Changes = changes
 	out.Accounts = sortedBy(accts, func(a *Account) string { return a.ID })
 	out.SessionAccounts = sortedBy(sessAccts, func(s *Span) string { return s.A + "\x00" + s.B })
 	out.SessionCredentials = sortedBy(sessCreds, func(s *Span) string { return s.A + "\x00" + s.B })
