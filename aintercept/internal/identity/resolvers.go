@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 //	Anthropic OAuth (sk-ant-oat…)      GET api.anthropic.com/api/oauth/profile         person, org
 //	  without the profile scope        GET api.anthropic.com/api/claude_code/policy_limits  org (its header)
 //	Anthropic API key (sk-ant-api…)    GET api.anthropic.com/v1/organizations/me       org; person from the Directory
+//	any other sk-ant- kind             GET api.anthropic.com/v1/organizations/me       org, when it answers
 //	OpenAI API key (sk-…)              GET api.openai.com/v1/me                        person, default org
 //	ChatGPT / Codex (JWT bearer)       GET chatgpt.com/backend-api/wham/accounts/check the claims' account, confirmed
 //	claude.ai session (sessionKey)     GET claude.ai/api/account                       person; org when it has one
@@ -28,7 +30,7 @@ import (
 // Resolvers are the providers' resolvers, in the order they're tried. dir is
 // the Anthropic admin directory (nil: off).
 func Resolvers(dir *Directory) []Resolver {
-	return []Resolver{anthropicOAuth{}, anthropicKey{dir: dir}, openAIKey{}, chatGPT{}, claudeSession{}}
+	return []Resolver{anthropicOAuth{}, anthropicKey{dir: dir}, anthropicOther{}, openAIKey{}, chatGPT{}, claudeSession{}}
 }
 
 const userAgent = "aintercept-identity"
@@ -80,28 +82,48 @@ func getJSONHeader(ctx context.Context, c *http.Client, url string, hdrs map[str
 	return resp.Header, nil
 }
 
-// tokenKind is a token's type marker, safe to show: a JWT is "jwt"; an
-// sk-… token keeps its leading short segments ("sk-ant-oat01", "sk-proj"),
-// never the secret that follows; anything else is "other".
+// tokenKind is a token's type marker, safe to show and to record: a JWT is
+// "jwt"; an sk-… token keeps "sk" and up to two marker segments after it
+// ("sk-ant-oat01", "sk-ant-admin01", "sk-proj"), never the secret that
+// follows; anything else is "other".
+//
+// It's strict, since what follows the markers is the secret: a segment is a
+// marker only when it's a known one (markers) or lowercase letters and a
+// two-digit version ("oat01", kindVersioned), and when a dash and at least
+// minSecret more characters follow it. Any other segment ends the kind, so a
+// token of an unexpected structure gives fewer markers ("sk-ant", "sk"),
+// never a character of its secret.
 func tokenKind(tok string) string {
 	switch {
 	case tok == "":
 		return ""
 	case isJWT(tok):
 		return "jwt"
-	case !strings.HasPrefix(tok, "sk-"):
+	case !strings.HasPrefix(tok, "sk-") && tok != "sk":
 		return "other"
 	}
-	parts := strings.Split(tok, "-")
-	kind := parts[0]
-	for _, p := range parts[1:min(len(parts)-1, 3)] {
-		if len(p) > 6 {
+	kind, rest := "sk", tok[len("sk"):]
+	for range 2 {
+		seg, more, ok := strings.Cut(strings.TrimPrefix(rest, "-"), "-")
+		if !strings.HasPrefix(rest, "-") || !ok || len(more) < minSecret || !markers[seg] && !kindVersioned.MatchString(seg) {
 			break
 		}
-		kind += "-" + p
+		kind, rest = kind+"-"+seg, "-"+more
 	}
 	return kind
 }
+
+// minSecret is the fewest characters a token's secret has: a segment
+// followed by fewer may be the secret itself, so it's never a marker.
+const minSecret = 16
+
+// markers are the marker segments without a version: Anthropic's (ant; si, a
+// cloud-session worker's) and OpenAI's (proj, svcacct, admin).
+var markers = map[string]bool{"ant": true, "si": true, "proj": true, "svcacct": true, "admin": true}
+
+// kindVersioned is a versioned marker segment: "oat01", "api03", "admin01",
+// "sid01".
+var kindVersioned = regexp.MustCompile(`^[a-z]{2,8}[0-9]{2}$`)
 
 func isJWT(tok string) bool {
 	return strings.HasPrefix(tok, "eyJ") && strings.Count(tok, ".") == 2
@@ -190,6 +212,25 @@ func (anthropicKey) Credential(host string, hdrs map[string]string) (string, boo
 }
 
 func (k anthropicKey) Lookup(ctx context.Context, c *http.Client, origin, token string) (*Owner, error) {
+	o, err := orgOfKey(ctx, c, origin, token)
+	if err != nil {
+		return nil, err
+	}
+	if k.dir != nil {
+		p, ok, ready := k.dir.Match(token)
+		switch {
+		case ok:
+			o.AccountID, o.Email, o.Name = p.AccountID, p.Email, p.Name
+		case !ready:
+			o.Incomplete = true
+		}
+	}
+	return o, nil
+}
+
+// orgOfKey is the organization /v1/organizations/me names for token, sent
+// as x-api-key: it answers for any API-key kind.
+func orgOfKey(ctx context.Context, c *http.Client, origin, token string) (*Owner, error) {
 	var org struct {
 		ID   string `json:"id"`
 		Type string `json:"type"`
@@ -203,17 +244,52 @@ func (k anthropicKey) Lookup(ctx context.Context, c *http.Client, origin, token 
 	if org.ID == "" || org.Type != "" && org.Type != "organization" {
 		return nil, ErrShape
 	}
-	o := &Owner{OrgID: org.ID, Org: org.Name}
-	if k.dir != nil {
-		p, ok, ready := k.dir.Match(token)
-		switch {
-		case ok:
-			o.AccountID, o.Email, o.Name = p.AccountID, p.Email, p.Name
-		case !ready:
-			o.Incomplete = true
+	return &Owner{OrgID: org.ID, Org: org.Name}, nil
+}
+
+// anthropicOther: an sk-ant- credential of a kind no resolver of its own
+// takes (issue #159; an Admin API key, a kind that's new), sent to the API as
+// a key (x-api-key or a bearer token, never a cookie). It's asked
+// /v1/organizations/me like an API key, and names the organization when the
+// provider answers. A cloud-session worker's token (sk-ant-si) is left out
+// (issue #135). Its type stays other, its token kind says which kind it is;
+// one whose lookup fails is recorded exactly as before it was looked up
+// (Cache.lookup: no_lookup, other).
+type anthropicOther struct{}
+
+func (anthropicOther) Provider() string { return "anthropic" }
+func (anthropicOther) Name() string     { return "anthropic-other" }
+func (anthropicOther) Origin() string   { return "https://" + anthropicHost }
+
+func (anthropicOther) Credential(host string, hdrs map[string]string) (string, bool) {
+	tok := events.APIKey(hdrs)
+	return tok, hostOf(host) == anthropicHost && strings.HasPrefix(tok, "sk-ant-") && tokenKind(tok) != "sk-ant-si" &&
+		sentAsKey(hdrs, tok)
+}
+
+func (anthropicOther) Lookup(ctx context.Context, c *http.Client, origin, token string) (*Owner, error) {
+	return orgOfKey(ctx, c, origin, token)
+}
+
+// Type: the credential's type is other, whatever its lookup said.
+func (anthropicOther) Type(*Owner) string { return "other" }
+
+// sentAsKey reports whether tok is the request's x-api-key or bearer token,
+// not a cookie's.
+func sentAsKey(hdrs map[string]string, tok string) bool {
+	for k, v := range hdrs {
+		switch strings.ToLower(k) {
+		case "x-api-key":
+			if strings.TrimSpace(v) == tok {
+				return true
+			}
+		case "authorization":
+			if _, t, ok := strings.Cut(v, " "); ok && strings.TrimSpace(t) == tok || strings.TrimSpace(v) == tok {
+				return true
+			}
 		}
 	}
-	return o, nil
+	return false
 }
 
 // ── OpenAI ───────────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ type counters struct {
 	resolver map[string]map[string]uint64 // by resolver, then result
 	failures []Failure                    // the latest, oldest first
 	noRes    map[NoResolver]uint64        // calls, by what's safe to show (Calls zero)
+	others   map[string]map[string]uint64 // other credentials recorded, by token kind, then outcome
 	lookupMS hist
 	waitMS   map[string]*hist // by mode: observe, enforce
 	hits     map[string]uint64
@@ -25,6 +26,7 @@ func (s *counters) init() {
 	s.lookups = map[string]uint64{}
 	s.resolver = map[string]map[string]uint64{}
 	s.noRes = map[NoResolver]uint64{}
+	s.others = map[string]map[string]uint64{}
 	s.waitMS = map[string]*hist{"observe": {}, "enforce": {}}
 	s.hits = map[string]uint64{}
 }
@@ -68,10 +70,31 @@ func (s *counters) noResolver(k NoResolver) {
 	}
 }
 
-// note counts a lookup's result for its resolver (and, for an answer that
-// names only an organization, org_only too), and keeps it when it failed.
-// Called with Cache.mu held.
-func (s *counters) note(resolver, res string, orgOnly bool, f Failure) {
+// other counts a credential of type other recorded with outcome, by its
+// token kind (issue #159), so a new kind shows up whether or not its lookup
+// answers: once per record, that is per credential per pod per cache entry.
+// Bounded by maxNoResolver kinds. Called with Cache.mu held.
+func (s *counters) other(typ, kind, outcome string) {
+	if typ != "other" {
+		return
+	}
+	if kind == "" {
+		kind = "none"
+	}
+	m := s.others[kind]
+	if m == nil {
+		if len(s.others) >= maxNoResolver {
+			return
+		}
+		m = map[string]uint64{}
+		s.others[kind] = m
+	}
+	m[outcome]++
+}
+
+// count counts a lookup's result for its resolver (and, for an answer that
+// names only an organization, org_only too). Called with Cache.mu held.
+func (s *counters) count(resolver, res string, orgOnly bool) {
 	m := s.resolver[resolver]
 	if m == nil {
 		m = map[string]uint64{}
@@ -81,6 +104,12 @@ func (s *counters) note(resolver, res string, orgOnly bool, f Failure) {
 	if orgOnly {
 		m["org_only"]++
 	}
+}
+
+// note counts a lookup's result for its resolver (count), and keeps it when
+// it failed. Called with Cache.mu held.
+func (s *counters) note(resolver, res string, orgOnly bool, f Failure) {
+	s.count(resolver, res, orgOnly)
 	if res == "ok" {
 		return
 	}
@@ -165,6 +194,7 @@ type Stats struct {
 	ByResolver      map[string]map[string]uint64 `json:"by_resolver"`
 	RecentFailures  []Failure                    `json:"recent_failures"`
 	NoResolver      []NoResolver                 `json:"no_resolver"`
+	OtherKinds      map[string]map[string]uint64 `json:"other_kinds"`
 	LookupMS        map[string]uint64            `json:"lookup_ms"`
 	WaitMS          map[string]map[string]uint64 `json:"wait_ms"`
 	AccountMismatch uint64                       `json:"account_mismatch"`
@@ -188,6 +218,10 @@ func (c *Cache) Stats() Stats {
 		s.ByResolver[r] = maps.Clone(m)
 	}
 	s.RecentFailures = slices.Clone(c.stats.failures)
+	s.OtherKinds = map[string]map[string]uint64{}
+	for k, m := range c.stats.others {
+		s.OtherKinds[k] = maps.Clone(m)
+	}
 	for k, n := range c.stats.noRes {
 		k.Calls = n
 		s.NoResolver = append(s.NoResolver, k)

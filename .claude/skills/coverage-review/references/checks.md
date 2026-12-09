@@ -82,22 +82,22 @@ ones.
 **Goal:** calls that can't be attributed to a person.
 
 ```sql
-SELECT credential_type, provider, host, client, outcome, count(*) creds, max(last_attempt_ns) last
-FROM credentials WHERE outcome IN ('no_lookup', 'invalid', 'refused', 'challenged')
+SELECT credential_type, token_kind, provider, host, client, outcome, count(*) creds, max(last_attempt_ns) last
+FROM credentials WHERE (outcome IN ('no_lookup', 'invalid', 'refused', 'challenged') OR credential_type = 'other')
   AND coalesce(last_attempt_ns, first_ns) >= $NOW - 86400e9
-GROUP BY 1, 2, 3, 4, 5 ORDER BY creds DESC;
+GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY creds DESC;
 ```
 
 And their volume:
 
 ```sql
-SELECT cr.credential_type, c.host, c.kind, count(*) calls
+SELECT cr.credential_type, cr.token_kind, c.host, c.kind, count(*) calls
 FROM calls c JOIN credentials cr USING (key_hash)
-WHERE c.start_ns >= $NOW - 86400e9 AND cr.account_id IS NULL GROUP BY 1, 2, 3 ORDER BY calls DESC;
+WHERE c.start_ns >= $NOW - 86400e9 AND cr.account_id IS NULL GROUP BY 1, 2, 3, 4 ORDER BY calls DESC;
 ```
 
-- **Signal:** a new `credential_type` (a key prefix such as `sk-ant-xyz`) with
-  model calls; `refused` or `invalid` growing for a type that resolved before (a
+- **Signal:** a new `token_kind` (a key's type marker such as `sk-ant-xyz01`,
+  most often under `credential_type` `other`) with model calls; `refused` or `invalid` growing for a type that resolved before (a
   provider changed its account endpoint).
 - **Noise:** `unreachable` spikes (provider outages); a single credential.
 
@@ -161,7 +161,7 @@ Known places to look first:
 
 | Question | Where the data is | Over MCP today |
 |---|---|---|
-| Why didn't a credential's lookup resolve, per resolver? | The observer's `/stats` (`identity.by_resolver`, `no_resolver`), per pod | `credentials.outcome` per credential only |
+| Why didn't a credential's lookup resolve, per resolver? | The observer's `/stats` (`identity.by_resolver`, `no_resolver`, `other_kinds`), per pod | `credentials.outcome` per credential only |
 | Is the pipeline behind? | `ingest_files` (`loaded_at` null), `ingest_pods.last_ns` | Yes, with `sql` |
 | What did the sampler drop (cap, repeats)? | The observer's processor stats (`SchemaCapHit`, `SchemaShapeRepeat`) | No |
 | What does Envoy see that never reaches a row (TLS failures, resets, upstream 5xx)? | Envoy's admin counters | No |

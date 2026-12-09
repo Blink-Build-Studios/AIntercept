@@ -204,8 +204,9 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	// What's known of each credential (handoff §11U): the newest owner record's
 	// account, org and source (a failure never erases them), the newest
 	// record's status, each by time then value (as Credential.newerOwner and
-	// newerStatus), and the earliest record. Order-free, so a rebuild gives the
-	// same rows.
+	// newerStatus), and the earliest record; the token kind, the greatest
+	// recorded (a token's own, the same in every record that names one).
+	// Order-free, so a rebuild gives the same rows.
 	creds := &insert{table: "credentials"}
 	crs := r.Credentials
 	col(creds, crs, "key_hash", "text", func(c *Credential) string { return c.KeyHash })
@@ -231,6 +232,7 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(creds, crs, "host", "text", func(c *Credential) *string { return str(c.Host) })
 	col(creds, crs, "client", "text", func(c *Credential) *string { return str(c.Client) })
 	col(creds, crs, "service_account", "boolean", func(c *Credential) bool { return c.ServiceAccount })
+	col(creds, crs, "token_kind", "text", func(c *Credential) *string { return str(c.TokenKind) })
 	tuple := func(t string, cols ...string) string {
 		out := make([]string, len(cols))
 		for i, c := range cols {
@@ -262,7 +264,8 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 		set = append(set, fmt.Sprintf("%[2]s = CASE WHEN %[1]s THEN excluded.%[2]s ELSE credentials.%[2]s END", newerStatus, c))
 	}
 	creds.conflict = "ON CONFLICT (key_hash) DO UPDATE SET " + strings.Join(set, ", ") +
-		", verified_ns = greatest(credentials.verified_ns, excluded.verified_ns), first_ns = least(credentials.first_ns, excluded.first_ns)"
+		", verified_ns = greatest(credentials.verified_ns, excluded.verified_ns), first_ns = least(credentials.first_ns, excluded.first_ns)" +
+		", token_kind = greatest(credentials.token_kind, excluded.token_kind)"
 	stmts = append(stmts, creds)
 
 	// Every credential record, as its lookup log (handoff §11V): written once.

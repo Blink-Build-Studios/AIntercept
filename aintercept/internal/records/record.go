@@ -97,6 +97,9 @@ type Credential struct {
 	OrgName  string `parquet:"org_name,optional"`
 	// ServiceAccount: a key that belongs to a service, not a person (handoff §11V).
 	ServiceAccount bool `parquet:"service_account,optional"`
+	// TokenKind: the token's type marker, its leading non-secret segments
+	// ("sk-ant-admin01"; issue #159). "" in an observed owner's record.
+	TokenKind string `parquet:"token_kind,optional"`
 }
 
 // Verdict is one Interceptor verdict (events.Verdict), as the verdicts table

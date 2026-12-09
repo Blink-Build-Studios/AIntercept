@@ -2,10 +2,12 @@ package identity
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -320,5 +322,195 @@ func TestServiceAccountKeyIsNoLookup(t *testing.T) {
 	}
 	if got := rec.all(); len(got) != 2 || got[1].ServiceAccount {
 		t.Errorf("records %+v: a project key isn't a service account", got)
+	}
+}
+
+// today is the resolvers before issue #159: no catch-all for the sk-ant-
+// kinds without a resolver of their own. A credential of such a kind whose
+// lookup fails must be recorded exactly as these record it.
+func today() []Resolver {
+	var rs []Resolver
+	for _, r := range Resolvers(nil) {
+		if _, ok := r.(anthropicOther); !ok {
+			rs = append(rs, r)
+		}
+	}
+	return rs
+}
+
+// Any sk-ant- credential sent to api.anthropic.com is looked up (issue #159):
+// /v1/organizations/me, with the credential as x-api-key. One the provider
+// answers names its organization (org_only; its type stays other, its
+// token kind says what it is), which the Interceptor's identity and the org
+// gate then see.
+func TestOtherAnthropicKindIsLookedUp(t *testing.T) {
+	var asked []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if r.Header.Get("x-api-key") != otherTok || r.Header.Get("anthropic-version") == "" {
+			w.WriteHeader(401)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"org-9","type":"organization","name":"Key Org"}`))
+	}))
+	defer s.Close()
+	clk := &clock{t: time.Unix(1e9, 0)}
+	rec := &records{}
+	c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client(), Now: clk.now, Learned: rec.add})
+	hdrs := map[string]string{"x-api-key": otherTok, "user-agent": "anthropic-sdk-python/0.40.1", ":path": "/v1/messages"}
+	if p := c.Begin("kh-o", "sk-ant…0001", "api.anthropic.com", hdrs); p == nil || !p.Wait(2*time.Second) {
+		t.Fatal("no lookup, or it didn't end")
+	}
+	if len(asked) != 1 || asked[0] != "/v1/organizations/me" {
+		t.Errorf("asked %v", asked)
+	}
+	got := rec.all()
+	if len(got) != 1 {
+		t.Fatalf("records %+v", got)
+	}
+	want := outcome{How: "lookup", Outcome: "org_only", Type: "other", Provider: "anthropic", Host: "api.anthropic.com",
+		Client: "anthropic-sdk-python/0.40.1", Next: 24 * time.Hour, OrgID: "org-9", Org: "Key Org"}
+	if stated(got[0]) != want || got[0].TokenKind != "sk-ant-admin01" {
+		t.Errorf("record\n got %+v %q\nwant %+v sk-ant-admin01", stated(got[0]), got[0].TokenKind, want)
+	}
+	if id := c.Resolve(Call{KeyHash: "kh-o"}); id.OrgID != "org-9" || id.Source != SourceNone {
+		t.Errorf("identity %+v: want the org, no person", id)
+	}
+	if r := c.Stats().ByResolver["anthropic-other"]; r["ok"] != 1 || r["org_only"] != 1 {
+		t.Errorf("by resolver %v", c.Stats().ByResolver)
+	}
+	if nr := c.Stats().NoResolver; len(nr) != 0 {
+		t.Errorf("no resolver %+v: a credential looked up has one", nr)
+	}
+	b, _ := json.Marshal(append(rec.all(), Learned{}))
+	sb, _ := json.Marshal(c.Stats())
+	if strings.Contains(string(b)+string(sb), "FAKE") {
+		t.Errorf("a record or the stats hold the token: %s %s", b, sb)
+	}
+}
+
+// One whose lookup fails, however it fails, behaves exactly as it did before
+// it was looked up: its record is today's no_lookup (type other, no status,
+// no attempts, looked up again after NegativeTTL), it has no owner, it isn't
+// a failure in /stats, and its calls count under no_resolver.
+func TestOtherAnthropicKindFailingIsAsToday(t *testing.T) {
+	hdrs := map[string]string{"x-api-key": otherTok, "user-agent": "curl/8.7.1", ":path": "/v1/messages"}
+	// Today's record and stats, from the resolvers before the catch-all.
+	clk := &clock{t: time.Unix(1e9, 0)}
+	before := &records{}
+	old := New(Config{Lookup: true, Resolvers: today(), Now: clk.now, Learned: before.add})
+	for range 3 {
+		if old.Begin("kh-o", "sk-ant…0001", "api.anthropic.com", hdrs) != nil {
+			t.Fatal("today's resolvers looked it up")
+		}
+	}
+	if len(before.all()) != 1 {
+		t.Fatalf("today's records %+v", before.all())
+	}
+	wantRec := stated(before.all()[0])
+	wantNR := old.Stats().NoResolver
+
+	for name, serve := range map[string]http.HandlerFunc{
+		"401": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) },
+		"403": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(403) },
+		"challenge": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("cf-mitigated", "challenge")
+			w.WriteHeader(403)
+		},
+		"503":       func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) },
+		"bad shape": func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"error":"x"}`)) },
+		"timeout": func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * time.Second):
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Int32
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked.Add(1); serve(w, r) }))
+			defer s.Close()
+			clk := &clock{t: time.Unix(1e9, 0)}
+			rec := &records{}
+			c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client(), Timeout: 100 * time.Millisecond, Now: clk.now, Learned: rec.add})
+			if p := c.Begin("kh-o", "sk-ant…0001", "api.anthropic.com", hdrs); p == nil || !p.Wait(3*time.Second) {
+				t.Fatal("no lookup, or it didn't end")
+			}
+			for range 2 {
+				if c.Begin("kh-o", "sk-ant…0001", "api.anthropic.com", hdrs) != nil {
+					t.Fatal("looked up again within NegativeTTL")
+				}
+			}
+			got := rec.all()
+			if len(got) != 1 || stated(got[0]) != wantRec {
+				t.Fatalf("records %+v\nwant one: %+v", got, wantRec)
+			}
+			if got[0].TokenKind != "sk-ant-admin01" {
+				t.Errorf("token kind %q", got[0].TokenKind)
+			}
+			if _, ok := c.Get("kh-o"); ok {
+				t.Error("a credential whose lookup failed is known")
+			}
+			st := c.Stats()
+			if len(st.RecentFailures) != 0 {
+				t.Errorf("recent failures %+v: an unknown kind's refusal is expected, not a failure", st.RecentFailures)
+			}
+			if fmt.Sprint(st.NoResolver) != fmt.Sprint(wantNR) {
+				t.Errorf("no resolver\n got %+v\nwant %+v", st.NoResolver, wantNR)
+			}
+			// Tried again once NegativeTTL is over, as today's record says.
+			clk.add(time.Hour)
+			if p := c.Begin("kh-o", "sk-ant…0001", "api.anthropic.com", hdrs); p == nil || !p.Wait(3*time.Second) || asked.Load() != 2 {
+				t.Errorf("not looked up again after NegativeTTL (%d lookups)", asked.Load())
+			}
+		})
+	}
+}
+
+// With lookups off, or Anthropic's not looked up, such a credential is
+// today's other, never the catch-all resolver's name.
+func TestOtherAnthropicKindWithoutLookups(t *testing.T) {
+	hdrs := map[string]string{"x-api-key": otherTok}
+	for name, cfg := range map[string]Config{
+		"lookups off":             {Lookup: false},
+		"anthropic not looked up": {Lookup: true, Providers: []string{"openai"}},
+	} {
+		rec := &records{}
+		cfg.Learned = rec.add
+		if New(cfg).Begin("kh-o", "sk-ant…0001", "api.anthropic.com", hdrs) != nil {
+			t.Fatalf("%s: a lookup started", name)
+		}
+		if got := rec.all(); len(got) != 1 || got[0].Type != "other" || got[0].Outcome != "no_lookup" || got[0].TokenKind != "sk-ant-admin01" {
+			t.Errorf("%s: records %+v", name, got)
+		}
+	}
+}
+
+// Every record carries the token's kind, never more of the token.
+func TestRecordsCarryTheTokenKind(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
+	defer s.Close()
+	rec := &records{}
+	c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client(), Learned: rec.add})
+	for kh, h := range map[string]map[string]string{
+		"sk-ant-oat01": {"authorization": "Bearer " + oauthTok},
+		"sk-ant-api03": {"x-api-key": apiKey},
+		"sk-ant-si":    {"authorization": "Bearer sk-ant-si-FAKEworkerTOKEN01"},
+	} {
+		c.Begin(kh, "sk-ant…0001", "api.anthropic.com", h).Wait(2 * time.Second)
+	}
+	c.Begin("other", "AIzaFA…", "generativelanguage.googleapis.com", map[string]string{"x-goog-api-key": "AIzaFAKEgeminiKEY"})
+	got := rec.all()
+	if len(got) != 4 {
+		t.Fatalf("records %+v", got)
+	}
+	for _, l := range got {
+		if l.TokenKind != l.KeyHash {
+			t.Errorf("%s: token kind %q", l.KeyHash, l.TokenKind)
+		}
+	}
+	b, _ := json.Marshal(got)
+	if strings.Contains(string(b), "FAKE") {
+		t.Errorf("a record holds the token: %s", b)
 	}
 }

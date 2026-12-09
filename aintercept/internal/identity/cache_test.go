@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -431,5 +432,52 @@ func TestNoResolverCounted(t *testing.T) {
 	b, _ := json.Marshal(c.Stats())
 	if strings.Contains(string(b), "FAKEworker") || strings.Contains(string(b), "cse_FAKE") {
 		t.Errorf("stats hold the token or the request's ids: %s", b)
+	}
+}
+
+// Credentials of type other are counted by their token's kind, then outcome
+// (issue #159), so a new kind shows up in /stats whether or not its lookup
+// answers: each once per record (per pod, per cache entry), never per call.
+func TestOtherKindsCounted(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("x-api-key") != otherTok {
+			w.WriteHeader(401)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"org-1","type":"organization","name":"Example Co"}`))
+	}))
+	defer s.Close()
+	c := New(Config{Lookup: true, Origin: s.URL, Client: s.Client()})
+	for range 3 {
+		c.Begin("kh-a", "sk-ant…0001", "api.anthropic.com", map[string]string{"x-api-key": otherTok}).Wait(2 * time.Second)
+		c.Begin("kh-b", "sk-ant…0002", "api.anthropic.com", map[string]string{"x-api-key": "sk-ant-admin01-FAKEsecondOTHERkey0002"}).Wait(2 * time.Second)
+		c.Begin("kh-c", "sk-ant…0003", "api.anthropic.com", map[string]string{"x-api-key": "sk-ant-zz09-FAKEaNEWkindREFUSED0003"}).Wait(2 * time.Second)
+		c.Begin("kh-g", "AIzaFA…", "generativelanguage.googleapis.com", map[string]string{"x-goog-api-key": "AIzaFAKEgeminiKEY"})
+		c.Begin("kh-k", "sk-ant…0004", "api.anthropic.com", map[string]string{"x-api-key": apiKey}).Wait(2 * time.Second) // not other
+	}
+	want := map[string]map[string]uint64{
+		"sk-ant-admin01": {"org_only": 1, "no_lookup": 1},
+		"sk-ant-zz09":    {"no_lookup": 1},
+		"other":          {"no_lookup": 1},
+	}
+	got := c.Stats().OtherKinds
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("other kinds\n got %v\nwant %v", got, want)
+	}
+	b, _ := json.Marshal(c.Stats())
+	if !strings.Contains(string(b), `"other_kinds":{`) || strings.Contains(string(b), "FAKE") {
+		t.Errorf("stats: %s", b)
+	}
+}
+
+// The kinds counted are bounded: past maxNoResolver, a new kind isn't.
+func TestOtherKindsBounded(t *testing.T) {
+	c := New(Config{Lookup: false})
+	for i := range maxNoResolver + 10 {
+		tok := fmt.Sprintf("sk-ant-k%c%02d-FAKEboundedKINDS0000000", 'a'+i/100, i%100)
+		c.Begin("kh-"+strconv.Itoa(i), "", "api.anthropic.com", map[string]string{"x-api-key": tok})
+	}
+	if n := len(c.Stats().OtherKinds); n != maxNoResolver {
+		t.Errorf("%d kinds counted, want %d", n, maxNoResolver)
 	}
 }

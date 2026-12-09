@@ -87,7 +87,7 @@ func setupIdentity(ctx context.Context, cfg identityConfig, instanceID string, o
 			KeyHash: l.KeyHash, KeyHint: l.KeyHint, Credential: &events.Credential{AccountID: l.AccountID, Source: l.How,
 				Outcome: l.Outcome, HTTPStatus: l.HTTPStatus, Attempts: l.Attempts, NextNS: l.NextNS,
 				Type: l.Type, Provider: l.Provider, Host: l.Host, Client: l.Client, OrgID: l.OrgID, Org: l.Org,
-				ServiceAccount: l.ServiceAccount}}
+				ServiceAccount: l.ServiceAccount, TokenKind: l.TokenKind}}
 		if l.How == "lookup" && l.AccountID != "" { // an observed response's own row names the account already
 			e.Auth = &events.AuthIdentity{AccountID: l.AccountID, Email: l.Email, Name: l.Name, Org: l.Org, OrgID: l.OrgID}
 		}
