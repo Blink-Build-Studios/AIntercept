@@ -113,6 +113,32 @@ the pod:**
   reads it, and writes all its records in one transaction (§4), setting
   `loaded_at` in the same transaction. Each `calls` row gets its
   `(raw_key, raw_offset, raw_len)`.
+- **Attempts and quarantine:** the claim counts the attempt (`attempts`) and
+  sets a lease (`retry_at`, a minute) in its own transaction, before the file
+  is read, so an attempt that never finishes (its worker OOM-killed) still
+  counts. The load's transaction then holds the file's row, so no other worker
+  takes it while it runs. A failed attempt waits 30 seconds (`retry_at`) and
+  records why (`last_error`), so a bad file never holds up the others; a file
+  whose 5 attempts (`ingest.MaxAttempts`) have all failed or died is
+  quarantined (`quarantined_at`): no worker claims it again, `/lag` leaves it
+  out, and `/metrics` counts it (`aintercept_ingest_quarantined_files`), with
+  an `ALARM` log line. Only what the file itself causes counts: a file that
+  can't be read, a missing one, Postgres refusing its data (SQLSTATE classes
+  21, 22, 23 and 54: an index row too big), or an attempt that never finished.
+  Anything else is given back, so an outage (Postgres down or its disk full, a
+  failover, a timeout, the store failing, the worker stopping) never spends
+  the attempts of the files the workers touch meanwhile. Retention never
+  deletes a quarantined file's row (it would never be listed again). Once what
+  kept a file out is fixed, an operator requeues every quarantined file
+  (`ingest.RequeueSQL`):
+  `UPDATE ingest_files SET attempts = 0, retry_at = NULL, quarantined_at = NULL WHERE quarantined_at IS NOT NULL AND loaded_at IS NULL`.
+- **Memory per file:** a worker holds one file's records, never its rows: row
+  lines (bodies, in full mode) are skipped as they stream out of gzip, a
+  record line over 8 MiB (`records.MaxRawRecordBytes`) is passed over, and a
+  file whose records come to more than 128 MiB (`records.RawFileBudget`,
+  `WORKER_RAW_FILE_MB`: 16 times the 8 MiB an observer seals a file at) is
+  refused (and quarantined after its attempts), however small it was
+  compressed.
 - **Safe to repeat:** every write is a keyed upsert, so a file loaded twice
   (after a crash, or a rebuild) changes nothing.
 - **Rebuild:** clear `ingest_files` and the tables; the workers reload every
@@ -127,6 +153,32 @@ generated from Go state types. `aintercept/internal/pg/schema.sql` is the schema
 they build, to read.
 
 ### 3.1 `calls`: one row per HTTP call
+
+**Untrusted values.** Every string in a call comes from whoever sent the
+request, and Postgres refuses a btree entry over 2,704 bytes: one such value
+would roll back its whole raw file. So records are capped where they're built
+(`records.Clean`, in the observer) and again as a worker reads them
+(`records.ReadRawFile`), the same way both times, so rows made from one value
+still join:
+- **Ids** (session, prompt, call, request ids) over 512 bytes become
+  `sha256:<hex>` of themselves (`canon.CleanID`).
+- **Other text** (a claim, a header value, a message id) is cut at 512 bytes,
+  at a character's start (`canon.CapText`); the raw file keeps it whole. A
+  call's path and error and a verdict's reason, which run long in real traffic
+  (a page token in a query) and which no index or rollup key holds, are cut at
+  4 KiB instead (`canon.CapLongText`; pg's `TestLongTextIsNeverIndexed` keeps
+  them out of every index).
+- **Tool names** (the request's tool list, the tools a call used, a recorded
+  tool call's name) are cut at 128 bytes; a tool list keeps its first 1,000
+  names and 64 KiB (`canon.CleanToolList`, `CleanToolUses`).
+- **What a call did** (`detail`): each value a rollup keys by (a command, a
+  file, a subagent type; a tool call's id) is capped as above; its text is kept
+  as the observer cut it (`canon.CleanDetail`).
+
+The caps leave room for the widest key a value reaches: `step_keys`' run index
+(a prompt id, a session id, a call id and a command) and
+`session_minute_keys`' MCP tool key (a server and a tool as JSON text, up to six
+times longer escaped, beside a session id) are each about 2.1 KB at most.
 
 | Column | Notes |
 |---|---|
@@ -227,7 +279,7 @@ unchanged until the pages are redrawn):
 | `account_devices` | (account, device): agent, version, first/last ns, from its visible calls | Same |
 | `session_edges` | (child session, parent session) | Insert if absent |
 | `ingest_pods` | one per observer pod: `last_ns` (its newest record) | Upsert per file |
-| `ingest_files` | one per raw file: key, listed, loaded | §2.2 |
+| `ingest_files` | one per raw file: key, listed, loaded; its attempts, lease or wait (`retry_at`), last error and when it was quarantined | §2.2 |
 | `goose_db_version` | one per migration applied (goose's) | Migrations (§3.4) |
 | `schema_version` | v0.6.2's schema hash, from before migrations: v0.6.2's API read it, so its pods stayed ready through the upgrade. Migration 0002 drops it | Nothing |
 
@@ -413,7 +465,8 @@ Friction is the wire's now (handoff §11S): a turn's interrupt (its `prompts` ro
 status, or none once ended: `failed` key rows per minute, and `steps.failed` for a turn's).
 
 **What the wire carries (handoff §11S).** Each call names its request's tool list by hash (`calls.tools_list`);
-the list itself is a `tool_lists` row, written once by ingest (a session sends a few lists). `session_minute_keys`
+the list itself is a `tool_lists` row, written once by ingest (a session sends a few lists) with the newest call that
+carried it (`last_ns`, moved at most hourly), capped as §3.1 says. `session_minute_keys`
 adds, per minute and from that minute's calls alone: `offer` and `offer_main` (the lists its visible calls and its
 main thread's carried, by hash), `failed`, `compaction`, `subagent` (by agent id) and `recorded` (a call kept its
 content). A range's tools offered are its distinct lists (a few key rows per hour) and those few `tool_lists` rows;
@@ -455,8 +508,11 @@ runs it at a time.
   time, and their rollup rows (a credential day once the whole day is before
   the cut; a credential once its newest record is); the prompts, sessions,
   account-days and credential days that began before the cut are marked dirty
-  and recomputed from what's left. Raw files expire by an S3 lifecycle rule
-  on `raw/`.
+  and recomputed from what's left. A tool list goes once the newest call that
+  carried it is an hour before the cut (`tool_lists (last_ns)`: no call is
+  read), and a raw file's `ingest_files` row once it was loaded before the cut
+  (a quarantined one's stays for an operator). Raw files expire by an S3 lifecycle rule on
+  `raw/`.
 - **Chatter retention** (hourly, after retention; off unless
   `retention.chatterDays` > 0): a client's calls on the `chatterKinds`
   channels (by default analytics, session, config, catalog, metrics, flags,
@@ -497,8 +553,9 @@ runs it at a time.
   - *Space:* Postgres reuses what the deletes free; the files don't shrink
     without `VACUUM FULL` or `pg_repack`.
 
-`/lag` is the age of the oldest unloaded file or dirty row, whichever is
-older. KEDA scales `worker` on it.
+`/lag` is the age of the oldest unloaded file (quarantined ones left out:
+more workers can't load them) or dirty row, whichever is older. KEDA scales
+`worker` on it.
 
 ### 5.6 Work (handoff §11R)
 

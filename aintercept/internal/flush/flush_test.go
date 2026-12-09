@@ -221,6 +221,26 @@ func TestToolListIsStoredOnceByHash(t *testing.T) {
 	}
 }
 
+// Two lists whose hashes collide (64 bits: a pair crafted to) in one flush
+// don't roll it back (an upsert can't touch a row twice): the first is kept.
+func TestCollidingToolListsDoNotRollBackTheFlush(t *testing.T) {
+	db := fresh(t)
+	defer func() { listHash = ToolListHash }()
+	listHash = func(string) string { return "collides" }
+	a, b := end("a", "s", t0, t0+5), end("b", "s", t0+10, t0+15)
+	a.Call.ToolsOffered, b.Call.ToolsOffered = `["Read"]`, `["Bash"]`
+	write(t, db, a, b)
+	var names string
+	var calls int
+	if err := db.QueryRow(ctx(t), `SELECT (SELECT names::text FROM tool_lists WHERE hash = 'collides'),
+		(SELECT count(*) FROM calls WHERE tools_list = 'collides')`).Scan(&names, &calls); err != nil {
+		t.Fatal(err)
+	}
+	if names != `["Bash"]` || calls != 2 {
+		t.Errorf("list %s, calls naming it %d; want the first list in order, both calls", names, calls)
+	}
+}
+
 func TestSweptCallTakesItsRealEnd(t *testing.T) {
 	db := fresh(t)
 	write(t, db, start("a", "s", t0))

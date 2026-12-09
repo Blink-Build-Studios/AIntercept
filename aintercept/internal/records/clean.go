@@ -21,10 +21,22 @@ func idColumn(col string) bool {
 	return false
 }
 
-// Clean sanitizes a record in place (canon.CleanText, CleanJSON and CleanID):
-// no string it holds has a NUL, no *_json column a NUL escape, and no id is
-// over canon.MaxIDBytes. Every string field is covered, nested ones included,
-// so a field added later is too. Idempotent; clean records are unchanged.
+// longText is whether a column is text no index or rollup key holds that runs
+// long in real traffic, capped at canon.MaxLongTextBytes rather than
+// MaxTextBytes: a call's path and error, a verdict's reason.
+func longText(col string) bool { return col == "path" || col == "error" || col == "reason" }
+
+// Clean sanitizes a record in place (canon.CleanID, CapText, CleanJSON and
+// the tool and detail cleaners): no string it holds has a NUL, no *_json
+// column a NUL escape, no id is over canon.MaxIDBytes (a longer one is
+// hashed), no other text over canon.MaxTextBytes (MaxLongTextBytes for the
+// longText columns; a longer one is cut), and
+// the tool lists, tool uses and detail are held to their caps. Every string
+// field is covered, nested ones included, so a field added later is too; the
+// same column is cleaned the same way in every record, so rows derived from
+// one value still join. Idempotent; clean records are unchanged. The observer
+// cleans each record it builds, and a worker each record it reads
+// (ReadRawFile), so a raw file written without a cap loads as one with it.
 func Clean(r *Record) {
 	cleanValue(reflect.ValueOf(r).Elem())
 }
@@ -51,10 +63,18 @@ func planOf(t reflect.Type) []fieldPlan {
 			continue
 		}
 		col, _, _ := strings.Cut(f.Tag.Get("parquet"), ",")
-		c := canon.CleanText
+		c := canon.CapText
 		switch {
 		case idColumn(col):
 			c = canon.CleanID
+		case longText(col):
+			c = canon.CapLongText
+		case col == "tools_offered":
+			c = func(s string) string { return canon.CleanToolList(canon.CleanJSON(s)) }
+		case col == "tool_uses_json":
+			c = func(s string) string { return canon.CleanToolUses(canon.CleanJSON(s)) }
+		case col == "detail_json":
+			c = func(s string) string { return canon.CleanDetail(canon.CleanJSON(s)) }
 		case strings.HasSuffix(col, "_json"):
 			c = canon.CleanJSON
 		}

@@ -652,10 +652,18 @@ CREATE INDEX ON counted_calls (key_hash, day_ns);
 CREATE TABLE ingest_files (
     key text PRIMARY KEY,
     listed_at timestamptz,
-    loaded_at timestamptz
+    loaded_at timestamptz,
+    -- Its attempts (§2.2): each claim counts one before the file is read; after MaxAttempts it's
+    -- quarantined until an operator requeues it.
+    attempts integer NOT NULL DEFAULT 0,
+    retry_at timestamptz,
+    quarantined_at timestamptz,
+    last_error text
 );
--- The files still to load: what a worker claims from, oldest first, and /lag.
-CREATE INDEX ON ingest_files (key) WHERE loaded_at IS NULL;
+-- The files still to load, not quarantined: what a worker claims from, oldest first, and /lag.
+CREATE INDEX ON ingest_files (key) WHERE loaded_at IS NULL AND quarantined_at IS NULL;
+-- The quarantined files: /metrics (retention keeps them for an operator).
+CREATE INDEX ON ingest_files (quarantined_at) WHERE quarantined_at IS NOT NULL;
 
 -- §6.3, §6.4 The person pages, the directory and /status. A person is an email group, resolved at read
 -- from accounts by lower(email); unattributed is the sessions with a visible call and no account; the
@@ -676,11 +684,15 @@ CREATE INDEX ON calls (start_ns) WHERE detail IS NOT NULL AND kind = 'model';
 -- The tool lists requests carried (handoff §11S, "offered vs used"), each once: its tools' names,
 -- sorted and distinct, by the hash calls.tools_list names it by. A session sends a few lists (the
 -- main thread's, a subagent's, one more when an MCP server connects), so a range's offered tools
--- are its distinct lists (session_minute_keys `offer`) and these few rows. Written by ingest.
+-- are its distinct lists (session_minute_keys `offer`) and these few rows. Written by ingest, at
+-- most 1,000 names of at most 128 bytes, 64 KiB in all (canon.CleanToolList).
 CREATE TABLE tool_lists (
     hash text PRIMARY KEY,
-    names jsonb NOT NULL
+    names jsonb NOT NULL,
+    last_ns bigint NOT NULL
 );
+-- Retention (§5.5): the lists no retained call carries, without reading calls.
+CREATE INDEX ON tool_lists (last_ns);
 
 -- Interceptor verdicts (docs/INTERCEPTOR_V2.md, "What's recorded"): one row per verdict a call's
 -- Interceptor returned (every answer other than a plain accept, and each error), keyed by its call
@@ -805,11 +817,13 @@ COMMENT ON TABLE counted_calls IS
     'file''s count per endpoint, credential and UTC day. A credential''s day is the sum of its rows. '
     'Indexed by (key_hash, day_ns).';
 COMMENT ON TABLE ingest_files IS
-    'Bookkeeping: the raw files ingest listed, and when a worker loaded each. loaded_at NULL is still '
-    'to load (indexed).';
+    'Bookkeeping: the raw files ingest listed, when a worker loaded each, and its attempts. loaded_at '
+    'NULL and quarantined_at NULL is still to load (indexed); quarantined_at set is given up on after '
+    'its attempts, until an operator requeues it (last_error says why).';
 COMMENT ON TABLE tool_lists IS
-    'Facts: each tool list a request carried, once: its tools'' names, sorted and distinct, by the '
-    'hash calls.tools_list names it by.';
+    'Facts: each tool list a request carried, once: its tools'' names, sorted and distinct (at most '
+    '1,000 names of 128 bytes, 64 KiB in all), by the hash calls.tools_list names it by. Retention '
+    'deletes a list once no retained call carries it (last_ns, indexed).';
 COMMENT ON TABLE verdicts IS
     'Facts: one row per Interceptor verdict on a call other than a plain accept (and each error), by '
     'its call and record sequence number (docs/INTERCEPTOR_V2.md).';
@@ -1348,3 +1362,16 @@ COMMENT ON COLUMN cred_days.first_ns IS
     'The day''s first call (Unix ns).';
 COMMENT ON COLUMN cred_days.last_ns IS
     'The day''s last call (Unix ns).';
+COMMENT ON COLUMN ingest_files.attempts IS
+    'Times a worker has claimed the file to load it, each counted before it read the file; one that '
+    'failed for a reason not the file''s own (an outage, a stop) is given back.';
+COMMENT ON COLUMN ingest_files.retry_at IS
+    'No worker claims the file before this: a live attempt''s lease, or the wait after a failed one.';
+COMMENT ON COLUMN ingest_files.quarantined_at IS
+    'When the file was quarantined after its attempts: never tried again until an operator requeues '
+    'it (NULL: not quarantined).';
+COMMENT ON COLUMN ingest_files.last_error IS
+    'Why the file''s last failed attempt failed (its first 512 bytes); NULL if none has.';
+COMMENT ON COLUMN tool_lists.last_ns IS
+    'The newest call that carried the list (its start, else its end; Unix ns), moved forward at most '
+    'once an hour: retention deletes the list once this is an hour before its cut.';

@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"sort"
@@ -14,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 )
 
@@ -217,5 +220,84 @@ func TestRawCredentialRecordFromBeforeOutcomesReads(t *testing.T) {
 	want := Credential{KeyHash: "kh-9", KeyHint: "sk-ant…0009", AccountID: "acct-9", Source: "lookup", NS: 1794477600000000000}
 	if len(rs) != 1 || rs[0].Credential == nil || *rs[0].Credential != want {
 		t.Errorf("records %+v, want one with %+v", rs, want)
+	}
+}
+
+// recordLine is r as a raw file's record line, uncleaned (as an older observer,
+// or one without the caps, wrote it).
+func recordLine(t *testing.T, r Record) []byte {
+	t.Helper()
+	l, err := json.Marshal(rawRecord{Record: &r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+// A worker cleans each record it reads (docs/PIPELINE.md §3.1): a raw file
+// written without the caps loads the same values one written with them would.
+func TestReadRawFileCleansRecords(t *testing.T) {
+	long := strings.Repeat("v", 5000)
+	tools := make([]string, 3000)
+	for i := range tools {
+		tools[i] = fmt.Sprintf("%05d_%s", i, strings.Repeat("t", 300))
+	}
+	c := &canon.Request{CallID: "c1", CorrelationID: "c1", SessionID: "s1", PersonID: long, PreviousMessageID: long,
+		UserAgent: "ua\x00" + long, ToolsOffered: canon.Marshal(tools)}
+	rs, _, err := ReadRawFile(rawMember([][]byte{recordLine(t, Record{Kind: KindCallEnd, CallID: "c1", Call: c})}))
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("%d records, %v", len(rs), err)
+	}
+	checkClean(t, rs)
+	got := rs[0].Call
+	if got.PersonID != canon.CapText(long) || got.PreviousMessageID != canon.CapText(long) || got.SessionID != "s1" ||
+		got.ToolsOffered != canon.CleanToolList(c.ToolsOffered) {
+		t.Errorf("account %d bytes, previous message %d bytes, tool list %d bytes", len(got.PersonID), len(got.PreviousMessageID), len(got.ToolsOffered))
+	}
+}
+
+// One record too big to hold (over MaxRawRecordBytes) is passed over, not
+// read: the file's other records load, and a row line of any size (a body in
+// full mode) is never held either (item 2 of #155: memory per file is bounded).
+func TestReadRawFileSkipsARecordTooBigToHold(t *testing.T) {
+	huge := recordLine(t, Record{Kind: KindCallEnd, CallID: "huge", Call: &canon.Request{CallID: "huge",
+		ToolsOffered: strings.Repeat("x", MaxRawRecordBytes)}})
+	row := []byte(`{"phase":"complete","body":"` + strings.Repeat("b", 2*MaxRawRecordBytes) + `"}`)
+	ok := func(id string) []byte {
+		return recordLine(t, Record{Kind: KindCallEnd, CallID: id, Call: &canon.Request{CallID: id, CorrelationID: id}})
+	}
+	file := append(rawMember([][]byte{ok("a"), huge, ok("b"), row}), rawMember([][]byte{ok("c")})...)
+	rs, ranges, err := ReadRawFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range rs {
+		ids = append(ids, r.CallID)
+	}
+	if strings.Join(ids, ",") != "a,b,c" {
+		t.Errorf("records %v, want a, b and c", ids)
+	}
+	if len(ranges) != 2 || ranges[0].CallID != "a" || ranges[1].CallID != "b" || ranges[0].Offset != 0 {
+		t.Errorf("ranges %+v: want a's and b's, the first member's", ranges)
+	}
+}
+
+// A file whose records come to more than RawFileBudget is refused whole
+// (ErrRawFileTooBig): the worker's memory stays bounded however a file
+// decompresses, and the file is quarantined after its attempts (ingest).
+func TestReadRawFileRefusesAFileOverItsBudget(t *testing.T) {
+	defer func(b int) { RawFileBudget = b }(RawFileBudget)
+	RawFileBudget = 1 << 20
+	var lines [][]byte
+	for i := 0; i < 200; i++ {
+		lines = append(lines, recordLine(t, Record{Kind: KindCallEnd, CallID: fmt.Sprint(i),
+			Call: &canon.Request{CallID: fmt.Sprint(i), UserAgent: strings.Repeat("u", 500), DetailJSON: `"` + strings.Repeat("d", 8000) + `"`}}))
+	}
+	if _, _, err := ReadRawFile(rawMember(lines)); !errors.Is(err, ErrRawFileTooBig) {
+		t.Fatalf("err %v, want ErrRawFileTooBig", err)
+	}
+	if rs, _, err := ReadRawFile(rawMember(lines[:50])); err != nil || len(rs) != 50 {
+		t.Fatalf("under the budget: %d records, %v", len(rs), err)
 	}
 }

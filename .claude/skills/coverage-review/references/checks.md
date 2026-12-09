@@ -162,7 +162,7 @@ Known places to look first:
 | Question | Where the data is | Over MCP today |
 |---|---|---|
 | Why didn't a credential's lookup resolve, per resolver? | The observer's `/stats` (`identity.by_resolver`, `no_resolver`, `other_kinds`), per pod | `credentials.outcome` per credential only |
-| Is the pipeline behind? | `ingest_files` (`loaded_at` null), `ingest_pods.last_ns` | Yes, with `sql` |
+| Is the pipeline behind? | `ingest_files` (`loaded_at` null; `quarantined_at` set: given up on, `last_error` says why), `ingest_pods.last_ns` | Yes, with `sql` |
 | What did the sampler drop (cap, repeats)? | The observer's processor stats (`SchemaCapHit`, `SchemaShapeRepeat`) | No |
 | What does Envoy see that never reaches a row (TLS failures, resets, upstream 5xx)? | Envoy's admin counters | No |
 | What's in a response over the observer's buffer (512 KiB)? | Nowhere: the sample and the raw record are cut | No (not kept) |

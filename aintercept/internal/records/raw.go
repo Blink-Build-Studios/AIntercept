@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -122,43 +123,74 @@ type RawRange struct {
 	Offset, Len int64
 }
 
-// ReadRawFile reads a raw file: its records, in order, and the byte range of
-// each completed call's member (one with rows: its call_end and
-// ws_connection records name the call).
+// A worker holds one raw file's records at a time (docs/PIPELINE.md §2.2),
+// never its rows: a record line over MaxRawRecordBytes is passed over unread,
+// and a file whose records come to more than RawFileBudget is refused
+// (ErrRawFileTooBig), however small it was compressed. Rows (bodies in full
+// mode) are skipped as they stream past. The budget is 16 times the 8 MiB an
+// observer seals a file at (each member is compressed alone, records about 3
+// to 10 times), so only a file that decompresses like a bomb reaches it; the
+// worker can set it (WORKER_RAW_FILE_MB).
+var (
+	MaxRawRecordBytes = 8 << 20
+	RawFileBudget     = 128 << 20
+)
+
+// ErrRawFileTooBig is a raw file whose records are over RawFileBudget.
+var ErrRawFileTooBig = errors.New("raw: the file's records are over the worker's budget")
+
+// ReadRawFile reads a raw file: its records, in order, each cleaned (Clean),
+// and the byte range of each completed call's member (one with rows: its
+// call_end and ws_connection records name the call). A record too big to hold
+// is passed over (its call has no range), and a file over the budget is
+// refused (ErrRawFileTooBig).
 func ReadRawFile(b []byte) ([]Record, []RawRange, error) {
 	var (
 		recs   []Record
 		ranges []RawRange
 		zr     gzip.Reader
+		held   int
 	)
 	br := bytes.NewReader(b) // an io.ByteReader: gzip reads no further than each member
+	lr := bufio.NewReaderSize(nil, 64<<10)
+	var line []byte
 	for br.Len() > 0 {
 		off := br.Size() - int64(br.Len())
 		if err := zr.Reset(br); err != nil {
 			return nil, nil, fmt.Errorf("raw: member at %d: %w", off, err)
 		}
 		zr.Multistream(false)
+		lr.Reset(&zr)
 		var ends []string
 		rows := 0
-		sc := bufio.NewScanner(&zr)
-		sc.Buffer(make([]byte, 64<<10), 256<<20)
-		for sc.Scan() {
-			l := sc.Bytes()
+		for {
+			l, kept, err := readLine(lr, line[:0])
+			if err != nil {
+				return nil, nil, fmt.Errorf("raw: member at %d: %w", off, err)
+			}
+			line = l
+			if !kept {
+				break // the member's end
+			}
 			if !IsRawRecordLine(l) {
 				rows++
 				continue
+			}
+			if len(l) > MaxRawRecordBytes {
+				continue // too big to hold: passed over
+			}
+			if held += len(l); held > RawFileBudget {
+				return nil, nil, fmt.Errorf("%w (%d bytes of records by member at %d)", ErrRawFileTooBig, held, off)
 			}
 			var rl rawRecord
 			if err := json.Unmarshal(l, &rl); err != nil || rl.Record == nil {
 				return nil, nil, fmt.Errorf("raw: a record at %d: %v", off, err)
 			}
+			Clean(rl.Record)
 			if k := rl.Record.Kind; k == KindCallEnd || k == KindWSConnection {
 				ends = append(ends, rl.Record.CallID)
 			}
 			recs = append(recs, *rl.Record)
-		}
-		if err := sc.Err(); err != nil {
-			return nil, nil, fmt.Errorf("raw: member at %d: %w", off, err)
 		}
 		n := br.Size() - int64(br.Len()) - off
 		if rows > 0 {
@@ -172,4 +204,40 @@ func ReadRawFile(b []byte) ([]Record, []RawRange, error) {
 		}
 	}
 	return recs, ranges, nil
+}
+
+// readLine reads r's next line (without its newline) into buf, as a
+// bufio.Scanner splits lines. A record line is read whole up to
+// MaxRawRecordBytes and one longer only up to its prefix; any other line, a
+// row, only up to whether it's a record (each skipped as it streams past). ok
+// is false at the end.
+func readLine(r *bufio.Reader, buf []byte) (line []byte, ok bool, err error) {
+	keep := true
+	for first := true; ; first = false {
+		chunk, err := r.ReadSlice('\n')
+		if first && err == io.EOF && len(chunk) == 0 {
+			return buf, false, nil
+		}
+		if first {
+			keep = IsRawRecordLine(chunk) // the buffer holds far more than the prefix
+		}
+		if keep {
+			buf = append(buf, chunk...)
+			if len(buf) > MaxRawRecordBytes+1 {
+				buf, keep = buf[:MaxRawRecordBytes+1], false // long enough to know it's too long
+			}
+		} else if len(buf) < len(rawRecordPrefix) {
+			buf = append(buf, chunk[:min(len(chunk), len(rawRecordPrefix)-len(buf))]...) // enough to know it's a row
+		}
+		switch err {
+		case bufio.ErrBufferFull:
+			continue
+		case nil:
+			return bytes.TrimSuffix(bytes.TrimSuffix(buf, []byte{'\n'}), []byte{'\r'}), true, nil
+		case io.EOF:
+			return buf, true, nil
+		default:
+			return buf, false, err
+		}
+	}
 }

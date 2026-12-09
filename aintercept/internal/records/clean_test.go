@@ -11,9 +11,10 @@ import (
 )
 
 // Hostile input (docs/PIPELINE.md §3.1): records are built with no NUL in any
-// string and no client-controlled id over 512 bytes, so the state, the oracle
+// string, no client-controlled id over 512 bytes (longer ones are hashed) and
+// no other text over 512 bytes (longer ones are cut), so the state, the oracle
 // and the API all see the same sanitized values and no row can wedge a key in
-// Postgres.
+// Postgres. Records are cleaned again as a worker reads them from a raw file.
 
 // idColumns are the client-controlled ids canon caps: session, request, call,
 // event and prompt ids, by column.
@@ -55,6 +56,18 @@ func checkClean(t *testing.T, rs []Record) {
 			if idColumns[col] && len(s) > canon.MaxIDBytes {
 				t.Errorf("%s record: %s is %d bytes", r.Kind, col, len(s))
 			}
+			switch {
+			case col == "tools_offered":
+				if len(s) > canon.MaxToolListBytes {
+					t.Errorf("%s record: its tool list is %d bytes", r.Kind, len(s))
+				}
+			case col == "path" || col == "error" || col == "reason":
+				if len(s) > canon.MaxLongTextBytes {
+					t.Errorf("%s record: %s is %d bytes", r.Kind, col, len(s))
+				}
+			case !strings.HasSuffix(col, "_json") && len(s) > canon.MaxTextBytes:
+				t.Errorf("%s record: %s is %d bytes", r.Kind, col, len(s))
+			}
 			if strings.HasSuffix(col, "_json") && strings.Contains(s, `\u0000`) {
 				t.Errorf("%s record: %s holds a NUL escape: %q", r.Kind, col, s[:min(len(s), 40)])
 			}
@@ -66,7 +79,7 @@ func TestEveryStringFieldIsCleaned(t *testing.T) {
 	// Every string field of a record, set to NUL and over the cap: whatever field
 	// is added later is cleaned too.
 	var r Record
-	r.Call, r.Event, r.Account = &canon.Request{}, &canon.Event{}, &Account{}
+	r.Call, r.Event, r.Account, r.Credential = &canon.Request{}, &canon.Event{}, &Account{}, &Credential{}
 	long := "a\x00" + strings.Repeat("b", 5000)
 	var fill func(v reflect.Value)
 	fill = func(v reflect.Value) {
@@ -92,8 +105,14 @@ func TestEveryStringFieldIsCleaned(t *testing.T) {
 	if r.Call.ClientJSON != `{"a":"\ufffd"}` {
 		t.Errorf("client_json = %q", r.Call.ClientJSON)
 	}
-	if r.Call.Path != strings.Replace(long, "\x00", "\uFFFD", 1) {
-		t.Errorf("a long value that isn't an id keeps its length: path is %d bytes", len(r.Call.Path))
+	if r.Call.UserAgent != canon.CapText(long) || !strings.HasPrefix(r.Call.UserAgent, "a\uFFFDbbb") {
+		t.Errorf("a long value that isn't an id is cut at the cap: user agent is %d bytes", len(r.Call.UserAgent))
+	}
+	if r.Call.Path != canon.CapLongText(long) || len(r.Call.Path) != canon.MaxLongTextBytes {
+		t.Errorf("a path (never indexed) keeps up to %d bytes: %d bytes", canon.MaxLongTextBytes, len(r.Call.Path))
+	}
+	if r.Call.PersonID != r.Account.AccountID || r.Account.AccountID != r.Credential.AccountID {
+		t.Errorf("the same account id cleaned three ways: %d, %d, %d bytes", len(r.Call.PersonID), len(r.Account.AccountID), len(r.Credential.AccountID))
 	}
 	if !strings.HasPrefix(r.Call.SessionID, "sha256:") || r.Call.SessionID != r.Event.SessionID {
 		t.Errorf("session ids: %q and %q", r.Call.SessionID, r.Event.SessionID)

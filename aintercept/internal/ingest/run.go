@@ -19,6 +19,7 @@ import (
 
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/pg"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/process"
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/refresh"
 )
 
@@ -41,6 +42,10 @@ import (
 //	                       WORKER_RETENTION_DAYS)
 //	WORKER_RETENTION_CHATTER_KINDS  the channels that are chatter, comma separated
 //	                       (default refresh.DefaultChatterKinds; never model)
+//	WORKER_RAW_FILE_MB     the most a raw file's records may decode to, per file
+//	                       loaded at once (default 128; records.RawFileBudget):
+//	                       a file over it is refused, and quarantined after its
+//	                       attempts
 //	WORKER_SCHEMA_RESET    a database the migrations can't reach (from before
 //	                       them, at another schema than v0.6.2's) is reset, and
 //	                       every fact reloads from the raw files (default true;
@@ -63,6 +68,7 @@ func Run() {
 		fail("store", err)
 	}
 	loaders, refreshers := envInt("WORKER_LOADERS", 2), envInt("WORKER_REFRESHERS", 2)
+	records.RawFileBudget = envInt("WORKER_RAW_FILE_MB", records.RawFileBudget>>20) << 20
 	db, err := pg.Open(ctx, dsn, int32(loaders+refreshers+2))
 	if err != nil {
 		fail("Postgres", err)
@@ -155,17 +161,13 @@ func Loop(ctx context.Context, db *pgxpool.Pool, store process.Store, prefix str
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				var failed []string
 				for ctx.Err() == nil {
-					key, err := Load(ctx, db, store, failed)
+					key, err := Load(ctx, db, store)
 					if err != nil && ctx.Err() == nil {
-						slog.Warn("ALARM worker: load failed; retried next pass", "key", key, "err", err)
+						slog.Warn("ALARM worker: load failed; tried again after a wait, up to its attempts", "key", key, "err", err)
 					}
 					if key == "" {
 						return
-					}
-					if err != nil {
-						failed = append(failed, key)
 					}
 				}
 			}()
@@ -185,8 +187,9 @@ func Loop(ctx context.Context, db *pgxpool.Pool, store process.Store, prefix str
 }
 
 // Handler serves /healthz, /lag ({"oldest_unloaded_seconds": s}: the oldest
-// unloaded file or dirty rollup row) and /metrics. With Postgres unreachable
-// /lag errors, and KEDA holds the count.
+// unloaded file or dirty rollup row, quarantined files left out) and /metrics
+// (the lag, and how many raw files are quarantined). With Postgres
+// unreachable /lag errors, and KEDA holds the count.
 func Handler(db *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte("ok\n")) })
@@ -205,8 +208,14 @@ func Handler(db *pgxpool.Pool) http.Handler {
 			http.Error(rw, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
+		q, err := Quarantined(r.Context(), db)
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
 		rw.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		fmt.Fprintf(rw, "# TYPE aintercept_ingest_lag_seconds gauge\naintercept_ingest_lag_seconds %g\n", lag.Seconds())
+		fmt.Fprintf(rw, "# TYPE aintercept_ingest_quarantined_files gauge\naintercept_ingest_quarantined_files %d\n", q)
 	})
 	return mux
 }

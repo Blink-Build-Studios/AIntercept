@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/flush"
 )
 
 // HousekeepingLock is the housekeeping's advisory lock (§5.5): "aintercept"
@@ -73,7 +75,12 @@ func Sweep(ctx context.Context, db *pgxpool.Pool) (int64, error) {
 // rollups by theirs. The cutoff is a whole hour, so a rollup row goes exactly
 // when all its facts have. A credential goes when its newest record, an
 // owner's or an attempt's, is before the cutoff; the other identity rows (accounts, sessions' accounts and
-// credentials, devices, parents) are a handful per person and stay.
+// credentials, devices, parents) are a handful per person and stay. A tool
+// list goes when the newest call that carried it is before the cutoff (its
+// last_ns, which lags by up to flush.ToolListEvery: so that much before), by
+// its index: no call is read. A raw file's row goes once it was loaded
+// before the cutoff; a quarantined one's stays for an operator (it would
+// never be listed again).
 var retained = []struct{ table, old string }{
 	{"calls", "start_ns < $1"},
 	{"calls", "start_ns IS NULL AND end_ns < $1"},
@@ -89,6 +96,7 @@ var retained = []struct{ table, old string }{
 	{"credentials", "greatest(verified_ns, last_attempt_ns) < $1"},
 	{"credential_lookups", "ns < $1"},
 	{"ingest_files", "loaded_at < to_timestamp($1::bigint / 1e9)"},
+	{"tool_lists", fmt.Sprintf("last_ns < $1 - %d", flush.ToolListEvery.Nanoseconds())},
 }
 
 // Retain deletes the facts older than days before now (from the start of
@@ -279,11 +287,12 @@ func (h *Housekeeper) Run(ctx context.Context, db *pgxpool.Pool) error {
 }
 
 // Lag is the age of the oldest unloaded file or dirty row of Kinds, whichever
-// is older (0: none): what KEDA scales the workers on (§5.5).
+// is older (0: none): what KEDA scales the workers on (§5.5). A quarantined
+// file is left out: it waits on an operator, and more workers can't help it.
 func Lag(ctx context.Context, db *pgxpool.Pool) (time.Duration, error) {
 	var secs float64
 	err := db.QueryRow(ctx, `SELECT greatest(0,
-		(SELECT extract(epoch FROM now() - min(listed_at)) FROM ingest_files WHERE loaded_at IS NULL),
+		(SELECT extract(epoch FROM now() - min(listed_at)) FROM ingest_files WHERE loaded_at IS NULL AND quarantined_at IS NULL),
 		(SELECT extract(epoch FROM now() - min(since)) FROM dirty WHERE kind = ANY($1)))::float8`, Kinds).Scan(&secs)
 	if err != nil {
 		return 0, err

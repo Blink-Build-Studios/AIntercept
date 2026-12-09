@@ -359,6 +359,14 @@ raw file, so it keeps nothing, and an HPA on CPU sets its replica count
   "All" in the UI is that window. The raw files (`<prefix>/raw/`) aren't the
   workers' to delete: a bucket **lifecycle rule** on `<prefix>/raw/` expires
   them (`deploy/terraform`: `raw_retention_days`, 15 by default, to match).
+- **Raw files that won't load** (docs/PIPELINE.md §2.2): a raw file whose 5 attempts all failed, or whose
+  workers died loading it, is quarantined: no worker tries it again and `/lag` leaves it out, so the
+  workers scale back down. Watch `aintercept_ingest_quarantined_files` on the workers' `/metrics` (and
+  their `ALARM` log lines); `ingest_files.last_error` says why. Once the cause is fixed (a new release,
+  say), requeue them with the SQL in docs/PIPELINE.md §2.2, or delete their rows to give up on them
+  (retention keeps them). An outage doesn't quarantine files: only failures the file itself causes
+  count. A file whose records decode to over 128 MiB is refused; raise `worker.rawFileMB` to load
+  one you trust, then requeue it.
 - **Chatter retention** (`retention.chatterDays`, `retention.chatterKinds`, docs/PIPELINE.md §5.5): off by
   default. Set, a client's telemetry, session pings, settings and catalog calls (most of `calls`' rows)
   leave Postgres after `chatterDays` instead of `days`, their counts kept; the request log lists only
