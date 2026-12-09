@@ -57,6 +57,14 @@ SUMMARY_BYTES = 4 * 1024 * 1024  # one observer summary's size (more: skipped, a
 LIST_PAGES = 10  # key listings per hour observer_stats reads (1,000 keys each)
 ENVOY_STAT_CAP = 5000  # Envoy stats envoy_stats returns across pods (more: truncated)
 EVENT_CAP = 50  # warning events workloads returns
+LOG_DEFAULT_MINUTES = 15  # envoy_log's default window
+LOG_WINDOW_HOURS = 6  # the longest window envoy_log reads
+LOG_SLACK_MINUTES = 3  # how long after a line's request ended its object can be written (every 60 s, and the spool)
+LOG_OBJECTS = 300  # envoy-log objects one call reads (more: truncated, and it says so)
+LOG_BYTES = 64 * 1024 * 1024  # what one call decompresses from them
+START_FILES = 3  # raw files trace_call reads looking for a call's call_start
+START_AFTER_S = 60  # how long after a call's start its call_start's file can begin
+TURN_CAP = 200  # a WebSocket connection's turns trace_call lists
 COMPONENTS = ("envoy", "worker", "api", "certsvc", "postgres")
 
 CATALOG = pathlib.Path(__file__).with_name("endpoints.json")
@@ -67,7 +75,9 @@ recognize (`schema_samples`, and `shape`: an endpoint's samples merged into a sc
 the endpoint catalog (`catalog`). How the deployment is configured and whether its data is current:
 `config` (the settings in force), `config_history` (what changed, when), `pipeline_status` (freshness,
 queues, schema, retention), `open_calls` (calls with a start and no end), `observer_stats` and
-`envoy_stats` (each proxy pod's counters), `workloads` (pods, restarts, images, rollouts). Before
+`envoy_stats` (each proxy pod's counters), `workloads` (pods, restarts, images, rollouts). Envoy's view
+of each request: `envoy_log` (its access-log lines, with each request's `envoy_id` and call), and one call
+across every stage: `trace_call` (Envoy's line, the observer's trail, the records, the raw file, the row). Before
 comparing two days, read `pipeline_status` and `config_history`: a quiet day and a stalled pipeline look
 the same, and a deploy in between explains a change. Start with `schema`: its table and column comments say what each
 one means, which tables are facts and which are rollups, and which columns are indexed. Times are Unix
@@ -780,6 +790,345 @@ class Tools:
 
     # --- what's covered ------------------------------------------------------------------------
 
+    # --- Envoy's view, and one call across every stage (#170) ------------------------------------
+
+    def envoy_log(
+        self,
+        since: str = "",
+        until: str = "",
+        host: str = "",
+        path_prefix: str = "",
+        status: str = "",
+        response_flags: str = "",
+        protocol: str = "",
+        pod: str = "",
+        listener: str = "",
+        limit: int = ROW_CAP,
+    ) -> dict[str, Any]:
+        """Envoy's access-log lines, newest first: each proxy pod's observer writes them to the object
+        store under envoy-log/ (every 60 s). The lines Envoy logged (at each request's end) from `since`
+        to `until` (UTC YYYY-MM-DDTHH:MM, a date or an hour; default the last 15 minutes; at most 6
+        hours), filtered by `host` (the :authority, exact), `path_prefix`, `status` (comma-separated
+        codes or classes: "502,4xx"; 0: no response), `response_flags` (comma-separated codes such as
+        "UC,URX", or "any"), `protocol` ("HTTP/1.1", "HTTP/2"), `pod` and `listener` (ingress_https,
+        the transparent listener; ingress_override). Each line has the access log's fields only (start
+        time, method, path without its query string, protocol, status, response flags, bytes received
+        and sent, duration, the upstream's service time, x-forwarded-for, the downstream address, user
+        agent, the client's own x-request-id, authority, upstream host), the id Envoy gave the request
+        (envoy_id), listener and pod, and call_id: its calls row, found by envoy_id (none: the observer
+        recorded no call for it). At most 500 lines, 300 objects and 64 MB read, then `truncated`."""
+        now = self.clock()
+        hi = _when(until) if until else now
+        lo = _when(since) if since else hi - dt.timedelta(minutes=LOG_DEFAULT_MINUTES)
+        if hi <= lo:
+            raise ValueError("until is before since")
+        if hi - lo > dt.timedelta(hours=LOG_WINDOW_HOURS):
+            raise ValueError(f"at most {LOG_WINDOW_HOURS} hours per call: split the window")
+        statuses = _status_filter(status)
+        flags = {f.strip().upper() for f in response_flags.split(",") if f.strip()}
+        cap = min(max(int(limit), 1), ROW_CAP)
+
+        def keep(line: dict[str, Any]) -> bool:
+            end = _line_end(line)
+            if end is None or not lo <= end < hi:
+                return False
+            if host and str(line.get("authority", "")).lower() != host.lower():
+                return False
+            if path_prefix and not str(line.get("path", "")).startswith(path_prefix):
+                return False
+            if protocol and str(line.get("protocol", "")).lower() != protocol.lower():
+                return False
+            if pod and line.get("pod") != pod:
+                return False
+            if listener and line.get("listener") != listener:
+                return False
+            if statuses is not None and not statuses(line.get("status")):
+                return False
+            if flags:
+                have = {f for f in str(line.get("response_flags", "-")).split(",") if f and f != "-"}
+                if not (have and ("ANY" in flags or have & flags)):
+                    return False
+            return True
+
+        scan = self._envoy_lines(lo, hi + dt.timedelta(minutes=LOG_SLACK_MINUTES), pod, keep, cap)
+        lines = scan["lines"]  # newest first
+        notes = scan["notes"]
+        if not lines and not scan["objects_read"]:
+            notes.append(
+                f"no access-log objects under {self.prefix}envoy-log/ for this window: each proxy pod's observer "
+                "writes them every 60 s (from the release that added them), and the bucket's lifecycle expires "
+                "them with the raw files"
+            )
+        self._name_calls(lines, notes)
+        return {
+            "window": {"since": lo.isoformat(), "until": hi.isoformat()},
+            "lines": lines,
+            "objects_read": scan["objects_read"],
+            "bytes_read": scan["bytes_read"],
+            "truncated": scan["truncated"],
+            "notes": notes,
+        }
+
+    def _envoy_lines(
+        self,
+        lo: dt.datetime,
+        hi: dt.datetime,
+        pod: str,
+        keep: Callable[[dict[str, Any]], bool],
+        cap: int,
+    ) -> dict[str, Any]:
+        """The kept lines of the envoy-log objects written from lo to hi (by their key's time), of one pod or
+        all, newest object first: at most cap lines, LOG_OBJECTS objects and LOG_BYTES decompressed. Each
+        line cut to the allowlist."""
+        src = self._need_source()
+        keys: list[tuple[dt.datetime, str, int]] = []
+        notes: list[str] = []
+        hour = lo.replace(minute=0, second=0, microsecond=0)
+        while hour < hi:
+            prefix = f"{self.prefix}envoy-log/{hour:%Y-%m-%d/%H}/"
+            after = ""
+            for _ in range(LIST_PAGES):
+                page = src.list_keys(prefix, after, 1000)
+                if not page:
+                    break
+                for key, size in page:
+                    m = LOG_KEY.fullmatch(key[len(prefix) :])
+                    if not m or (pod and m[2] != pod):
+                        continue
+                    mmss = m[1]
+                    t = hour.replace(minute=int(mmss[:2]), second=int(mmss[2:4]), microsecond=int(mmss[4:]) * 1000)
+                    if lo <= t < hi:
+                        keys.append((t, key, size))
+                after = page[-1][0]
+            else:
+                notes.append(f"stopped listing {prefix} at {LIST_PAGES * 1000} keys: name a pod or narrow the window")
+            hour += dt.timedelta(hours=1)
+        keys.sort(reverse=True)
+        lines: list[dict[str, Any]] = []
+        read = nbytes = 0
+        truncated = False
+        for _t, key, _size in keys:
+            if len(lines) >= cap:
+                truncated = True
+                break
+            if read >= LOG_OBJECTS:
+                truncated = True
+                notes.append(f"stopped at {LOG_OBJECTS} objects: name a pod or narrow the window")
+                break
+            if nbytes >= LOG_BYTES:
+                truncated = True
+                notes.append(f"stopped at {LOG_BYTES} bytes read: name a pod or narrow the window")
+                break
+            try:
+                data = src.get(key)
+                text = _ndjson(data)
+            except ValueError as e:
+                notes.append(f"{key}: unreadable ({e})")
+                continue
+            read += 1
+            nbytes += sum(len(x) + 1 for x in text)
+            for raw in text:
+                try:
+                    obj = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                line = _log_line(obj)
+                if keep(line):
+                    lines.append(line)
+        lines.sort(key=lambda x: _line_end(x) or lo, reverse=True)
+        if len(lines) > cap:
+            lines, truncated = lines[:cap], True
+        return {"lines": lines, "objects_read": read, "bytes_read": nbytes, "truncated": truncated, "notes": notes}
+
+    def _name_calls(self, lines: list[dict[str, Any]], notes: list[str]) -> None:
+        """Each line's call_id: the calls row with its envoy_id, looked up within its time (calls.envoy_id
+        isn't indexed; the start_ns range uses the BRIN index)."""
+        ids = sorted({x["envoy_id"] for x in lines if x.get("envoy_id")})
+        for x in lines:
+            x["call_id"] = None
+        if not ids or not self.dsn:
+            return
+        starts = [s for x in lines if (s := _time(x.get("start_time"))) is not None]
+        params = {
+            "ids": ids,
+            "lo": int((min(starts) - dt.timedelta(minutes=1)).timestamp() * 1e9),
+            "hi": int((max(starts) + dt.timedelta(minutes=1)).timestamp() * 1e9),
+        }
+        try:
+            (rows,) = self._read([(NAME_CALLS, params)])
+        except psycopg.errors.UndefinedColumn:
+            notes.append("this database is before migration 0013: calls have no envoy_id yet")
+            return
+        by_id = {e: c for e, c in rows}
+        for x in lines:
+            x["call_id"] = by_id.get(x.get("envoy_id") or "")
+
+    def trace_call(self, call_id: str = "", correlation_id: str = "") -> dict[str, Any]:
+        """One call across every stage (`call_id`, or `correlation_id`: a WebSocket connection's, with its
+        turns). Its calls row and whether it's open (stale past 15 minutes, 2 hours for a WebSocket),
+        ended or swept; the observer's trail of it (calls.trail decoded: each phase, ms since its first
+        row, end-of-stream flags, statuses, chunk counts and sizes; never a body or header value); the
+        records the assembler wrote for it (call_start and call_end, identity and timing fields only:
+        no bodies, header values, credentials' hashes or addresses), its raw file, member offset and
+        length, and its rows counted by phase (raw_read with offset and length shows them); the
+        call_start's own file and offset (searched in the observer pod's raw files around its start: at
+        most 3 files); and Envoy's access-log line(s) for it, found by its envoy_id in its pod's
+        envoy-log objects from its start to its end (an hour on, if open) plus 3 minutes: at most 300
+        objects and 64 MB."""
+        if bool(call_id) == bool(correlation_id):
+            raise ValueError("name one of call_id or correlation_id")
+        cid = call_id or correlation_id
+        notes: list[str] = []
+        row, turns = self._trace_row(cid, bool(correlation_id), notes)
+        if row is None:
+            raise ValueError(f"no call {cid!r} in calls (retention, or not loaded yet: pipeline_status)")
+        now = self.clock()
+        now_ns = int(now.timestamp() * 1e9)
+        start_ns, end_ns = row.get("start_ns"), row.get("end_ns")
+        state = "swept" if row.get("swept") else "ended" if end_ns is not None else "open"
+        out: dict[str, Any] = {"call": row, "state": state}
+        if state == "open" and start_ns is not None:
+            limit = WS_STALE_S if row.get("transport") == "websocket" else HTTP_STALE_S
+            out["age_seconds"] = round((now_ns - start_ns) / 1e9, 3)
+            out["stale"] = out["age_seconds"] > limit
+        pod = _pod_of(row)
+        out["pod"] = pod
+        out["trail"] = {"raw": row.get("trail"), "phases": decode_trail(row.get("trail") or "")}
+        if not row.get("trail"):
+            notes.append("no trail: calls stored before migration 0013 have none")
+        records: dict[str, Any] = {"call_start": None, "call_end": None}
+        raw: dict[str, Any] = {"member": None, "rows_by_phase": {}, "call_start": None}
+        if row.get("raw_key") and row.get("raw_len"):
+            raw["member"] = {"key": row["raw_key"], "offset": row["raw_offset"], "length": row["raw_len"]}
+            data = self._need_source().get_range(row["raw_key"], int(row["raw_offset"]), int(row["raw_len"]))
+            for line in _ndjson(data):
+                self._member_line(line, row["call_id"], records, raw["rows_by_phase"])
+        else:
+            notes.append("no raw member: a call's rows are written with its end, so an open or swept call has none")
+        if records["call_start"] is None and start_ns is not None and pod:
+            found = self._find_start(pod, row["call_id"], int(start_ns))
+            if found is not None:
+                raw["call_start"] = {"key": found[0], "offset": found[1], "length": found[2]}
+                records["call_start"] = found[3]
+            else:
+                notes.append(
+                    f"no call_start record found in {pod}'s raw files around the start (at most {START_FILES} "
+                    "files read): written in a file past them, expired, or never written"
+                )
+        out["records"], out["raw"] = records, raw
+        out["envoy"] = {"lines": [], "objects_read": 0, "truncated": False}
+        envoy_id = row.get("envoy_id")
+        if not envoy_id:
+            notes.append(
+                "no envoy_id on the call (from before migration 0013, or an Envoy config without the id): "
+                "envoy_log by time and path finds its line"
+            )
+        elif start_ns is not None and self.source is not None:
+            lo = dt.datetime.fromtimestamp(start_ns / 1e9, dt.UTC) - dt.timedelta(minutes=1)
+            last = end_ns if end_ns is not None else min(now_ns, start_ns + 3600 * 10**9)
+            hi = dt.datetime.fromtimestamp(last / 1e9, dt.UTC) + dt.timedelta(minutes=LOG_SLACK_MINUTES)
+            scan = self._envoy_lines(lo, hi, pod, lambda x: x.get("envoy_id") == envoy_id, 10)
+            out["envoy"] = {k: scan[k] for k in ("lines", "objects_read", "truncated")}
+            notes.extend(scan["notes"])
+            if not scan["lines"] and not scan["truncated"]:
+                notes.append(
+                    "no access-log line with its envoy_id yet: Envoy logs a request when it ends, and the observer "
+                    "writes the lines every 60 s"
+                )
+        if turns:
+            out["turns"] = turns
+        out["notes"] = notes
+        out["how_to_read"] = (
+            "Stages in order: Envoy's line (what Envoy served: status, flags, bytes, duration), the trail (what "
+            "the observer saw, phase by phase), the records (what the assembler wrote), the calls row. A call "
+            "Envoy logged with a status whose trail lacks h…/C, or whose row is open, lost its end in the observer "
+            "or the pipeline. A response headers token with ! (end of stream) is a bodiless answer (204, 304)."
+        )
+        return out
+
+    def _trace_row(self, cid: str, by_corr: bool, notes: list[str]) -> tuple[dict[str, Any] | None, list[Any]]:
+        """The call's row (and a connection's turns): TRACE_COLUMNS, without envoy_id and trail on a database
+        before migration 0013."""
+        turn_ids = [f"{cid}#{n}" for n in range(1, TURN_CAP + 1)] if by_corr else []
+        for cols in (TRACE_COLUMNS, [c for c in TRACE_COLUMNS if c not in ("envoy_id", "trail")]):
+            q = pgsql.SQL("SELECT {} FROM calls WHERE call_id = %(id)s").format(
+                pgsql.SQL(", ").join(pgsql.Identifier(c) for c in cols)
+            )
+            tq = (
+                "SELECT call_id, ws_turn, start_ns, end_ns, status, swept FROM calls WHERE call_id = ANY(%(ids)s)"
+                " ORDER BY ws_turn, call_id"
+            )
+            try:
+                rows, trows = self._read([(q, {"id": cid}), (tq, {"ids": turn_ids})])
+            except psycopg.errors.UndefinedColumn:
+                notes.append("this database is before migration 0013: calls have no envoy_id or trail yet")
+                continue
+            row = {c: _jsonable(v) for c, v in zip(cols, rows[0], strict=True)} if rows else None
+            turns = [
+                dict(zip(("call_id", "ws_turn", "start_ns", "end_ns", "status", "swept"), r, strict=True))
+                for r in trows
+            ]
+            return row, turns
+        return None, []
+
+    def _member_line(self, line: str, call_id: str, records: dict[str, Any], rows: dict[str, int]) -> None:
+        """One line of the call's member: a record of the call (kept, allowlisted) or a row (counted by phase)."""
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(obj, dict):
+            return
+        rec = obj.get("record")
+        if isinstance(rec, dict):
+            if rec.get("CallID") == call_id and rec.get("Kind") in ("call_start", "call_end", "ws_connection"):
+                kind = "call_end" if rec["Kind"] == "ws_connection" else rec["Kind"]
+                records[kind] = _record_view(rec)
+            return
+        phase = obj.get("phase")
+        if isinstance(phase, str) and len(phase) <= 64:
+            rows[phase] = rows.get(phase, 0) + 1
+
+    def _find_start(self, pod: str, call_id: str, start_ns: int) -> tuple[str, int, int, dict[str, Any]] | None:
+        """The call's call_start record in its pod's raw files: the file open at its start and those begun in
+        the minute after it (a start is written at the request's end, or 10 s on for an upload): at most
+        START_FILES, each read whole. Its key, its member's offset and length, and the record."""
+        src = self._need_source()
+        start = dt.datetime.fromtimestamp(start_ns / 1e9, dt.UTC)
+        files: list[tuple[int, str]] = []
+        hour = start.replace(minute=0, second=0, microsecond=0)
+        for h in (hour - dt.timedelta(hours=1), hour, hour + dt.timedelta(hours=1)):
+            prefix = f"{self.prefix}raw/{h:%Y-%m-%d/%H}/{pod}/"
+            after = ""
+            for _ in range(LIST_PAGES):
+                page = src.list_keys(prefix, after, 1000)
+                if not page:
+                    break
+                for key, size in page:
+                    m = RAW_FILE.fullmatch(key[len(prefix) :])
+                    if m and size <= OBJECT_BYTES:
+                        files.append((int(m[1]), key))
+                after = page[-1][0]
+        files.sort()
+        before = [f for f in files if f[0] <= start_ns]
+        after_ = [f for f in files if start_ns < f[0] <= start_ns + START_AFTER_S * 10**9]
+        candidates = (before[-1:] + after_)[:START_FILES]
+        needle = json.dumps(call_id)
+        for _ns, key in candidates:
+            for off, length, lines in _members(src.get(key)):
+                for line in lines:
+                    if not (line.startswith('{"record"') and "call_start" in line and needle in line):
+                        continue  # a row, or another call's record: never parsed
+                    try:
+                        rec = json.loads(line).get("record")
+                    except ValueError:
+                        continue
+                    if isinstance(rec, dict) and rec.get("Kind") == "call_start" and rec.get("CallID") == call_id:
+                        return key, off, length, _record_view(rec)
+        return None
+
     def catalog(self) -> dict[str, Any]:
         """The endpoint catalog this build runs (aintercept/internal/events/endpoints.json): every
         known endpoint, its channel and status (parsed, backlog, ignored, counted)."""
@@ -851,6 +1200,221 @@ OPEN_TOTALS = "SELECT " + _OPEN_COUNTS + " FROM calls " + _OPEN_WINDOW  # noqa: 
 
 # An observer summary's name under its hour: <MMSS>-<pod>.json (the observer's StatsKey).
 SUMMARY_KEY = re.compile(r"(\d{4})-([A-Za-z0-9][A-Za-z0-9._-]{0,252})\.json")
+
+# An envoy-log object's name under its hour: <MMSSmmm>-<pod>.ndjson.gz (the observer's envoyLogKey).
+LOG_KEY = re.compile(r"(\d{7})-([A-Za-z0-9][A-Za-z0-9._-]{0,252})\.ndjson\.gz")
+# A raw file's name under its pod: <first member's Unix ns, 19 digits>-<seq>.ndjson.gz (records.RawKey).
+RAW_FILE = re.compile(r"(\d{19})-\d+\.ndjson\.gz")
+
+# An access-log line's fields as envoy_log returns them, deny by default: the stdout access log's fields
+# (the observer's envoyLogLine), the request's Envoy id, the listener and the pod. Anything else an
+# object holds is dropped here too.
+ENVOY_LOG_FIELDS = (
+    "start_time",
+    "method",
+    "path",
+    "protocol",
+    "status",
+    "response_flags",
+    "bytes_received",
+    "bytes_sent",
+    "duration_ms",
+    "upstream_service_time",
+    "x_forwarded_for",
+    "downstream_remote_address",
+    "user_agent",
+    "x_request_id",
+    "authority",
+    "upstream_host",
+    "envoy_id",
+    "listener",
+    "pod",
+)
+
+# trace_call's view of the calls row: identity, timing and outcome; no credential hash, address or
+# client headers (sql reads those).
+TRACE_COLUMNS = [
+    "call_id",
+    "correlation_id",
+    "kind",
+    "host",
+    "method",
+    "path",
+    "status",
+    "error",
+    "transport",
+    "ws_turn",
+    "start_ns",
+    "response_start_ns",
+    "end_ns",
+    "swept",
+    "synthetic",
+    "stream",
+    "model",
+    "stop_reason",
+    "request_bytes",
+    "response_bytes",
+    "alias",
+    "org_check",
+    "raw_key",
+    "raw_offset",
+    "raw_len",
+    "envoy_id",
+    "trail",
+]
+
+# A line's call: its envoy_id within the lines' time (the BRIN index on start_ns bounds the read).
+NAME_CALLS = (
+    "SELECT envoy_id, call_id FROM calls WHERE envoy_id = ANY(%(ids)s) AND start_ns >= %(lo)s AND start_ns < %(hi)s"
+)
+
+# A record's fields trace_call returns, deny by default: the record's identity and its call's identity,
+# timing and outcome. Never DetailJSON (what a call said, with bodies recorded), ClientJSON, ProviderJSON,
+# ExtJSON, ToolUsesJSON (header values, product details), KeyHash, KeyHint or IP.
+RECORD_FIELDS = ("Version", "RecordID", "Kind", "Instance", "CallID", "RoutingKey", "Bucket", "BatchID")
+CALL_FIELDS = (
+    "CallID",
+    "CorrelationID",
+    "SourceFile",
+    "FirstFile",
+    "WSTurn",
+    "Transport",
+    "StartNS",
+    "ResponseStartNS",
+    "EndNS",
+    "Host",
+    "Method",
+    "Path",
+    "Status",
+    "Synthetic",
+    "Error",
+    "Model",
+    "StopReason",
+    "Stream",
+    "InputTokens",
+    "OutputTokens",
+    "RequestBytes",
+    "ResponseBytes",
+    "Product",
+    "Client",
+    "ClientVersion",
+    "HiddenKind",
+    "Alias",
+    "OrgCheck",
+    "EnvoyID",
+    "Trail",
+)
+
+# The trail's tokens (docs/PIPELINE.md §2.1, records/trail.go).
+TRAIL_TOKEN = re.compile(r"([HBhbTCDW])(\d+)?(?:/(\d+))?(!)?@(\d+)(?:-(\d+))?")
+TRAIL_PHASES = {
+    "H": "request_headers",
+    "B": "request_body",
+    "h": "response_headers",
+    "b": "response_body",
+    "T": "websocket_turns",
+    "C": "complete",
+    "D": "disconnect",
+    "W": "websocket_closed",
+}
+
+
+def decode_trail(trail: str) -> list[dict[str, Any]]:
+    """A trail as phases: each one's name, time (ms since the call's first row), end-of-stream flag,
+    status, chunks and bytes."""
+    out: list[dict[str, Any]] = []
+    for tok in trail.split():
+        if m := re.fullmatch(r"\+(\d+)", tok):
+            out.append({"more": int(m[1])})
+            continue
+        m = TRAIL_TOKEN.fullmatch(tok)
+        if not m:
+            out.append({"unparsed": tok[:64]})
+            continue
+        kind, n, size, eos, t0, t1 = m.groups()
+        p: dict[str, Any] = {"phase": TRAIL_PHASES[kind]}
+        if kind == "h":
+            p["status"] = int(n or 0)
+        elif kind in "Bb":
+            p["chunks"], p["bytes"] = int(n or 0), int(size or 0)
+        elif kind == "T":
+            p["turns"] = int(n or 0)
+        p["at_ms"] = int(t0)
+        if t1 is not None:
+            p["last_ms"] = int(t1)
+        if kind in "HBhb":
+            p["end_of_stream"] = eos is not None
+        out.append(p)
+    return out
+
+
+def _record_view(rec: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k: rec[k] for k in RECORD_FIELDS if k in rec}
+    call = rec.get("Call")
+    if isinstance(call, dict):
+        out["Call"] = {k: call[k] for k in CALL_FIELDS if k in call}
+    return out
+
+
+def _log_line(obj: Mapping[str, Any]) -> dict[str, Any]:
+    """A stored access-log line, cut to ENVOY_LOG_FIELDS, its path without a query string."""
+    line = {k: obj.get(k) for k in ENVOY_LOG_FIELDS}
+    if isinstance(line["path"], str):
+        line["path"] = re.split(r"[?#]", line["path"], maxsplit=1)[0]
+    return line
+
+
+def _line_end(line: Mapping[str, Any]) -> dt.datetime | None:
+    """When Envoy logged a line: its request's start plus its duration."""
+    t = _time(line.get("start_time"))
+    if t is None:
+        return None
+    d = line.get("duration_ms")
+    return t + dt.timedelta(milliseconds=d if isinstance(d, int | float) else 0)
+
+
+def _status_filter(spec: str) -> Callable[[Any], bool] | None:
+    """status's filter: comma-separated codes (200, 0) or classes (5xx); None for no filter."""
+    parts = [p.strip().lower() for p in spec.split(",") if p.strip()]
+    if not parts:
+        return None
+    codes: set[int] = set()
+    classes: set[int] = set()
+    for p in parts:
+        if re.fullmatch(r"\d{1,3}", p):
+            codes.add(int(p))
+        elif re.fullmatch(r"[1-5]xx", p):
+            classes.add(int(p[0]))
+        else:
+            raise ValueError("status is comma-separated codes or classes, e.g. 502,4xx (0: no response)")
+    return lambda s: isinstance(s, int) and (s in codes or (s >= 100 and s // 100 in classes))
+
+
+def _pod_of(row: Mapping[str, Any]) -> str:
+    """The observer pod that recorded a call: its raw file's (raw/<date>/<hour>/<pod>/…), else its
+    correlation id's (<pod>-<stream>-<12 hex>)."""
+    key = row.get("raw_key") or ""
+    if m := re.search(r"raw/\d{4}-\d{2}-\d{2}/\d{2}/([^/]+)/", key):
+        return m[1]
+    if m := re.fullmatch(r"(.+)-\d+-[0-9a-f]{12}", str(row.get("correlation_id") or "")):
+        return m[1]
+    return ""
+
+
+def _members(data: bytes) -> Iterator[tuple[int, int, list[str]]]:
+    """A raw file's gzip members: each one's offset, length and lines."""
+    if len(data) > OBJECT_BYTES:
+        raise ValueError(f"object over {OBJECT_BYTES} bytes")
+    off, total = 0, 0
+    while off < len(data):
+        d = zlib.decompressobj(zlib.MAX_WBITS | 16)
+        out = d.decompress(data[off:], OBJECT_BYTES + 1 - total)
+        total += len(out)
+        if total > OBJECT_BYTES or not d.eof:
+            raise ValueError(f"over {OBJECT_BYTES} bytes decompressed, or a member cut short")
+        length = len(data) - off - len(d.unused_data)
+        yield off, length, [ln for ln in out.decode("utf-8", "replace").splitlines() if ln.strip()]
+        off += length
 
 
 def _open_counts(r: Sequence[Any], window_s: float) -> dict[str, Any]:
@@ -1234,6 +1798,27 @@ def build_server(tools: Tools) -> MCPServer[Any]:
     @_explained
     def envoy_stats(prefix: str = "", at: str = "", pod: str = "") -> dict[str, Any]:
         return tools.envoy_stats(prefix, at, pod)
+
+    @server.tool(description=Tools.envoy_log.__doc__)
+    @_explained
+    def envoy_log(
+        since: str = "",
+        until: str = "",
+        host: str = "",
+        path_prefix: str = "",
+        status: str = "",
+        response_flags: str = "",
+        protocol: str = "",
+        pod: str = "",
+        listener: str = "",
+        limit: int = ROW_CAP,
+    ) -> dict[str, Any]:
+        return tools.envoy_log(since, until, host, path_prefix, status, response_flags, protocol, pod, listener, limit)
+
+    @server.tool(description=Tools.trace_call.__doc__)
+    @_explained
+    def trace_call(call_id: str = "", correlation_id: str = "") -> dict[str, Any]:
+        return tools.trace_call(call_id, correlation_id)
 
     @server.tool(description=Tools.workloads.__doc__)
     @_explained

@@ -85,6 +85,30 @@ it completes, `client_event` (one per analytics event), `account`,
   where the lister still looks.
 - **Full mode** writes the bodies; **content-free mode** doesn't. One stream
   either way.
+- **The trail** (`records/trail.go`, #170): each `call_start` and `call_end`
+  (and `ws_connection`) record's call carries `Trail`, the phases the
+  observer saw for it, in the order they first came, and `EnvoyID`, the id
+  Envoy gave the request (§2.3). Ingest writes both to `calls.trail` and
+  `calls.envoy_id` (migration 0013): the start's while the call is open, the
+  end's once it ends. One token per phase, times in ms since the call's first
+  row, `!` for end of stream:
+
+  | Token | Phase |
+  |---|---|
+  | `H@t` | request headers (`H!`: they ended the request, no body) |
+  | `Bn/b@t0-t1` | request body: `n` chunks, `b` bytes, first and last chunk (`@t0` alone when they're the same) |
+  | `hS@t` | response headers with status `S` (`h…!`: no body followed: a 204, a 304) |
+  | `bn/b@t0-t1` | response body, as `B` |
+  | `Tn@t0-t1` | WebSocket turns started on the connection |
+  | `C@t`, `D@t`, `W@t` | complete, disconnect, WebSocket closed |
+  | `+k` | `k` more tokens, past 12 |
+
+  E.g. `H@0 B2/4120!@12-40 h200@812 b57/80211!@815-5200 C@5210`, about 55
+  bytes; body chunks are one token per direction, so a call's trail stays
+  under 512 bytes however many rows it has. Phases, flags, statuses, sizes and
+  times only: never a body or a header value. The rows the trail sums up are
+  still in the call's member; the trail is what's left when there's no member
+  (an open or swept call) and what `sql` can query. MCP `trace_call` decodes it.
 
 **Before anything is written, the observer does only what has to happen in
 the pod:**
@@ -146,6 +170,45 @@ the pod:**
   `aintercept pg reset` for all of them (§3.4). `aintercept canon -load` loads
   one directory of files, for tests and fixtures.
 
+### 2.3 Envoy's access log: `envoy-log/` (#170)
+
+Each proxy pod's Envoy sends every request's access-log entry to the observer
+in its pod over Envoy's gRPC access-log service
+(`envoy.access_loggers.http_grpc`, to the observer's gRPC server on
+localhost, the one its ext_proc filters use), beside the stdout line it still
+writes. Envoy buffers the entries (16 KiB, 1 s) and drops them when the
+observer is away; no request waits on them. The observer keeps the stdout
+line's fields only (deny by default: `observer/envoylog.go`'s
+`envoyLogLine`), the path without its query string, plus the request's Envoy
+id, the listener (the connection manager's stat prefix: `ingress_https`,
+`ingress_override`) and the pod, and writes them, gzipped NDJSON, through the
+writer and its spool to
+
+```
+<prefix>/envoy-log/<YYYY-MM-DD>/<HH>/<MMSSmmm>-<pod>.ndjson.gz
+```
+
+every `OBSERVER_ENVOY_LOG_SECONDS` (default 60; 0: counted, not written) or as
+soon as 4 MiB of lines are buffered, named by when it's written. `/stats`
+counts them (`envoy_log`: lines, objects, dropped). Ingest doesn't read them;
+MCP `envoy_log` and `trace_call` do.
+
+**The Envoy id.** The first HTTP filter on every connection manager
+(`set_filter_state`, the chart's `aintercept.envoyIDFilter`) stores a random
+UUID (`%UNIQUE_ID%`) in the request's filter state under
+`aintercept.envoy_id`. Filter state is Envoy's own, never a header, so the
+upstream receives exactly what the client sent: `generate_request_id` stays
+off, and a client's own `x-request-id` goes through as it came (and is logged
+as the line's `x_request_id`). The ext_proc filters send the id to the
+observer as a request attribute (`filter_state['aintercept.envoy_id']`), which
+records it on the call's rows and records; the gRPC access log carries the
+same filter state object. `e2e/envoylog_test.go` proves both through a real
+Envoy on both listeners.
+
+**Retention:** as the raw files'. The Terraform modules give `envoy-log/` its
+own lifecycle rule with `raw_retention_days`, beside `raw/`'s; a bucket
+managed elsewhere needs the same rule on `<prefix>/envoy-log/`.
+
 ## 3. Facts
 
 The schema is hand-written SQL migrations (§3.4), which replaced the schema
@@ -197,6 +260,7 @@ times longer escaped, beside a session id) are each about 2.1 KB at most.
 | `raw_key`, `raw_offset`, `raw_len` | The raw file and the byte range of this call's gzip member (§2.1) |
 | `inference` | Whether it's a model call to a provider, whatever the client (`canon.IsInference`: the endpoint catalog's `model` channel, `events/endpoints.json`, but for a probe, count_tokens, a Codex prewarm or a read; handoff §11U). Written by ingest, never derived in SQL. Calls from before migration 0002 are false: attribution's trend starts at that deploy |
 | `alias`, `org_check` | Override mode (docs/OVERRIDE.md): the alias host the call came through (`host` is its upstream) and the org gate's verdict (`allowed`, `denied`, `unknown`, `mismatch`, `unchecked`, `skipped`). From the record; NULL for transparent calls and calls from before migration 0005 |
+| `envoy_id`, `trail` | The id Envoy gave the request (§2.3; its access-log line carries it too) and the observer's trail of the call (§2.1, "The trail"): the start's while it's open, the end's once it ends. NULL for calls from before migration 0013. `envoy_id` isn't indexed: a lookup by it bounds `start_ns` |
 
 **Indexes:** `(scope_session_id, start_ns)`, `(session_id, start_ns)`,
 `(prompt_id, start_ns)`, `(key_hash, start_ns)`, `(message_id)` and
@@ -700,6 +764,8 @@ credential). `meta.filter.credential` echoes its hint and type for the page's ch
 | MCP `pipeline_status` (docs/MCP.md) | the newest and oldest call (`calls (start_ns) WHERE NOT synthetic`'s ends); `ingest_pods`' newest load and record; the newest listed file (`ingest_files`' key) and the oldest unloaded one (the partial index of the files to load); the files to load, counted; the quarantined (partial index); `dirty`'s rows by kind, counted, and its oldest (`dirty (since)`); goose's version; the open calls by kind (`calls (start_ns) WHERE end_ns IS NULL`) | Index endpoints; each count stops at 100,000 rows (then `capped`): no read scans `calls` or `ingest_files` (`test_pipeline_status_reads_are_bounded`) |
 | MCP `open_calls` | the calls that started in the window (`calls (start_ns) WHERE NOT synthetic`), grouped in one `GROUP BY`, and their totals | The window's calls: at most 24 hours a call, under `sql`'s 15 s timeout; 200 groups. A diagnostic, not a page: it reads the window's rows rather than a rollup |
 | MCP `config_history` | `config_history` by `at` (indexed), and the row before the window's oldest | 201 rows + 2 |
+| MCP `envoy_log` | the lines' calls: `calls` by `envoy_id` within the lines' `start_ns` range (± 1 minute, the BRIN index on `start_ns`; `envoy_id` isn't indexed) | 500 ids, a window of at most 6 hours plus 2 minutes, under `sql`'s 15 s timeout (`test_trace_reads_are_bounded`) |
+| MCP `trace_call` | the call's row by `call_id` (the primary key), and a connection's turns by `call_id = ANY(<id>#1 … <id>#200)` | 1 row + 200 |
 
 **The directory sums activity inside the window** (owner decision 2), not the
 lifetime totals of the sessions active in it. A day row's numbers are its

@@ -103,6 +103,8 @@ Every tool only reads.
 | `open_calls` | The calls with a start and no end, among those that started from `since` to `until` (not probes), grouped by `group_by` (`host`, `kind`, `path`: two segments, ids cut; `pod`: the observer that recorded the start): started, ended, swept, open (young, or stale past 15 minutes, 2 hours for a WebSocket turn), open by age, the ended ones' mean duration, `expected_in_flight` (Little's law) and `leak_share` | 24 hours a call (the last hour by default); 200 groups, then `truncated`; 15 s |
 | `observer_stats` | Each observer pod's latest summary at `at` (default now), which it writes every 60 s under `observer-stats/`: its `/stats` (identity outcomes by resolver, credentials no resolver takes, recent failures with hint, client, route and status, never a token; the Interceptor's delivered, decided, failed, unparsed and not-applied counts; dropped records, the spool, the memory budget) and its path probe's per-host `ok`, `mode` and status. A pod with no summary for 5 minutes is marked `stale`, not dropped; `totals` sums the fresh pods | 50 pods; the hour before `at` |
 | `envoy_stats` | Each proxy pod's Envoy counters and gauges from the same summaries, by name `prefix` and `pod`: only `ext_proc.*`, each cluster's `upstream_rq_*` and `upstream_cx_*`, and each listener's `downstream_rq_*` and `downstream_cx_*` (resets and timeouts: Envoy's response flags, counted); `totals` over the fresh pods | 50 pods, 5,000 stats, then `truncated` |
+| `envoy_log` | Envoy's access-log lines, newest first, that Envoy logged (at each request's end) from `since` to `until`, by `host` (the `:authority`), `path_prefix`, `status` (codes or classes: `502,4xx`; `0`: no response), `response_flags` (`UC,URX`, or `any`), `protocol`, `pod` and `listener`. Each line has the stdout access log's fields only (start time, method, path without its query string, protocol, status, response flags, bytes received and sent, duration, the upstream's service time, `x-forwarded-for`, the downstream address, user agent, the client's own `x-request-id`, authority, upstream host), plus `envoy_id` (the id Envoy gave the request), `listener`, `pod`, and `call_id`: its `calls` row, by `envoy_id` (`null`: the observer recorded no call for it) | The last 15 minutes by default, 6 hours a call; 500 lines, 300 objects and 64 MB read, then `truncated` and a note; its `calls` lookup under `sql`'s 15 s |
+| `trace_call` | One call (`call_id`, or `correlation_id`: a WebSocket connection's, with its turns) across every stage: its `calls` row (identity, timing, outcome; no credential hash, address or client headers) and whether it's `open` (and `stale`), `ended` or `swept`; the observer's trail (`calls.trail` decoded: each phase, ms since the first row, end-of-stream flags, statuses, chunk counts and sizes; never a body or a header value); the `call_start` and `call_end` records (record and call identity, timing and outcome only: never `DetailJSON`, client or provider header values, `KeyHash` or `IP`); its raw file, member offset and length, and its rows counted by phase (`raw_read` shows them); the `call_start`'s own file and offset; and Envoy's line(s) for it, by its `envoy_id` in its pod's `envoy-log/` objects from its start to its end (an hour on if it's open) plus 3 minutes | One row by key; 200 turns; 3 raw files for the start; 300 log objects and 64 MB |
 | `workloads` | Each component's pods (ready containers, restarts, each container's state, last termination reason and exit code, image digest, age), its Deployment or StatefulSet (desired, ready and updated replicas, the rollout's replica sets: revision, images), the chart and app versions in force, and the namespace's warning events of the last `events_minutes`. Never a pod's spec, env or logs. Outside Kubernetes, it says it's unavailable | 500 pods, 50 events |
 
 **How `sql` stays read-only:**
@@ -128,13 +130,15 @@ what it answers), what each column means and which are indexed: migration
 every column of the tables an investigation starts from (`COMMENTED` in
 `api/tests/test_mcp.py`, which fails on a column without one).
 
-**The object store:** `raw_list`, `schema_samples`, `shape`, `observer_stats`
-and `envoy_stats` list keys, and read whole objects under `schema-samples/`
-and `observer-stats/`. On AWS, the API's role then needs `s3:ListBucket` on
-the bucket for the `raw/`, `schema-samples/` and `observer-stats/` prefixes,
-and `s3:GetObject` on `schema-samples/` and `observer-stats/` as well as
-`raw/`. The observers write `observer-stats/` with the `s3:PutObject` they
-already have on the prefix.
+**The object store:** `raw_list`, `schema_samples`, `shape`, `observer_stats`,
+`envoy_stats`, `envoy_log` and `trace_call` list keys, and read whole objects
+under `schema-samples/`, `observer-stats/` and `envoy-log/` (and `trace_call`
+whole raw files under `raw/`). On AWS, the API's role then needs
+`s3:ListBucket` on the bucket for the `raw/`, `schema-samples/`,
+`observer-stats/` and `envoy-log/` prefixes, and `s3:GetObject` on
+`schema-samples/`, `observer-stats/` and `envoy-log/` as well as `raw/`. The
+observers write `observer-stats/` and `envoy-log/` with the `s3:PutObject`
+they already have on the prefix.
 
 **The API's AWS credentials** come from the AWS SDK's own chain (boto3): the
 environment, EKS Pod Identity, IRSA, ECS, instance metadata or a profile. The
@@ -182,6 +186,28 @@ API.
   (`127.0.0.1:9901`) and kept only if they match the allowlist above. The API
   reads the newest per pod from the hour before `at`. The bucket's lifecycle
   rule expires them with the schema samples.
+- **`envoy_log`:** each proxy pod's Envoy sends every request's access-log
+  entry to the observer in its pod over Envoy's gRPC access-log service (on
+  localhost, the observer's gRPC server, beside the stdout line Envoy still
+  writes). The observer keeps the stdout line's fields only, the path without
+  its query string, plus the request's Envoy id, the listener and the pod, and
+  writes them every 60 s (`OBSERVER_ENVOY_LOG_SECONDS`) to
+  `<prefix>/envoy-log/<YYYY-MM-DD>/<HH>/<MMSSmmm>-<pod>.ndjson.gz`
+  (docs/PIPELINE.md §2.3). The API cuts each line to the same allowlist again.
+  The bucket's lifecycle expires them with the raw files (the Terraform
+  modules' `expire-envoy-log` rule, `raw_retention_days`): days, not the hour
+  a busy pod's kubelet log keeps.
+- **The Envoy id:** the first HTTP filter on each of Envoy's connection
+  managers stores a random UUID in the request's filter state (never a
+  header), the ext_proc filters send it to the observer, which records it on
+  the call (`calls.envoy_id`), and the access log carries it: a line joins to
+  its call. The upstream receives exactly what the client sent, a client's own
+  `x-request-id` included (`e2e/envoylog_test.go`, on both listeners).
+- **`trace_call`:** Postgres (the row by key), the call's member in its raw
+  file (one ranged GET), its pod's raw files around its start (at most three,
+  for its `call_start`), and its pod's `envoy-log/` objects. The trail is the
+  observer's, recorded on the call's records (docs/PIPELINE.md §2.1, "The
+  trail").
 - **`workloads`:** the Kubernetes API, as the API's own ServiceAccount, through
   a namespaced Role the chart renders only with `api.mcp.enabled`
   (`templates/api-rbac.yaml`): `get` and `list` on `pods` and `events`, and on
@@ -202,6 +228,9 @@ API.
   report) carries no real identifiers. The skill's rules say so.
 - The tools have no state. Each call is one connection, or one listing or read
   (`observer_stats` and `envoy_stats`: two hours' listings and a read per pod;
+  `envoy_log`: the window's hours' listings and up to 300 reads; `trace_call`:
+  one connection, a ranged read, three hours' listings of one pod's raw files
+  and up to three reads, and its window's `envoy-log/` listings and reads;
   `workloads`: five lists).
 - With chatter retention on (`retention.chatterDays`, docs/PIPELINE.md §5.5), `calls` holds a chatter
   channel's rows only for the last `chatterDays`; their counts stay in `cred_minutes`, `cred_hours` and
