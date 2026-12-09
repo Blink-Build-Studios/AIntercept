@@ -221,17 +221,105 @@ def test_unattributed_traffic_is_a_person_like_page(dataset, pg_client_for, writ
 
 def test_people_are_named_from_their_account_profile(dataset, pg_client_for):
     """/api/oauth/profile names the signed-in account: the People row and the person
-    header show it, and search finds the person by it."""
-    person(dataset, S1)
-    cid = dataset.transaction("2026-11-04T09:00:30", method="GET", path="/api/oauth/profile")
+    header show it, and search finds the person by it. The observer learns the credential's
+    owner from the same response (an observed credential row), which verifies the account."""
+    cc = person(dataset, S1)
+    cid = dataset.transaction("2026-11-04T09:00:30", method="GET", path="/api/oauth/profile", key_hash=cc.key_hash)
     complete = next(r for r in dataset.rows if r["correlation_id"] == cid and r["phase"] == "complete")
     complete["auth"] = {"account_id": ACCOUNT, "email": "ada@example.com", "name": "Ada Lovelace", "org": "Example Co"}
+    dataset.credential(
+        "2026-11-04T09:00:30", cc.key_hash, "sk-ant-oat01-…acc1", "person",
+        credential_type="anthropic-oauth", account=ACCOUNT, source="observed",
+    )  # fmt: skip
     client = pg_client_for(dataset)
     row = client.get("/api/v1/people").json()["data"][0]
     assert (row["name"], row["email"]) == ("Ada Lovelace", "ada@example.com")
     header = client.get(f"/api/v1/people/{ACCOUNT}").json()["data"]
     assert (header["name"], header["email"]) == ("Ada Lovelace", "ada@example.com")
     assert [r["personId"] for r in client.get("/api/v1/people?q=ada@example").json()["data"]] == [ACCOUNT]
+
+
+# --- claims are reported, not verified (#155 item 5) ----------------------------------------------
+
+FORGED = "00000000-0000-4000-8000-000000000001"  # sorts before ACCOUNT and OTHER: the old pick's leader
+
+
+def looked_up(ds, account, email, name, when="2026-11-04T08:59:00"):
+    """The provider names the account its credential belongs to (a lookup's credential row, handoff §11U)."""
+    ds.credential(
+        when, f"kh-{account[-4:]}", f"sk-ant-oat01-…{account[-4:]}", "person",
+        credential_type="anthropic-oauth", account=account, email=email, name=name,
+    )  # fmt: skip
+
+
+def claims(ds, account, **auth):
+    """A JWT's claims (unverified) on every complete row of the account's calls."""
+    for r in ds.rows:
+        if r["phase"] == "complete" and r.get("account_uuid") == account:
+            r["auth"] = {"account_id": account, **auth}
+
+
+def test_a_claim_only_account_never_takes_over_a_person(dataset, pg_client_for):
+    """An account no lookup confirms, with a lower id and the person's email in its claims, is neither the
+    person's id nor their name, and its calls stay off their pages: it's a person of its own, unnamed."""
+    person(dataset, S1)
+    looked_up(dataset, ACCOUNT, "ada@example.com", "Ada Lovelace")
+    person(dataset, S2, account=FORGED, hour=10)
+    claims(dataset, FORGED, email="ada@example.com", name="Mallory")
+    dataset.credential(
+        "2026-11-04T10:00:00", "kh-0001", "eyJhb…0001", "refused", credential_type="chatgpt", http_status=401
+    )
+    client = pg_client_for(dataset)
+    rows = {r["personId"]: r for r in client.get("/api/v1/people").json()["data"]}
+    assert {p: (r["name"], r["email"], r["sessions"], r["accounts"], r["linkedBy"]) for p, r in rows.items()} == {
+        ACCOUNT: ("Ada Lovelace", "ada@example.com", 1, 1, None),
+        FORGED: (None, None, 1, 1, None),
+    }
+    header = client.get(f"/api/v1/people/{ACCOUNT}").json()["data"]
+    assert (header["name"], header["email"], header["linkedBy"]) == ("Ada Lovelace", "ada@example.com", None)
+    assert [a["personId"] for a in header["accounts"]] == [ACCOUNT]
+    assert [s["sessionId"] for s in client.get(f"/api/v1/people/{ACCOUNT}/sessions").json()["data"]] == [S1]
+    reqs = client.get(f"/api/v1/people/{ACCOUNT}/requests").json()["data"]
+    assert reqs and all(r["sessionId"] in (S1, None) for r in reqs)
+    forged = client.get(f"/api/v1/people/{FORGED}").json()["data"]
+    assert (forged["name"], forged["email"], forged["linkedBy"]) == (None, None, None)
+    assert [s["sessionId"] for s in client.get(f"/api/v1/people/{FORGED}/sessions").json()["data"]] == [S2]
+    assert [r["personId"] for r in client.get("/api/v1/people?q=ada@example").json()["data"]] == [ACCOUNT]
+    assert [r["personId"] for r in client.get("/api/v1/people?q=mallory").json()["data"]] == []
+
+
+def test_a_claim_never_renames_or_relinks_a_verified_account(dataset, pg_client_for):
+    """A newer claim naming a verified account, with another verified person's email, changes neither its
+    name nor whom it links with: a lookup's values outrank every report."""
+    person(dataset, S1)
+    looked_up(dataset, ACCOUNT, "ada@example.com", "Ada Lovelace")
+    person(dataset, S2, account=OTHER, hour=10)
+    looked_up(dataset, OTHER, "mallory@example.com", "Mallory")
+    for r in dataset.rows:  # Mallory's calls carry a forged claim naming Ada's account
+        if r["phase"] == "complete" and r.get("account_uuid") == OTHER:
+            r["auth"] = {"account_id": ACCOUNT, "email": "mallory@example.com", "name": "Mallory"}
+    client = pg_client_for(dataset)
+    people = client.get("/api/v1/people").json()["data"]
+    rows = {r["personId"]: (r["name"], r["email"], r["sessions"], r["linkedBy"]) for r in people}
+    assert rows == {
+        ACCOUNT: ("Ada Lovelace", "ada@example.com", 1, None),
+        OTHER: ("Mallory", "mallory@example.com", 1, None),
+    }
+    assert [s["sessionId"] for s in client.get(f"/api/v1/people/{OTHER}/sessions").json()["data"]] == [S2]
+
+
+def test_verified_accounts_still_link_by_email(dataset, pg_client_for):
+    """Two accounts their providers name with one email are one person, under the lower id."""
+    person(dataset, S1)
+    looked_up(dataset, ACCOUNT, "ada@example.com", "Ada Lovelace")
+    person(dataset, S2, account=OTHER, hour=10)
+    looked_up(dataset, OTHER, "Ada@Example.com", "")
+    client = pg_client_for(dataset)
+    (row,) = client.get("/api/v1/people").json()["data"]
+    assert (row["personId"], row["name"], row["sessions"], row["accounts"], row["linkedBy"]) == (
+        ACCOUNT, "Ada Lovelace", 2, 2, "email",
+    )  # fmt: skip
+    assert sorted(s["sessionId"] for s in client.get(f"/api/v1/people/{OTHER}/sessions").json()["data"]) == [S1, S2]
 
 
 def test_overview_counts_only_the_window(dataset, pg_client_for):

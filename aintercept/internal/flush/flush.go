@@ -70,23 +70,30 @@ type Counted struct {
 }
 
 // Newest is a value and when it was seen: the newest sighting wins, the
-// greater value at the same time.
+// greater value at the same time. Verified (accounts' email, name and org)
+// marks a lookup's value, which outranks every reported one, whatever its
+// time (#155).
 type Newest struct {
-	V  string
-	NS int64
+	V        string
+	NS       int64
+	Verified bool
 }
 
-func (n *Newest) offer(v string, ns int64) {
-	if v != "" && (n.V == "" || ns > n.NS || ns == n.NS && v > n.V) {
-		*n = Newest{v, ns}
+func (n *Newest) offer(v string, ns int64) { n.offerFrom(v, ns, false) }
+
+func (n *Newest) offerFrom(v string, ns int64, verified bool) {
+	if v != "" && (n.V == "" || cmp.Or(cmp.Compare(boolInt(verified), boolInt(n.Verified)), cmp.Compare(ns, n.NS), cmp.Compare(v, n.V)) > 0) {
+		*n = Newest{v, ns, verified}
 	}
 }
 
-// Account is an accounts row.
+// Account is an accounts row. Verified is the newest time a provider named
+// the account (a credential's owner, from a lookup or its account response;
+// 0: never): only then is it more than the traffic's report (#155).
 type Account struct {
 	ID                       string
 	Email, Name, Org, CodexP Newest
-	Seen                     int64
+	Seen, Verified           int64
 }
 
 // Span is a (session, account) or (session, key hash) row: first and last seen.
@@ -245,9 +252,12 @@ func Collapse(recs []records.Record) Rows {
 		case r.Kind == records.KindAccount && r.Account != nil:
 			s := r.Account
 			a := account(s.AccountID, s.NS)
-			a.Email.offer(s.Email, s.NS)
-			a.Name.offer(s.Name, s.NS)
-			a.Org.offer(s.Org, s.NS)
+			a.Email.offerFrom(s.Email, s.NS, s.Verified)
+			a.Name.offerFrom(s.Name, s.NS, s.Verified)
+			a.Org.offerFrom(s.Org, s.NS, s.Verified)
+			if s.Verified {
+				a.Verified = max(a.Verified, s.NS)
+			}
 			last = max(last, s.NS)
 
 		case r.Kind == records.KindCredential && r.Credential != nil && outcomeOf(r.Credential) != "":
@@ -260,6 +270,10 @@ func Collapse(recs []records.Record) Rows {
 			}
 			if (o == outcomePerson || o == outcomeOrgOnly) && c.newerOwner(s) {
 				c.Owner, c.AccountID, c.OrgID, c.OrgName, c.Source, c.Verified = true, s.AccountID, s.OrgID, s.OrgName, s.Source, s.NS
+			}
+			if (o == outcomePerson || o == outcomeOrgOnly) && s.AccountID != "" { // the provider named the account
+				a := account(s.AccountID, s.NS)
+				a.Verified = max(a.Verified, s.NS)
 			}
 			if c.newerStatus(s) {
 				c.KeyHint, c.Outcome, c.HTTPStatus, c.Attempts, c.LastAttempt, c.NextAttempt = s.KeyHint, o, s.HTTPStatus, s.Attempts, s.NS, s.NextNS

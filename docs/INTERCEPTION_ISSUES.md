@@ -427,6 +427,9 @@ something a deployment hits).
   decodes a JWT bearer token's claims (unverified, for attribution) into
   `auth` on every row: email, name, user/account ids, plan, issuer, client
   id, session. The token itself is never stored. This covers Codex too.
+  Claims are the client's say-so: People links and names a person only by
+  the accounts a provider has named (a credential lookup, or its account
+  response), and a claim never replaces a lookup's value (#155).
   Also, ChatGPT web's Statsig analytics carry `user.email` on every event
   (`client_event.email`).
 - **claude.ai (fixed):** it authenticates with an opaque `sessionKey`

@@ -121,7 +121,11 @@ CREATE TABLE accounts (
     org_ns bigint,
     codex_plan text,
     codex_plan_ns bigint,
-    seen_ns bigint NOT NULL
+    seen_ns bigint NOT NULL,
+    email_verified boolean NOT NULL DEFAULT false,
+    name_verified boolean NOT NULL DEFAULT false,
+    org_verified boolean NOT NULL DEFAULT false,
+    verified_ns bigint
 );
 
 -- What the observers learned about each credential (credential records, handoff §11U): many
@@ -719,8 +723,10 @@ COMMENT ON TABLE calls IS
     'cred_days). Over long windows read the rollups: cred_days, cred_hours, account_days, sessions.';
 COMMENT ON TABLE accounts IS
     'Facts: one row per account a sighting named (a client''s account response such as Claude Code''s '
-    '/api/oauth/profile, or a credential lookup). Each value with an _ns column is the newest '
-    'sighting''s. A person is an email group: the accounts sharing lower(email) (indexed).';
+    '/api/oauth/profile, a JWT''s claims, or a credential lookup). email, name and org are ranked: a '
+    'lookup''s value outranks every reported one, then the newest wins (codex_plan: the newest). A '
+    'person is an email group: the accounts sharing lower(email) (indexed), of those a provider has '
+    'named (verified_ns set). An account only claims name links to no one and names no one.';
 COMMENT ON TABLE credentials IS
     'Facts: one row per credential (by key_hash, never the credential), from every lookup''s record: '
     'its verified owner (account_id, org_id, org_name, source, verified_ns: NULL until a lookup or an '
@@ -976,15 +982,18 @@ COMMENT ON COLUMN calls.org_check IS
 COMMENT ON COLUMN accounts.account_id IS
     'The provider''s account id.';
 COMMENT ON COLUMN accounts.email IS
-    'The newest sighting''s email.';
+    'The email of the newest lookup that named one, else of the newest sighting (email_verified says '
+    'which).';
 COMMENT ON COLUMN accounts.email_ns IS
     'When that sighting was (Unix ns).';
 COMMENT ON COLUMN accounts.name IS
-    'The newest sighting''s name.';
+    'The name of the newest lookup that named one, else of the newest sighting (name_verified says '
+    'which).';
 COMMENT ON COLUMN accounts.name_ns IS
     'When that sighting was (Unix ns).';
 COMMENT ON COLUMN accounts.org IS
-    'The newest sighting''s organization.';
+    'The organization of the newest lookup that named one, else of the newest sighting (org_verified '
+    'says which).';
 COMMENT ON COLUMN accounts.org_ns IS
     'When that sighting was (Unix ns).';
 COMMENT ON COLUMN accounts.codex_plan IS
@@ -993,6 +1002,19 @@ COMMENT ON COLUMN accounts.codex_plan_ns IS
     'When that call was (Unix ns).';
 COMMENT ON COLUMN accounts.seen_ns IS
     'The latest sighting or Codex plan (Unix ns).';
+COMMENT ON COLUMN accounts.email_verified IS
+    'Whether email came from a provider''s lookup of the caller''s credential (true) or from the '
+    'traffic''s report: a JWT''s claims, which nothing checks, or an account response (false).';
+COMMENT ON COLUMN accounts.name_verified IS
+    'Whether name came from a provider''s lookup of the caller''s credential (true) or from the '
+    'traffic''s report (false).';
+COMMENT ON COLUMN accounts.org_verified IS
+    'Whether org came from a provider''s lookup of the caller''s credential (true) or from the '
+    'traffic''s report (false).';
+COMMENT ON COLUMN accounts.verified_ns IS
+    'When a provider last named this account as a credential''s owner, by a lookup or its account '
+    'response to a call with the credential (Unix ns). NULL: only unverified claims name it, and '
+    'People neither links it by email nor shows its name or email.';
 
 COMMENT ON COLUMN credentials.key_hash IS
     'The salted hash of the credential (calls.key_hash), never the credential.';

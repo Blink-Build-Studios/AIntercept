@@ -219,7 +219,7 @@ unchanged until the pages are redrawn):
 
 | Table | Row | Written |
 |---|---|---|
-| `accounts` | one per account: email, name, org (its sightings'), codex plan, `seen_ns`. Index `(lower(email))` | Upsert; the newest sighting wins |
+| `accounts` | one per account: email, name, org (its sightings'), codex plan, `seen_ns`; whether each of email, name and org came from a lookup (`*_verified`), and `verified_ns`, when a provider last named the account as a credential's owner (a lookup, or its account response to a call with the credential; NULL: only unverified claims name it). Index `(lower(email))` | Upsert; email, name and org: a lookup's value outranks every reported one (a JWT's claims, an account response), then the newest wins; codex plan: the newest wins; `greatest` on `verified_ns` |
 | `session_accounts` | (session, account), first/last ns. Index `(account_id, start_ns)` | Upsert; `least`/`greatest` on the times |
 | `credentials` | one per credential (`key_hash`, never the credential), from every lookup's outcome (handoff §11U): its owner (account, org and its name, how that was learned: `lookup` or `observed`; NULL until one names it) verified at `verified_ns`, and its newest attempt's status (outcome, HTTP status, failed attempts in a row, `last_attempt_ns`, `next_attempt_ns`, type, provider, host, client, hint, whether the key is a service account's: handoff §11V); its `token_kind` (the token's type marker, such as `sk-ant-admin01`: the greatest recorded); `first_ns`. Many to one account. Index `(account_id)`. Retention deletes a row whose newest record, `greatest(verified_ns, last_attempt_ns)`, is before the cutoff | Upsert: the owner columns change only on a `person` or `org_only` record, the newest winning, so a failure never erases a known owner; the status columns take the newest record's; `least` on `first_ns` |
 | `credential_lookups` | one per credential record (key_hash, ns, outcome, HTTP status): the credential's lookup log, the credential drawer's latest five (handoff §11V). Retention by its time | Insert; the same record again changes nothing |
@@ -232,8 +232,13 @@ unchanged until the pages are redrawn):
 | `schema_version` | v0.6.2's schema hash, from before migrations: v0.6.2's API read it, so its pods stayed ready through the upgrade. Migration 0002 drops it | Nothing |
 
 A person is an email group: the accounts that share an email, keyed by the
-group's lowest account id (as `process/personmap.go` does). It's resolved at
-read from `accounts` (a handful of rows per person).
+group's lowest account id. It's resolved at read from `accounts` (a handful of
+rows per person). Only accounts a provider has named (`verified_ns`) link by
+email or give a person their name and email: a JWT's claims are the client's
+say-so, so an account only claims name is a person of its own, unnamed, and
+can't take over anyone's entry or add calls to their pages (#155). A claim
+never replaces a lookup's email, name or org either, so it can't move a named
+account into another group.
 
 ### 3.4 Changing the schema: migrations
 
@@ -570,7 +575,8 @@ tables and the Go drawer go.
 
 ### 6.3 Person pages
 
-A person's scope is their accounts (from `accounts` by email group), their
+A person's scope is their accounts (from `accounts` by email group, of the
+accounts a provider has named: §3.3), their
 sessions (`session_accounts` by account; `unattributed`: the sessions with a
 visible call and no account, through a partial index on `sessions`), and their
 credentials (`session_credentials` of those sessions). Every person page reads
