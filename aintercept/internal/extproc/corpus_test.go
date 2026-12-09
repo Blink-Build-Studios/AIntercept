@@ -433,7 +433,8 @@ var rowSkip = corpusSet("correlation_id", "seq", "timestamp_ns", "request_start_
 	"direction")
 
 var callSkip = corpusSet("call_id", "correlation_id", "source_file", "first_file", "start_ns", "response_start_ns", "end_ns",
-	"request_bytes", "response_bytes", "detail_json", "client_json", "provider_json", "tool_uses_json", "ext_json", "tools_offered")
+	"request_bytes", "response_bytes", "detail_json", "client_json", "provider_json", "tool_uses_json", "ext_json", "tools_offered",
+	"trail", "envoy_id")
 
 func corpusSet(ks ...string) map[string]bool {
 	m := map[string]bool{}

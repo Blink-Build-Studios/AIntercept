@@ -511,6 +511,8 @@ def test_mcp_with_a_dev_token(pg):
                 "observer_stats",
                 "envoy_stats",
                 "workloads",
+                "envoy_log",
+                "trace_call",
             }
             res = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT 41 + 1 AS answer"}})
             out = res.json()["result"]
@@ -579,6 +581,8 @@ def test_mcp_docs_name_every_tool():
         "observer_stats",
         "envoy_stats",
         "workloads",
+        "envoy_log",
+        "trace_call",
     ):
         assert f"`{name}`" in doc, name
 

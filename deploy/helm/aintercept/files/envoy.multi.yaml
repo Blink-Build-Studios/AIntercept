@@ -144,7 +144,14 @@ static_resources:
                       log_format:
                         text_format_source:
                           inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %PATH(WQ:ORIG_OR_PATH)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% %RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)% \"%REQ(X-FORWARDED-FOR)%\" \"%REQ(USER-AGENT)%\" \"%REQ(X-REQUEST-ID)%\" \"%REQ(:AUTHORITY)%\" \"%UPSTREAM_HOST%\"\n"
+                  # The same requests, to the observer in this pod, which writes
+                  # them to the object store with each request's Envoy id
+                  # (envoy_log; aintercept.observerAccessLog).
+                  {{- include "aintercept.observerAccessLog" "ingress_https" | nindent 18 }}
                 http_filters:
+                  # The request's Envoy id, before any other filter: filter
+                  # state, never a header (aintercept.envoyIDFilter).
+                  {{- include "aintercept.envoyIDFilter" . | nindent 18 }}
 {{- if $catchall }}
                   # The catch-all's :authority check, off except on the catchall
                   # virtual host: a request whose :authority isn't its SNI (or
@@ -182,7 +189,10 @@ static_resources:
                       # Send the downstream peer address with the request headers so
                       # the observer can attribute the request without trusting any
                       # client-supplied header.
-                      request_attributes: ["source.address"]
+                      # And the id Envoy gave the request (aintercept.envoyIDFilter),
+                      # which the observer records on the call: its access-log
+                      # line carries it too.
+                      request_attributes: ["source.address", {{ include "aintercept.envoyIDAttribute" . }}]
                       # And with the response headers, whether the upstream answered
                       # (via_upstream) or Envoy did, and why: a call Envoy ended
                       # records Envoy's reason as its error.
@@ -216,7 +226,7 @@ static_resources:
                         response_body_mode: FULL_DUPLEX_STREAMED
                         request_trailer_mode: SEND
                         response_trailer_mode: SEND
-                      request_attributes: ["source.address"]
+                      request_attributes: ["source.address", {{ include "aintercept.envoyIDAttribute" . }}]
                       response_attributes: ["response.code_details"]
                       grpc_service:
                         envoy_grpc:

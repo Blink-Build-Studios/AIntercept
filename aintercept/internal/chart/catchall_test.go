@@ -178,11 +178,12 @@ func TestCatchallVirtualHost(t *testing.T) {
 		}
 	}
 
-	// The :authority check: off by default, first in the chain, and knows the
-	// catch-all hosts (an exact host, and a wildcard's suffix: one label).
-	filters := asList(get(hcm, "http_filters"))
+	// The :authority check: off by default, first in the chain after the
+	// request's Envoy id (envoylog_test.go), and knows the catch-all hosts (an
+	// exact host, and a wildcard's suffix: one label).
+	filters := asList(get(hcm, "http_filters"))[1:]
 	if names(filters)[0] != "aintercept.authority" {
-		t.Fatalf("http_filters = %v, want aintercept.authority first", names(filters))
+		t.Fatalf("http_filters = %v, want aintercept.authority first after the id", names(filters))
 	}
 	if get(filters[0], "disabled") != true {
 		t.Error("aintercept.authority is on for every route; it must be off except on the catch-all")

@@ -72,7 +72,29 @@ static_resources:
                   - name: envoy.access_loggers.stdout
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                  # The same requests to the observer, which writes them to the
+                  # store under envoy-log/ (docs/MCP.md, envoy_log), with each
+                  # request's Envoy id. As the chart's (aintercept.observerAccessLog).
+                  - name: envoy.access_loggers.http_grpc
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.grpc.v3.HttpGrpcAccessLogConfig
+                      common_config:
+                        log_name: ingress_https
+                        transport_api_version: V3
+                        grpc_service: { envoy_grpc: { cluster_name: observer } }
+                        filter_state_objects_to_log: ["aintercept.envoy_id"]
+                      additional_response_headers_to_log: ["x-envoy-upstream-service-time"]
                 http_filters:
+                  # The request's Envoy id, in filter state (never a header), as
+                  # the chart's (aintercept.envoyIDFilter).
+                  - name: aintercept.envoy_id
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.set_filter_state.v3.Config
+                      on_request_headers:
+                        - object_key: aintercept.envoy_id
+                          factory_key: envoy.string
+                          format_string:
+                            text_format_source: { inline_string: "%UNIQUE_ID%" }
                   # ext_proc tees decrypted traffic to the Go observer.
                   - name: envoy.filters.http.ext_proc
                     typed_config:
@@ -90,6 +112,8 @@ static_resources:
                         response_body_mode: STREAMED
                         request_trailer_mode: SKIP
                         response_trailer_mode: SKIP
+                      # The request's Envoy id, recorded on the call (calls.envoy_id).
+                      request_attributes: ["filter_state['aintercept.envoy_id']"]
                       grpc_service:
                         envoy_grpc:
                           cluster_name: observer

@@ -51,6 +51,16 @@ resource "digitalocean_spaces_bucket" "telemetry" {
       days = var.raw_retention_days
     }
   }
+
+  # Envoy's access-log lines (docs/PIPELINE.md §2.3, MCP envoy_log): kept as long as the raw files.
+  lifecycle_rule {
+    id      = "expire-envoy-log"
+    enabled = true
+    prefix  = "${var.prefix}/envoy-log/"
+    expiration {
+      days = var.raw_retention_days
+    }
+  }
 }
 
 # ── DOKS cluster ─────────────────────────────────────────────────────────────

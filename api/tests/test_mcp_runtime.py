@@ -694,6 +694,8 @@ RUNTIME_TOOLS = {
     "envoy_stats",
     "open_calls",
     "workloads",
+    "envoy_log",
+    "trace_call",
 }
 
 
@@ -716,6 +718,8 @@ def test_the_runtime_tools_over_mcp(pg, monkeypatch, tmp_path):
                 "result"
             ]
             assert bad["isError"] and "group_by" in bad["content"][0]["text"]
+            bad = call(c, auth, "tools/call", {"name": "trace_call", "arguments": {}}).json()["result"]
+            assert bad["isError"] and "call_id" in bad["content"][0]["text"]
     finally:
         store.close()
 

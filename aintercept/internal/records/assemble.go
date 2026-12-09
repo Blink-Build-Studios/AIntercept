@@ -102,6 +102,8 @@ type call struct {
 	members map[string]batchMember
 	// verdicts is how many of its Interceptor's verdicts were seen.
 	verdicts int
+	// tr is its trail (trail.go): the phases seen so far.
+	tr trail
 }
 
 type batchMember struct{ name, session string }
@@ -304,12 +306,16 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 	switch e.Phase {
 	case events.PhaseRequestHeaders:
 		c := a.callFor(e, file)
+		c.tr.add(e)
 		early := c.p.Error != ""
 		c.p.StartNS = e.TimestampNS
 		c.p.Host, c.p.Method, c.p.Path = e.Host, e.Method, e.Path
 		c.p.Synthetic = e.Synthetic
 		c.p.IP, c.p.KeyHash, c.p.KeyHint = e.IP, e.KeyHash, e.KeyHint
 		c.p.Alias, c.p.OrgCheck = e.Alias, e.OrgCheck
+		if e.EnvoyID != "" {
+			c.p.EnvoyID = e.EnvoyID
+		}
 		c.p.WebSocket = strings.EqualFold(e.Headers["upgrade"], "websocket")
 		c.p.ClientJSON = canon.Marshal(canon.Pick(e.Headers, canon.PendingClientHeaders))
 		c.headers = e.Headers
@@ -331,6 +337,7 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 		}
 	case events.PhaseResponseHeaders:
 		c := a.callFor(e, file)
+		c.tr.add(e)
 		c.p.ResponseStartNS = e.TimestampNS
 		if e.Status != 0 {
 			c.p.Status = int64(e.Status)
@@ -350,6 +357,7 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 		}
 	case events.PhaseRequestBodyChunk:
 		c := a.callFor(e, file)
+		c.tr.add(e)
 		c.p.RequestBytes += int64(e.Bytes)
 		a.body(c, e, false)
 		if e.EndOfStream && c.p.StartNS != 0 && c.startKey == "" {
@@ -361,10 +369,14 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 	case events.PhaseResponseBodyChunk:
 		a.hit(CasePendingResponseChunk)
 		c := a.callFor(e, file)
+		c.tr.add(e)
 		c.p.ResponseBytes += int64(e.Bytes)
 		a.body(c, e, true)
 	case events.PhaseWSTurnStart:
 		a.hit(CaseStartWSTurn)
+		if c := a.calls[e.CorrelationID]; c != nil {
+			c.tr.add(e)
+		}
 		r := canon.RequestFrom(e, nil, file)
 		r.CallID = e.CorrelationID + "#" + strconv.Itoa(e.WSTurn)
 		r.EndNS, r.SourceFile = 0, file
@@ -401,6 +413,8 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 		if c == nil {
 			c = a.callFor(e, file)
 		}
+		c.tr.add(e)
+		r.Trail = c.tr.String()
 		if events.IsAnalyticsRequest(r.Host, r.Path) { // its events follow: held until they've all come
 			c.done = true
 			c.p.SeenNS = e.TimestampNS
@@ -421,11 +435,14 @@ func (a *Assembler) Apply(e *events.Event, line []byte, file string) []Record {
 		if c == nil {
 			c = a.callFor(e, file)
 		}
+		c.tr.add(e)
+		r.Trail = c.tr.String()
 		c.done, c.p.SeenNS, c.bodies = true, e.TimestampNS, nil
 		out = append(out, a.record(Record{Kind: KindWSConnection, CallID: r.CallID, Call: &r}, e.ObserverInstance))
 		a.writeDetail(e.CorrelationID)
 	case events.PhaseDisconnect:
 		c := a.callFor(e, file)
+		c.tr.add(e)
 		c.p.EndNS, c.p.Error, c.p.EndFile = e.TimestampNS, e.Error, file
 		if c.p.StartNS != 0 {
 			a.hit(CaseEndDisconnect)
@@ -495,6 +512,7 @@ func (a *Assembler) verdict(e *events.Event) (Record, bool) {
 func (a *Assembler) start(c *call, e *events.Event) Record {
 	r := canon.RequestFromPending(&c.p)
 	r.EndNS, r.Error = 0, ""
+	r.Trail = c.tr.String()
 	if r.Product == canon.ProductCodex { // its turn's identity is in its header
 		ce := events.Event{ClientMetadata: events.CodexTurnMetadata(c.headers["x-codex-turn-metadata"], nil)}
 		canon.ApplyCodex(&r, &ce)
@@ -507,6 +525,7 @@ func (a *Assembler) start(c *call, e *events.Event) Record {
 // end is a call's call_end, and marks it ended.
 func (a *Assembler) end(c *call, r canon.Request, e *events.Event) []Record {
 	c.done, c.p.SeenNS, c.bodies = true, e.TimestampNS, nil
+	r.Trail = c.tr.String()
 	out := a.endKeys(r, c.startKey, "", e.ObserverInstance)
 	a.writeDetail(c.p.CorrelationID)
 	return out

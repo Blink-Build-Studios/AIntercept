@@ -51,6 +51,18 @@ resource "aws_s3_bucket_lifecycle_configuration" "telemetry" {
       days = var.raw_retention_days
     }
   }
+
+  # Envoy's access-log lines (docs/PIPELINE.md §2.3, MCP envoy_log): kept as long as the raw files.
+  rule {
+    id     = "expire-envoy-log"
+    status = "Enabled"
+    filter {
+      prefix = "${var.prefix}/envoy-log/"
+    }
+    expiration {
+      days = var.raw_retention_days
+    }
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "telemetry" {

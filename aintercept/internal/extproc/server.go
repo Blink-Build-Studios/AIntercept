@@ -248,6 +248,9 @@ type streamState struct {
 	// the request named.
 	override, gate                        bool
 	alias, orgCheck, checkedOrg, namedOrg string
+
+	// envoyID is the id Envoy generated for the request (EnvoyIDAttribute).
+	envoyID string
 }
 
 // Per-stream body buffering caps for metadata extraction.
@@ -372,7 +375,7 @@ func (srv *Server) handle(st *streamState, req *extprocv3.ProcessingRequest) *ex
 	}
 	switch v := req.Request.(type) {
 	case *extprocv3.ProcessingRequest_RequestHeaders:
-		st.ip = peerAddress(req)
+		st.ip, st.envoyID = peerAddress(req), envoyID(req)
 		srv.observeHeaders(st, events.DirInbound, events.PhaseRequestHeaders, v.RequestHeaders)
 		return continueRequestHeaders()
 
@@ -722,11 +725,9 @@ func (srv *Server) offer(st *streamState, e events.Event) {
 		e.TimestampNS = time.Now().UnixNano()
 	}
 	e.ObserverInstance = srv.instanceID
-	if st.alias != "" {
-		switch e.Phase {
-		case events.PhaseRequestHeaders, events.PhaseComplete, events.PhaseWSTurnStart, events.PhaseWSConnection, events.PhaseDisconnect:
-			e.Alias, e.OrgCheck = st.alias, st.orgCheck
-		}
+	switch e.Phase {
+	case events.PhaseRequestHeaders, events.PhaseComplete, events.PhaseWSTurnStart, events.PhaseWSConnection, events.PhaseDisconnect:
+		e.Alias, e.OrgCheck, e.EnvoyID = st.alias, st.orgCheck, st.envoyID
 	}
 	if st.enforce {
 		srv.proc.OfferMust(e)
@@ -760,6 +761,43 @@ func (st *streamState) endError() string {
 // extProcAttributesKey is the key Envoy files request_attributes under in
 // ProcessingRequest.attributes: the ext_proc filter's canonical name.
 const extProcAttributesKey = "envoy.filters.http.ext_proc"
+
+// EnvoyIDAttribute is the request attribute that carries the id Envoy
+// generated for the request: the chart's set_filter_state filter stores
+// %UNIQUE_ID% (a random UUID) in the filter state object EnvoyIDFilterState
+// before any other filter runs, the ext_proc filters send it with the request
+// headers (request_attributes, a CEL expression), and the access log writes it
+// on the request's line (envoy_log). Filter state is Envoy's own, never a
+// header: the upstream request is exactly what the client sent.
+const (
+	EnvoyIDFilterState = "aintercept.envoy_id"
+	EnvoyIDAttribute   = "filter_state['" + EnvoyIDFilterState + "']"
+)
+
+// envoyID is the request's Envoy id ("" without one). Only an id is taken:
+// up to 64 letters, digits and dashes (a UUID is 36), so a misconfigured
+// attribute can't put anything else on a row.
+func envoyID(req *extprocv3.ProcessingRequest) string {
+	v := req.GetAttributes()[extProcAttributesKey].GetFields()[EnvoyIDAttribute].GetStringValue()
+	if !ValidEnvoyID(v) {
+		return ""
+	}
+	return v
+}
+
+// ValidEnvoyID reports whether v can be an Envoy id: 1 to 64 letters, digits
+// and dashes.
+func ValidEnvoyID(v string) bool {
+	if v == "" || len(v) > 64 {
+		return false
+	}
+	for _, r := range v {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
 
 // peerAddress returns the downstream peer ("ip:port") Envoy observed on the
 // connection, sent via the filter's request_attributes: ["source.address"].

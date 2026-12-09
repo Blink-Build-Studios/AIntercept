@@ -630,6 +630,56 @@ forward proxy; the router. The gate's verdict reaches the call's stream in
 x-aintercept-* request headers: a client's copy is stripped first, and both
 are removed before upstream.
 */}}
+{{/*
+The id Envoy gives each request (docs/MCP.md, envoy_log and trace_call): the
+first HTTP filter on every connection manager stores a random UUID
+(%UNIQUE_ID%) in the request's filter state, never in a header, so the
+upstream gets exactly what the client sent (a client's own x-request-id
+included; generate_request_id stays off). The ext_proc filters send it to the
+observer (aintercept.envoyIDAttribute), which records it on the call
+(calls.envoy_id), and the access log to the observer carries it
+(aintercept.observerAccessLog): the join between Envoy's line and the call.
+*/}}
+{{- define "aintercept.envoyIDFilter" -}}
+- name: aintercept.envoy_id
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.set_filter_state.v3.Config
+    on_request_headers:
+      - object_key: aintercept.envoy_id
+        factory_key: envoy.string
+        format_string:
+          text_format_source: { inline_string: "%UNIQUE_ID%" }
+{{- end -}}
+
+{{/* The ext_proc request attribute that carries the request's Envoy id (a CEL expression). */}}
+{{- define "aintercept.envoyIDAttribute" -}}
+"filter_state['aintercept.envoy_id']"
+{{- end -}}
+
+{{/*
+A connection manager's access log to the observer in its pod (docs/MCP.md,
+envoy_log), beside its stdout line: Envoy's gRPC access-log service, to the
+observer cluster on localhost. Envoy buffers it (16 KiB, 1 s) and drops it
+when the observer is away; a request never waits on it. The log's name is the
+connection manager's stat prefix (the listener). The entry carries the
+request's Envoy id and, of the headers beyond the standard fields, only the
+upstream's x-envoy-upstream-service-time, which the stdout line has; the
+observer keeps only the stdout line's fields. Takes the stat prefix.
+*/}}
+{{- define "aintercept.observerAccessLog" -}}
+- name: envoy.access_loggers.http_grpc
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.access_loggers.grpc.v3.HttpGrpcAccessLogConfig
+    common_config:
+      log_name: {{ . }}
+      transport_api_version: V3
+      grpc_service:
+        envoy_grpc:
+          cluster_name: observer
+      filter_state_objects_to_log: ["aintercept.envoy_id"]
+    additional_response_headers_to_log: ["x-envoy-upstream-service-time"]
+{{- end -}}
+
 {{- define "aintercept.overrideHCM" -}}
 {{- $root := .root -}}
 {{- $o := $root.Values.override -}}
@@ -690,7 +740,10 @@ are removed before upstream.
           log_format:
             text_format_source:
               inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %PATH(WQ:ORIG_OR_PATH)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% %RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)% \"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\" \"%REQ(USER-AGENT)%\" \"%REQ(X-REQUEST-ID)%\" \"%REQ(:AUTHORITY)%\" \"%UPSTREAM_HOST%\"\n"
+      {{- include "aintercept.observerAccessLog" "ingress_override" | nindent 6 }}
     http_filters:
+      # The request's Envoy id, before anything else (aintercept.envoyIDFilter).
+      {{- include "aintercept.envoyIDFilter" . | nindent 6 }}
       # The ingress's own headers, gone before the observer and the upstream
       # see the request (Envoy has read the client IP from them already).
       - name: aintercept.ingress_headers
@@ -727,7 +780,7 @@ are removed before upstream.
             response_body_mode: NONE
             request_trailer_mode: SKIP
             response_trailer_mode: SKIP
-          request_attributes: ["source.address"]
+          request_attributes: ["source.address", {{ include "aintercept.envoyIDAttribute" . }}]
           grpc_service:
             envoy_grpc:
               cluster_name: observer
@@ -748,7 +801,7 @@ are removed before upstream.
             response_body_mode: STREAMED
             request_trailer_mode: SKIP
             response_trailer_mode: SKIP
-          request_attributes: ["source.address"]
+          request_attributes: ["source.address", {{ include "aintercept.envoyIDAttribute" . }}]
           response_attributes: ["response.code_details"]
           grpc_service:
             envoy_grpc:
@@ -771,7 +824,7 @@ are removed before upstream.
             response_body_mode: FULL_DUPLEX_STREAMED
             request_trailer_mode: SEND
             response_trailer_mode: SEND
-          request_attributes: ["source.address"]
+          request_attributes: ["source.address", {{ include "aintercept.envoyIDAttribute" . }}]
           response_attributes: ["response.code_details"]
           grpc_service:
             envoy_grpc:

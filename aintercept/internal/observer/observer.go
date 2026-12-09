@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	alsv3 "github.com/envoyproxy/go-control-plane/envoy/service/accesslog/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -312,6 +313,22 @@ func Run() {
 	grpcServer := grpc.NewServer(grpc.MaxConcurrentStreams(maxStreams))
 	extprocv3.RegisterExternalProcessorServer(grpcServer, srv)
 
+	// Envoy's access log (envoylog.go, docs/MCP.md envoy_log): its gRPC
+	// access-log service, on this server, to the object store every
+	// OBSERVER_ENVOY_LOG_SECONDS (0: counted, not written).
+	elogCfg := envoyLogConfig{Pod: instanceID, Prefix: rawPrefix,
+		Every: time.Duration(envInt("OBSERVER_ENVOY_LOG_SECONDS", 60)) * time.Second}
+	if writer != nil && elogCfg.Every > 0 {
+		elogCfg.Put = writer.NewObjectStream(events.ObjectStreamConfig{Target: rawTarget, ContentType: "application/gzip"}).Put
+	}
+	elog := newEnvoyLog(elogCfg)
+	alsv3.RegisterAccessLogServiceServer(grpcServer, elog)
+	stopELog := func() {}
+	if elogCfg.Put != nil {
+		stopELog = elog.start()
+		slog.Info("envoy access log enabled", "key", envoyLogKey(rawPrefix, instanceID, time.Now()), "every_seconds", elogCfg.Every.Seconds())
+	}
+
 	healthSrv := health.NewServer()
 	healthpb.RegisterHealthServer(grpcServer, healthSrv)
 	healthSrv.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
@@ -322,7 +339,7 @@ func Run() {
 	}
 
 	// HTTP side: liveness + stats, for probes and operators.
-	mux := statsMux(proc, budget, ic, writer, ids, gate, srv)
+	mux := statsMux(proc, budget, ic, writer, ids, gate, srv, elog)
 	mux.HandleFunc("/prestop", preStop(envDefault("OBSERVER_ENVOY_ADMIN", "127.0.0.1:9901"),
 		time.Duration(envInt("OBSERVER_PRESTOP_TIMEOUT_SECONDS", 600))*time.Second))
 	monitor, stopPathProbe := startPathProbe(mux, keyHashSalt)
@@ -331,7 +348,7 @@ func Run() {
 	stopSummary := func() {}
 	if every := envInt("OBSERVER_STATS_SUMMARY_SECONDS", 60); writer != nil && every > 0 {
 		cfg := summaryConfig{
-			Stats: statsSource{proc: proc, budget: budget, ic: ic, writer: writer, ids: ids, gate: gate, srv: srv}.doc,
+			Stats: statsSource{proc: proc, budget: budget, ic: ic, writer: writer, ids: ids, gate: gate, srv: srv, elog: elog}.doc,
 			// Envoy's admin endpoint, inside this pod: read here, never exposed further.
 			EnvoyAdmin: envDefault("OBSERVER_ENVOY_ADMIN", "127.0.0.1:9901"),
 			Pod:        instanceID, Prefix: rawPrefix, Every: time.Duration(every) * time.Second,
@@ -379,6 +396,11 @@ func Run() {
 	stopStats()
 	stopFlush()
 	stopPathProbe()
+	// Envoy keeps its access-log streams open while it runs (in the chart it
+	// has exited by now): end them, writing what they sent, so the graceful
+	// stop below isn't held up.
+	stopELog()
+	elog.Close()
 	grpcServer.GracefulStop()
 	if ic != nil {
 		ic.Close() // delivers queued callbacks (bounded by their timeout)
@@ -506,8 +528,8 @@ func startPathProbe(mux *http.ServeMux, salt string) (*probe.Monitor, func()) {
 	return m, cancel
 }
 
-func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache, gate *override.Gate, srv *extproc.Server) *http.ServeMux {
-	src := statsSource{proc: proc, budget: budget, ic: ic, writer: writer, ids: ids, gate: gate, srv: srv}
+func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache, gate *override.Gate, srv *extproc.Server, elog *envoyLog) *http.ServeMux {
+	src := statsSource{proc: proc, budget: budget, ic: ic, writer: writer, ids: ids, gate: gate, srv: srv, elog: elog}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -539,6 +561,7 @@ type statsSource struct {
 	ids    *identity.Cache
 	gate   *override.Gate
 	srv    *extproc.Server
+	elog   *envoyLog
 }
 
 func (s statsSource) doc() any {
@@ -566,6 +589,11 @@ func (s statsSource) doc() any {
 	if s.srv != nil {
 		held = s.srv.HoldExpired()
 	}
+	var els *EnvoyLogStats
+	if s.elog != nil {
+		st := s.elog.Stats()
+		els = &st
+	}
 	return struct {
 		events.Stats
 		Memory      budgetStats         `json:"memory"`
@@ -576,7 +604,9 @@ func (s statsSource) doc() any {
 		// EnforceHoldExpired: enforced requests whose body hadn't arrived
 		// by the hold deadline.
 		EnforceHoldExpired uint64 `json:"enforce_hold_expired"`
-	}{s.proc.Stats(), statsOf(s.budget), ics, ws, is, ovs, held}
+		// EnvoyLog: Envoy's access-log lines received and written (envoylog.go).
+		EnvoyLog *EnvoyLogStats `json:"envoy_log,omitempty"`
+	}{s.proc.Stats(), statsOf(s.budget), ics, ws, is, ovs, held, els}
 }
 
 func defaultInstanceID() string {
