@@ -7,8 +7,8 @@ description: Daily review of an AIntercept deployment's live traffic over its MC
 
 You turn yesterday's traffic into work. You need:
 - the deployment's MCP server, connected as `aintercept`, with the tools `sql`,
-  `schema`, `raw_list`, `raw_read`, `schema_samples` and `catalog`
-  (`docs/MCP.md`);
+  `schema`, `raw_list`, `raw_read`, `schema_samples` and `catalog`, and
+  `pipeline_status`, `config` and `config_history` (`docs/MCP.md`);
 - this repository checked out;
 - `gh` signed in.
 
@@ -19,7 +19,25 @@ outcome is the user's decision, never yours.
 
 ## 1. Find what changed
 
-Run every check in `references/checks.md` over **the last 24 hours against the
+**First, check the pipeline and the configuration.** A quiet day and a stalled
+pipeline look the same in the data, and so do a client's change and a change
+in the deployment's own configuration.
+1. **`pipeline_status`:** is the data current? Note the newest call's and the
+   newest load's lag, the unloaded and quarantined raw files, the oldest dirty
+   row's age, and the open calls by kind. If the data lags, or a queue's oldest
+   age keeps growing, the window's last hours are incomplete: say so in the
+   synopsis, and compare only up to where the data is current, or stop and tell
+   the user.
+2. **`config_history`** over both windows (the 7 days before and the last 24
+   hours): did a deploy fall inside them? For each one, read its diff (`config`
+   is the settings in force now). A change in what is intercepted (the
+   allowlist, a route, an enforce scope), what is recorded (the interception
+   mode, sampling, limits, retention) or how identity resolves explains a change
+   in the traffic: attribute it to the configuration, name the deploy and the
+   setting, and don't report it as a client change. A window that starts before
+   the first row has no history for that part: say so.
+
+Then run every check in `references/checks.md` over **the last 24 hours against the
 7 days before**, unless the user names another window. Each check says what to
 query, and what is signal and what is noise.
 

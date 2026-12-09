@@ -250,7 +250,16 @@ def mount_mcp(app: FastAPI, env: Mapping[str, str], *, has_auth: bool) -> None:
             "AINTERCEPT_MCP_ENABLED serves every row and raw file: it needs identity verification"
             " (AINTERCEPT_AUTH_*) or, with no identity-aware proxy, AINTERCEPT_MCP_DEV_TOKEN"
         )
-    tools = mcp_server.Tools(dsn, getattr(store, "source", None), getattr(store, "prefix", ""))
+    from aintercept_api.kube import Kube
+
+    view = env.get("AINTERCEPT_CONFIG_VIEW", "").strip()
+    tools = mcp_server.Tools(
+        dsn,
+        getattr(store, "source", None),
+        getattr(store, "prefix", ""),
+        config_view=pathlib.Path(view) if view else None,
+        kube=Kube.from_env(env),
+    )
     server = mcp_server.build_server(tools)
     endpoint = server.streamable_http_app(
         streamable_http_path="/mcp",

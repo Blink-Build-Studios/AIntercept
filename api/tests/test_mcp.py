@@ -124,6 +124,7 @@ COMMENTED = {
     "cred_days",
     "counted_calls",
     "ingest_pods",
+    "config_history",
 }
 
 
@@ -502,7 +503,15 @@ def test_mcp_with_a_dev_token(pg):
             r = c.post("/mcp", headers={**ACCEPT, **auth}, json=INIT)
             assert r.status_code == 200 and r.json()["result"]["serverInfo"]["name"] == "aintercept"
             names = {t["name"] for t in call(c, auth, "tools/list").json()["result"]["tools"]}
-            assert names == {"sql", "schema", "raw_list", "raw_read", "schema_samples", "shape", "catalog"}
+            assert names == {"sql", "schema", "raw_list", "raw_read", "schema_samples", "shape", "catalog"} | {
+                "config",
+                "config_history",
+                "pipeline_status",
+                "open_calls",
+                "observer_stats",
+                "envoy_stats",
+                "workloads",
+            }
             res = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT 41 + 1 AS answer"}})
             out = res.json()["result"]
             assert not out.get("isError") and out["structuredContent"]["rows"] == [[42]]
@@ -555,7 +564,22 @@ def test_mcp_refuses_to_start(pg, keys, env, auth, match):  # noqa: F811
 
 def test_mcp_docs_name_every_tool():
     doc = (pathlib.Path(__file__).resolve().parents[2] / "docs" / "MCP.md").read_text()
-    for name in ("sql", "schema", "raw_list", "raw_read", "schema_samples", "shape", "catalog"):
+    for name in (
+        "sql",
+        "schema",
+        "raw_list",
+        "raw_read",
+        "schema_samples",
+        "shape",
+        "catalog",
+        "config",
+        "config_history",
+        "pipeline_status",
+        "open_calls",
+        "observer_stats",
+        "envoy_stats",
+        "workloads",
+    ):
         assert f"`{name}`" in doc, name
 
 
@@ -612,3 +636,14 @@ def test_the_skill_is_complete():
     assert "Look for gaps in the source" in skill and "mcp_server.py" in skill
     assert "## The data-gap form" in (SKILL / "references" / "issue-template.md").read_text()
     assert ".cache/coverage-review" in skill and ".cache/" in (SKILL.parents[2] / ".gitignore").read_text()
+
+
+def test_the_skill_checks_the_pipeline_and_the_config_first():
+    """Before comparing days the skill reads pipeline_status (a quiet day and a stalled pipeline look the
+    same) and config_history (a deploy in the window explains a change) (#148)."""
+    skill = (SKILL / "SKILL.md").read_text()
+    step = skill.split("## 1. Find what changed", 1)[1].split("## 2.", 1)[0]
+    before = step.split("references/checks.md", 1)[0]
+    for tool in ("`pipeline_status`", "`config_history`", "`config`"):
+        assert tool in before, tool
+    assert "configuration" in before and "deploy" in before

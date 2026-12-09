@@ -97,6 +97,13 @@ Every tool only reads.
 | `schema_samples` | The observers' structure-only samples (keys and types, no values: `docs/SCHEMA_REPORT.md`) from a UTC hour `since` (`YYYY-MM-DDTHH`) to `until`, by `host`, a `path_contains` substring and a `reason` substring | 500 samples; 8 days a call |
 | `shape` | One endpoint's schema samples (`host`, `method`, a `path_template`: `*` or `{name}` one segment, a final `**` the rest) from a UTC hour `since` to `until`, merged into a schema definition. JSON bodies: a JSON Schema (2020-12), each property's types with counts (`x-types`), presence (`x-presence`: seen in n of m; `required` when n = m) and string length buckets (`x-length`). Protobuf: the field tree by number, with the same counts and wire-type unions. SSE events, WebSocket messages and gRPC/Connect stream messages: a schema per type, and how many samples carried it. Also the samples read, their statuses, reasons and shape hashes, how many bodies were cut, and the endpoint's catalog entry. Structure only | 8 days (a longer window is cut to its last 8, with a note); 5,000 samples read, then `truncated` and a note |
 | `catalog` | The endpoint catalog this build runs (`aintercept/internal/events/endpoints.json`): each endpoint's channel and status | |
+| `config` | The configuration in force: the chart's configuration view (the `aintercept-config-view` ConfigMap, at `AINTERCEPT_CONFIG_VIEW`). What is intercepted (each allowlisted host's route, probe and enforce scope; removed built-in providers; override mode), what is recorded (interception mode, body buffer, sampling, raw files, limits, retention), how identity is resolved, what the Interceptor does, the pipeline's settings; `release`, `chart`, `revision`, `rendered_at`; the settings left out by design and why (`not_exposed`). Never a secret: a secret's presence is a boolean. With no view, it says so | One small document |
+| `config_history` | The deploys that changed the view or an image (`config_history`), from `since` to `until` (UTC day, hour or minute; `until` takes in its whole unit), newest first: release, chart, revision, images, schema version, and a diff against the deploy before (added, removed and changed settings by path, old and new values). Says when the window starts before the first row | 200 entries, then `truncated`; the last 30 days by default |
+| `pipeline_status` | Whether the data is current: the newest call, raw file loaded and record, and their lag; the ingest queue (unloaded files, the oldest, quarantined); the refresh queue (dirty rows by kind, the oldest one's age); the schema version and whether this API reads it; retention (the oldest call held, `retention.days`); the calls with a start and no end, by kind, and how many are stale | Index endpoints, and counts capped at 100,000 (then `capped`); 15 s |
+| `open_calls` | The calls with a start and no end, among those that started from `since` to `until` (not probes), grouped by `group_by` (`host`, `kind`, `path`: two segments, ids cut; `pod`: the observer that recorded the start): started, ended, swept, open (young, or stale past 15 minutes, 2 hours for a WebSocket turn), open by age, the ended ones' mean duration, `expected_in_flight` (Little's law) and `leak_share` | 24 hours a call (the last hour by default); 200 groups, then `truncated`; 15 s |
+| `observer_stats` | Each observer pod's latest summary at `at` (default now), which it writes every 60 s under `observer-stats/`: its `/stats` (identity outcomes by resolver, credentials no resolver takes, recent failures with hint, client, route and status, never a token; the Interceptor's delivered, decided, failed, unparsed and not-applied counts; dropped records, the spool, the memory budget) and its path probe's per-host `ok`, `mode` and status. A pod with no summary for 5 minutes is marked `stale`, not dropped; `totals` sums the fresh pods | 50 pods; the hour before `at` |
+| `envoy_stats` | Each proxy pod's Envoy counters and gauges from the same summaries, by name `prefix` and `pod`: only `ext_proc.*`, each cluster's `upstream_rq_*` and `upstream_cx_*`, and each listener's `downstream_rq_*` and `downstream_cx_*` (resets and timeouts: Envoy's response flags, counted); `totals` over the fresh pods | 50 pods, 5,000 stats, then `truncated` |
+| `workloads` | Each component's pods (ready containers, restarts, each container's state, last termination reason and exit code, image digest, age), its Deployment or StatefulSet (desired, ready and updated replicas, the rollout's replica sets: revision, images), the chart and app versions in force, and the namespace's warning events of the last `events_minutes`. Never a pod's spec, env or logs. Outside Kubernetes, it says it's unavailable | 500 pods, 50 events |
 
 **How `sql` stays read-only:**
 - It runs in a `READ ONLY` transaction that's always rolled back.
@@ -121,11 +128,13 @@ what it answers), what each column means and which are indexed: migration
 every column of the tables an investigation starts from (`COMMENTED` in
 `api/tests/test_mcp.py`, which fails on a column without one).
 
-**The object store:** `raw_list`, `schema_samples` and `shape` list keys,
-and `schema_samples` and `shape` read whole objects under `schema-samples/`. On AWS, the API's
-role then needs `s3:ListBucket` on the bucket for the `raw/` and
-`schema-samples/` prefixes, and `s3:GetObject` on `schema-samples/` as well as
-`raw/`.
+**The object store:** `raw_list`, `schema_samples`, `shape`, `observer_stats`
+and `envoy_stats` list keys, and read whole objects under `schema-samples/`
+and `observer-stats/`. On AWS, the API's role then needs `s3:ListBucket` on
+the bucket for the `raw/`, `schema-samples/` and `observer-stats/` prefixes,
+and `s3:GetObject` on `schema-samples/` and `observer-stats/` as well as
+`raw/`. The observers write `observer-stats/` with the `s3:PutObject` they
+already have on the prefix.
 
 **The API's AWS credentials** come from the AWS SDK's own chain (boto3): the
 environment, EKS Pod Identity, IRSA, ECS, instance metadata or a profile. The
@@ -135,16 +144,67 @@ S3-compatible store (`AINTERCEPT_S3_ENDPOINT`) is read path style, with keys in
 
 **A failed tool call says why:** a Postgres error's SQLSTATE and message, the
 object store's HTTP status and error code (e.g. `HTTP 403 AccessDenied`), which
-credential source failed, or the argument that's wrong. It never includes a
+credential source failed, the Kubernetes API's HTTP status (never its message),
+or the argument that's wrong. It never includes a
 credential or result data. An unexpected failure stays generic, with the
 details in the API's log.
+
+### Where the runtime tools read from
+
+The API never reaches the proxy pods, and gains no path to them: everything
+the runtime tools show is in Postgres, the object store or the Kubernetes
+API.
+
+- **`config`:** the chart renders the view through one helper,
+  `aintercept.configView` (`deploy/helm/aintercept/templates/_configview.tpl`),
+  into the `aintercept-config-view` ConfigMap, which the API and the workers
+  mount read-only. Deny by default: every `values.yaml` key is either exposed
+  or listed as excluded with its reason (`coverage.json`, `not_exposed`), and
+  the chart tests fail on a new key that's neither
+  (`TestConfigViewCoversEveryValue`) and on any secret reaching the ConfigMap
+  (`TestConfigViewHoldsNoSecret`). Outside the chart, point
+  `AINTERCEPT_CONFIG_VIEW` at a `config.json`.
+- **`config_history`:** a table the workers write at start (migration 0012),
+  when the view's settings (less `revision` and `rendered_at`) or the image
+  refs the chart gives them (`AINTERCEPT_IMAGE_AINTERCEPT`,
+  `AINTERCEPT_IMAGE_API`) differ from the newest row: one row per real change,
+  never per restart. A changed view rolls the workers (`checksum/config-view`),
+  so each change is recorded. It's never pruned (a row per deploy), but a
+  database reset (`aintercept pg reset`, a `-- reset` migration) empties it.
+- **`pipeline_status`, `open_calls`:** Postgres, through the API's read-only
+  login, in a `READ ONLY` transaction with `sql`'s timeout. Their reads are
+  bounded in `docs/PIPELINE.md` §6.4.
+- **`observer_stats`, `envoy_stats`:** each observer writes a summary every
+  60 s (`OBSERVER_STATS_SUMMARY_SECONDS`) to
+  `<prefix>/observer-stats/<YYYY-MM-DD>/<HH>/<MMSS>-<pod>.json`: its `/stats`
+  document (without the Interceptor's endpoint), its path probe's results, and
+  its own Envoy's stats, read from Envoy's admin endpoint inside the pod
+  (`127.0.0.1:9901`) and kept only if they match the allowlist above. The API
+  reads the newest per pod from the hour before `at`. The bucket's lifecycle
+  rule expires them with the schema samples.
+- **`workloads`:** the Kubernetes API, as the API's own ServiceAccount, through
+  a namespaced Role the chart renders only with `api.mcp.enabled`
+  (`templates/api-rbac.yaml`): `get` and `list` on `pods` and `events`, and on
+  `deployments`, `replicasets` and `statefulsets` (`apps`). Nothing else: no
+  secrets or configmaps, no `pods/exec`, `/log`, `/attach` or `/portforward`,
+  no `serviceaccounts/token`, no write verb, no ClusterRole
+  (`TestAPIRoleIsReadOnly` fails on a widening). None of these lets the API
+  create a pod, read a secret or bind a role, so it can't raise its own
+  access. Only the API's pod mounts a ServiceAccount token, and only with MCP
+  on; every other pod has `automountServiceAccountToken: false`. The tool
+  reads pods' status only. A pod's spec still holds any env value set as a
+  literal rather than from a Secret (`observer.keyHashSalt`, unlike
+  `keyHashSaltSecret`), so a deployment that enables MCP should keep its salt
+  in a Secret.
 
 ## Notes
 
 - Results can name people and, with body capture on, carry what they wrote.
   Anything built from them that leaves the deployment (an issue, a PR, a
   report) carries no real identifiers. The skill's rules say so.
-- The tools have no state. Each call is one connection, or one listing or read.
+- The tools have no state. Each call is one connection, or one listing or read
+  (`observer_stats` and `envoy_stats`: two hours' listings and a read per pod;
+  `workloads`: five lists).
 - With chatter retention on (`retention.chatterDays`, docs/PIPELINE.md §5.5), `calls` holds a chatter
   channel's rows only for the last `chatterDays`; their counts stay in `cred_minutes`, `cred_hours` and
   `cred_days` (the `r_` columns), and the raw files keep them all.
