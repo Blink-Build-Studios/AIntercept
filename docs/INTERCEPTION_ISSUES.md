@@ -361,6 +361,41 @@ something a deployment hits).
   open but quiet (a long streaming turn) keeps its NAT flow alive. Applies to
   any stateful NAT or firewall between Envoy and the providers, not only AWS.
 
+### P8. Claude desktop's dictation fails with `400` through the proxy. Status: fixed
+- **What:** dictation in the Claude desktop app (the
+  `claude.ai/api/ws/speech_to_text/voice_stream` WebSocket) failed through
+  the proxy: each attempt got `400` with an empty body in ~70 ms, then one
+  redial, also `400`. Dictation worked with the proxy off, and often for a
+  short while after it was turned back on.
+- **Why:** the transparent and override listeners set
+  `http2_protocol_options.allow_connect`, so Envoy told clients it accepts
+  WebSocket over HTTP/2 (RFC 8441 extended CONNECT,
+  `SETTINGS_ENABLE_CONNECT_PROTOCOL = 1`). None of the providers does.
+  Chromium uses it on an HTTP/2 connection it already has to the origin. A
+  WebSocket over HTTP/2 has no `Sec-WebSocket-Key`; Envoy turns it into an
+  HTTP/1.1 upgrade for the upstream (every WebSocket goes upstream over
+  HTTP/1.1, see the WebSocket design notes) without one, and a server that
+  checks the handshake answers `400`. Lenient servers (`claude.ai`'s
+  `/api/frame/sync`) accepted it, which hid the problem. "Works for a short
+  while" is probably the browser opening its first WebSocket before it has an HTTP/2
+  connection to reuse.
+- **Evidence (from one deployment):**
+  - the HTTP/2 SETTINGS each side sends: the real `claude.ai`,
+    `chatgpt.com` and `api.anthropic.com` edges send no
+    `ENABLE_CONNECT_PROTOCOL`; Envoy, for the same `claude.ai`, sent `1`;
+  - Envoy's access log: every failed `voice_stream` arrived over `HTTP/2`
+    and got `400` from the upstream; the ones that worked arrived over
+    `HTTP/1.1` with a `Sec-WebSocket-Key` and got `101`;
+  - `voice_stream` without the proxy, HTTP/1.1, no cookies: without a
+    `Sec-WebSocket-Key`, `400` and an empty body (the failure exactly); with
+    one, `403` (it moves on to authentication).
+- **Fixed:** neither client-facing listener offers extended CONNECT, so
+  clients see what the origin offers and open WebSockets over HTTP/1.1, with
+  their key. Upstream WebSockets were already HTTP/1.1. A chart test
+  (`TestNoListenerOffersWebSocketOverHTTP2`) keeps it off. If a provider
+  ever offers WebSocket over HTTP/2, offer it for that host only and carry it
+  upstream as HTTP/2, instead of turning it back on for every host.
+
 ### P3. Captures redact the `authorization` header, which hides browser identity. Status: fixed
 - ChatGPT web (and Codex) authenticate with a bearer JWT whose claims carry
   the user's email, user ID and plan. We keep only `key_hash`/`key_hint`, so
