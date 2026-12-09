@@ -293,6 +293,31 @@ func TestSanitizedTextIsStorable(t *testing.T) {
 	}
 }
 
+// TestLongTextIsNeverIndexed: canon caps a call's path and error and a
+// verdict's reason at MaxLongTextBytes, over what a btree entry beside other
+// columns can hold, because no index holds them. An index that did would let
+// one long value roll back its raw file again (docs/PIPELINE.md §3.1).
+func TestLongTextIsNeverIndexed(t *testing.T) {
+	p := applied(t)
+	var found []string
+	rows, err := p.Query(ctx(t), `SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+		WHERE c.relname IN ('calls', 'verdicts')
+		  AND (pg_get_indexdef(i.indexrelid) ~ '\m(path|error|reason)\M')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		found = append(found, d)
+	}
+	if rows.Err() != nil || len(found) > 0 {
+		t.Fatalf("indexes on a long text column (%v): %v", rows.Err(), found)
+	}
+}
+
 func TestCollationIsCodePointOrder(t *testing.T) {
 	// The built-in C.UTF-8 locale sorts by code point, which is UTF-8 byte
 	// order: Go's and Python's, so min(name) and ORDER BY agree everywhere.

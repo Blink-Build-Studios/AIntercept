@@ -54,6 +54,13 @@ var t0 = time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)
 // analytics event: as the observer's sink writes them.
 func rawFile(t testing.TB, name string, n int) []byte {
 	t.Helper()
+	return rawFileWith(t, name, n, nil)
+}
+
+// rawFileWith is rawFile with each call's end as edit leaves it (nil: as it
+// is). Its records aren't cleaned: as an observer without the caps wrote them.
+func rawFileWith(t testing.TB, name string, n int, edit func(i int, c *canon.Request)) []byte {
+	t.Helper()
 	var rs []records.Record
 	var ds []records.Detail
 	var out []byte
@@ -64,6 +71,9 @@ func rawFile(t testing.TB, name string, n int) []byte {
 			Host: "api.anthropic.com", Method: "POST", Path: "/v1/messages", Product: canon.ProductClaudeCode, KeyHash: "kh1"}
 		start := *c
 		start.EndNS, start.Status = 0, 0
+		if edit != nil {
+			edit(i, c)
+		}
 		rs = append(rs[:0], records.Record{Kind: records.KindCallStart, RecordID: id + "-s", CallID: id, Call: &start})
 		ms, err := records.RawMembers(rs, nil)
 		if err != nil {
@@ -337,6 +347,16 @@ func TestLagIsTheOldestUnloadedFile(t *testing.T) {
 	if err != nil || lag < 39*time.Second || lag > 50*time.Second {
 		t.Fatalf("lag %v (%v), want about 40 s", lag, err)
 	}
+	// A quarantined file is left out: it waits on an operator, not on more
+	// workers (#155).
+	if _, err := db.Exec(ctx(t), `INSERT INTO ingest_files (key, listed_at, attempts, quarantined_at) VALUES
+		('0', now() - interval '1 hour', 5, now())`); err != nil {
+		t.Fatal(err)
+	}
+	lag, err = Lag(ctx(t), db)
+	if err != nil || lag < 39*time.Second || lag > 50*time.Second {
+		t.Fatalf("lag %v (%v) with a quarantined file, want about 40 s", lag, err)
+	}
 }
 
 // snapshot is every fact table's checksum and the calls' raw ranges.
@@ -392,8 +412,8 @@ func TestAReloadMigrationRefillsItsTables(t *testing.T) {
 	}
 }
 
-// A file that can't be loaded doesn't hold up the others: it's passed over
-// for the rest of the pass, stays unloaded and holds /lag up.
+// A file that can't be loaded doesn't hold up the others: it waits
+// RetryAfter before it's tried again, stays unloaded and holds /lag up.
 func TestABadFileDoesNotHoldUpTheOthers(t *testing.T) {
 	db := fresh(t)
 	root := t.TempDir()
@@ -405,12 +425,15 @@ func TestABadFileDoesNotHoldUpTheOthers(t *testing.T) {
 	if _, _, err := List(ctx(t), db, s, ""); err != nil {
 		t.Fatal(err)
 	}
-	k, err := Load(ctx(t), db, s, nil)
+	k, err := Load(ctx(t), db, s)
 	if k != bad || err == nil {
 		t.Fatalf("first: %s %v, want the bad file's error", k, err)
 	}
-	if k, err = Load(ctx(t), db, s, []string{bad}); k != good || err != nil {
+	if k, err = Load(ctx(t), db, s); k != good || err != nil {
 		t.Fatalf("second: %s %v, want the good file", k, err)
+	}
+	if k, err = Load(ctx(t), db, s); k != "" || err != nil {
+		t.Fatalf("third: %s %v, want none: the bad file waits RetryAfter", k, err)
 	}
 	var unloaded int
 	if err := db.QueryRow(ctx(t), "SELECT count(*) FROM ingest_files WHERE loaded_at IS NULL").Scan(&unloaded); err != nil || unloaded != 1 {

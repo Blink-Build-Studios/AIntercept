@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -91,7 +93,7 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 	col(calls, cs, "content_encoding", "text", func(c *Call) *string { return str(c.R.ContentEncoding) })
 	col(calls, cs, "user_agent", "text", func(c *Call) *string { return str(c.R.UserAgent) })
 	col(calls, cs, "tool_uses", "jsonb", func(c *Call) *string { return str(c.R.ToolUsesJSON) })
-	col(calls, cs, "tools_list", "text", func(c *Call) *string { return str(ToolListHash(c.R.ToolsOffered)) })
+	col(calls, cs, "tools_list", "text", func(c *Call) *string { return str(listHash(c.R.ToolsOffered)) })
 	col(calls, cs, "detail", "jsonb", func(c *Call) *string { return str(c.R.DetailJSON) })
 	col(calls, cs, "client", "jsonb", func(c *Call) *string { return str(c.R.ClientJSON) })
 	col(calls, cs, "provider", "jsonb", func(c *Call) *string { return str(c.R.ProviderJSON) })
@@ -187,20 +189,30 @@ func (r *Rows) write(ctx context.Context, tx pgx.Tx, pod string) error {
 		"kind = least(session_edges.kind, excluded.kind), first_ns = least(session_edges.first_ns, excluded.first_ns)"
 	stmts = append(stmts, parents)
 
-	// The calls' tool lists, each once by its hash (handoff §11S): a list never changes.
+	// The calls' tool lists, each once by its hash (handoff §11S): a list never
+	// changes, but its last_ns (the newest call that carried it, for retention:
+	// docs/PIPELINE.md §5.5) moves forward, at most once per ToolListEvery of
+	// call time, so a busy session's lists aren't rewritten by every file.
 	lists := &insert{table: "tool_lists"}
-	var ls []string
-	seen := map[string]bool{}
+	last := map[string]int64{}
 	for i := range cs {
-		if l := cs[i].R.ToolsOffered; l != "" && !seen[l] {
-			seen[l] = true
-			ls = append(ls, l)
+		if l := cs[i].R.ToolsOffered; l != "" {
+			ns := cs[i].R.StartNS // as retention reads a call's time: its start, else its end
+			if ns == 0 {
+				ns = cs[i].R.EndNS
+			}
+			if ns == 0 {
+				ns = r.LastNS
+			}
+			last[l] = max(last[l], ns)
 		}
 	}
-	slices.Sort(ls)
-	col(lists, ls, "hash", "text", func(l *string) string { return ToolListHash(*l) })
+	ls := oneListPerHash(last)
+	col(lists, ls, "hash", "text", func(l *string) string { return listHash(*l) })
 	col(lists, ls, "names", "jsonb", func(l *string) string { return *l })
-	lists.conflict = "ON CONFLICT (hash) DO NOTHING"
+	col(lists, ls, "last_ns", "bigint", func(l *string) int64 { return last[*l] })
+	lists.conflict = fmt.Sprintf("ON CONFLICT (hash) DO UPDATE SET last_ns = excluded.last_ns WHERE excluded.last_ns >= tool_lists.last_ns + %d",
+		ToolListEvery.Nanoseconds())
 	stmts = append(stmts, lists)
 
 	// What's known of each credential (handoff §11U): the newest owner record's
@@ -503,6 +515,33 @@ func Summarize(ctx context.Context, q pg.Querier) ([]Summary, error) {
 	}
 	return out, nil
 }
+
+// oneListPerHash is the lists in last, sorted, one per hash: two lists
+// whose hashes collide (64 bits: a crafted pair) would make the upsert touch
+// a row twice and roll back the whole raw file, so the first, in order, is
+// kept, carrying both lists' newest time.
+func oneListPerHash(last map[string]int64) []string {
+	ls := slices.Sorted(maps.Keys(last))
+	seen := make(map[string]string, len(ls))
+	out := ls[:0]
+	for _, l := range ls {
+		h := listHash(l)
+		if first, dup := seen[h]; dup {
+			last[first] = max(last[first], last[l])
+			continue
+		}
+		seen[h] = l
+		out = append(out, l)
+	}
+	return out
+}
+
+// ToolListEvery is how far a call must be past a tool list's last_ns to move
+// it: retention keeps a list until its last_ns is this much before the cut.
+const ToolListEvery = time.Hour
+
+// listHash is ToolListHash; a test stands in one that collides.
+var listHash = ToolListHash
 
 // ToolListHash names a request's tool list (canon.Request.ToolsOffered): the
 // first 16 hex digits of its sha256; "" for none.
