@@ -117,7 +117,7 @@ instructions, the timeout's message and the `schema` comments say so.
 
 **The `schema` comments** say what each table holds (a fact or a rollup, and
 what it answers), what each column means and which are indexed: migration
-`0010_schema_comments.sql`, mirrored in `schema.sql`. Every table has one, and
+`0007_schema_comments.sql`, mirrored in `schema.sql`. Every table has one, and
 every column of the tables an investigation starts from (`COMMENTED` in
 `api/tests/test_mcp.py`, which fails on a column without one).
 

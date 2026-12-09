@@ -702,7 +702,7 @@ CREATE TABLE verdicts (
     PRIMARY KEY (call_id, seq)
 );
 
--- What each table and column means (migration 0010): the MCP schema tool returns these comments
+-- What each table and column means (migration 0007): the MCP schema tool returns these comments
 -- (docs/MCP.md). Every table has one, and every column of the tables an investigation starts from
 -- (api/tests/test_mcp.py COMMENTED): a new column there gets one in its migration and here.
 COMMENT ON TABLE goose_db_version IS
