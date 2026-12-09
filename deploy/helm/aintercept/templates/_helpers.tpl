@@ -749,6 +749,7 @@ are removed before upstream.
             request_trailer_mode: SKIP
             response_trailer_mode: SKIP
           request_attributes: ["source.address"]
+          response_attributes: ["response.code_details"]
           grpc_service:
             envoy_grpc:
               cluster_name: observer
@@ -771,6 +772,7 @@ are removed before upstream.
             request_trailer_mode: SEND
             response_trailer_mode: SEND
           request_attributes: ["source.address"]
+          response_attributes: ["response.code_details"]
           grpc_service:
             envoy_grpc:
               cluster_name: observer

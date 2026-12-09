@@ -396,6 +396,30 @@ something a deployment hits).
   ever offers WebSocket over HTTP/2, offer it for that host only and carry it
   upstream as HTTP/2, instead of turning it back on for every host.
 
+### P9. Refused WebSocket upgrades were recorded with no status and no raw record. Status: fixed
+- **What:** when the upstream refused a WebSocket upgrade with an empty body
+  (P8's `400`s), the call had a row but no status, no error and no raw
+  record, and kept none once its files were sealed. Only Envoy's access log
+  said how it ended. Refusals with a body, and successful upgrades (`101`),
+  were recorded.
+- **Why:** a response whose headers end it (no body) gets no further message
+  from Envoy: no body chunk, no trailers, just the end of the ext_proc
+  stream. The observer ended a call only at its response body's end or its
+  trailers, so such a call never got its `complete` row, and with it its
+  status, its call record and its raw member. The same held for any
+  headers-only answer (a `204`, a `304`), WebSocket or not.
+- **Fixed:** headers that end the response end the call there
+  (`TestRefusedUpgradeIsACall`, `TestHeadersOnlyResponseCompletes`, and
+  `TestRefusedUpgradeRecorded` end to end through Envoy, raw member
+  included). A refused upgrade keeps transport `websocket` on its call row.
+  The observing and enforcing filters now also send Envoy's
+  `response.code_details` with the response headers
+  (`TestCallFiltersSendResponseCodeDetails`): when it isn't `via_upstream`,
+  Envoy answered the call itself, and the call's `error` says why
+  (`envoy: upstream_reset_before_response_started{connection_failure}`).
+- **Not covered here:** a call whose stream ends with no response at all
+  (cut off by the client before the answer) is #136.
+
 ### P3. Captures redact the `authorization` header, which hides browser identity. Status: fixed
 - ChatGPT web (and Codex) authenticate with a bearer JWT whose claims carry
   the user's email, user ID and plan. We keep only `key_hash`/`key_hint`, so

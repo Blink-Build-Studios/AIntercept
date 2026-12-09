@@ -181,6 +181,7 @@ func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingReque
 
 	case *extprocv3.ProcessingRequest_ResponseHeaders:
 		h := v.ResponseHeaders
+		st.codeDetails = codeDetails(req)
 		srv.observeHeaders(st, events.DirOutbound, events.PhaseResponseHeaders, h)
 		if e.denied {
 			return nil
