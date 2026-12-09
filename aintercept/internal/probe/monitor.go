@@ -57,6 +57,13 @@ func (m *Monitor) round(ctx context.Context) {
 	m.mu.Unlock()
 }
 
+// Results is the latest round's results (nil before the first).
+func (m *Monitor) Results() []Result {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.results
+}
+
 // ServeHTTP reports the latest round.
 func (m *Monitor) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	m.mu.RLock()
