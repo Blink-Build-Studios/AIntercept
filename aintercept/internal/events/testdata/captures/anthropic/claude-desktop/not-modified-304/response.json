@@ -1,0 +1,17 @@
+{
+  "status": 304,
+  "headers": {
+    ":status": "304",
+    "cache-control": "xxxxxxx, xx-xxxxx",
+    "cf-cache-status": "value_1",
+    "cf-ray": "x0000x000xxx0000-XX6",
+    "date": "Xxx, 00 Xxx 0000 00:00:00 XXX",
+    "etag": "X/\"0XXXXXxxx0xxX0xxxX_XxxXxXXXxXXXXx0x0xXX0X-0\"",
+    "request-id": "req_000XxxxXx0x0x000X0X0X0x7",
+    "server": "value_2",
+    "server-timing": "x-xxxxxxXxxxxxx8;xxx=00",
+    "strict-transport-security": "xxx-xxx=00000009; xxxxxxxXxxXxxxxxx",
+    "vary": "value_3",
+    "x-robots-tag": "value_4"
+  }
+}

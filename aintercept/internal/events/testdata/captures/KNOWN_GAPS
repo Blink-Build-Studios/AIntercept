@@ -70,3 +70,11 @@ field gemini:on_call_start.request.options:OPTION_EFFORT: no Gemini traffic in a
 field on_turn_start.request.attachments: no Codex WebSocket capture sends an image or a file
 field on_turn_start.request.max_tokens: Codex sends no max_output_tokens in a response.create
 field on_turn_start.request.mcp_tools_available: no captured response.create declares an MCP tool (Codex's tools come in namespaces, none of them MCP)
+
+# Answers whose headers end them (#169): the observer completes them at those
+# headers. A 304 and a 204 are cases; these two weren't recorded with their
+# status before v0.6.10, and none has come since. TestRefusedUpgradeIsACall
+# and TestHeadersOnlyAnswersComplete (internal/extproc) and the e2e
+# TestRefusedUpgradeRecorded cover them meanwhile, on synthetic answers.
+shape anthropic/claude-desktop/error-401-empty: no 401 with no body in any capture
+shape anthropic/claude-desktop/ws-refused: no refused upgrade in any capture (claude.ai's dictation answered an empty 400, #156, before such calls were recorded)

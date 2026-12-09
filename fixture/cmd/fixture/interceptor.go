@@ -45,6 +45,36 @@ func interceptorRoutes(mux *http.ServeMux) {
 		_, _ = io.WriteString(w, body)
 	})
 
+	// /slow: an answer that takes its time, for a client that goes away
+	// before it or in the middle of it (#169). ?wait_ms= (default 3000) is
+	// how long it waits: before its headers, or, with ?first=, after its
+	// headers and that first piece of its body, before the rest.
+	mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		wait, err := strconv.Atoi(r.URL.Query().Get("wait_ms"))
+		if err != nil || wait < 0 {
+			wait = 3000
+		}
+		pause := func() {
+			select {
+			case <-time.After(time.Duration(wait) * time.Millisecond):
+			case <-r.Context().Done():
+			}
+		}
+		first := r.URL.Query().Get("first")
+		if first == "" {
+			pause()
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(http.StatusOK)
+		if first != "" {
+			_, _ = io.WriteString(w, first)
+			w.(http.Flusher).Flush()
+			pause()
+		}
+		_, _ = io.WriteString(w, "the rest")
+	})
+
 	// Codex's path (contract v2's end-to-end test): its WebSocket, as /ws,
 	// and over HTTP, as /v1/messages.
 	mux.HandleFunc("/backend-api/codex/responses", func(w http.ResponseWriter, r *http.Request) {

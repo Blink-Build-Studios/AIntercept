@@ -1,0 +1,37 @@
+{
+  "method": "GET",
+  "host": "claude.ai",
+  "path": "/api/organizations/00000000-0000-4000-8000-000000000001/plugins/enabled-state",
+  "ip": "192.0.2.3",
+  "headers": {
+    ":authority": "claude.ai",
+    ":method": "GET",
+    ":path": "/api/organizations/00000000-0000-4000-8000-000000000001/plugins/enabled-state",
+    ":scheme": "https",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "en-US",
+    "anthropic-client-app": "xxx.xxxxxxxxx.xxxxxxxxxxxxxxxx",
+    "anthropic-client-device-class": "16",
+    "anthropic-client-os-platform": "xxxxxx",
+    "anthropic-client-os-version": "26.2.0",
+    "anthropic-client-platform": "xxxxxxx_xxx",
+    "anthropic-client-total-memory-gb": "16",
+    "anthropic-client-version": "18.35363.2",
+    "anthropic-desktop-commit-time": "0000000003",
+    "anthropic-desktop-topbar": "1",
+    "baggage": "xxxxxx-xxxxxxxxxxx=xxxxxxxxxx,xxxxxx-xxxxxxx=Xxxxxx%0000.00000.0,xxxxxx-xxxxxx_xxx=00000000000000000000000000000004,xxxxxx-xxxxx_xx=00000000000000000000000000000000,xxxxxx-xxx_xx=0000005",
+    "cookie": "<redacted>",
+    "if-none-match": "X/\"0XXXXXxxx0xxX0xxxX_XxxXxXXXxXXXXx0x0xXX0X-0\"",
+    "priority": "u=4, i",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "no-cors",
+    "sec-fetch-site": "none",
+    "sentry-trace": "00000000000000000000000000000000-0000000000000000",
+    "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/18.35363.2 Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36",
+    "x-forwarded-proto": "https"
+  },
+  "credential": {
+    "header": "cookie",
+    "kind": "claude_ai_session"
+  }
+}

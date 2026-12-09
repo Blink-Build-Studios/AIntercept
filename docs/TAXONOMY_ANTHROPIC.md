@@ -26,7 +26,7 @@ verbatim; see `docs/PRODUCTION.md` §8.
 | `client_event` | Claude Code analytics event | Client-side behaviour (§5). Carries the delivering transaction's `ip`, `correlation_id`, `client` map. |
 | `request_headers`, `response_headers` | transaction | All headers (secret values replaced by `<redacted>`). |
 | `request_body_chunk`, `response_body_chunk` | body chunk | Byte counts only (full bodies only in dev capture builds). |
-| `disconnect` | transaction | End-of-stream marker; its `error: context canceled` is normal, not a failure. |
+| `disconnect` | transaction | The ext_proc stream ended with an error, or before any response (the client went away, or Envoy reset the call): its `error` ends a call that had no response. A call whose response had begun ends with its `complete` row instead (#169); a `disconnect` after that ends nothing. |
 | `ws_connection` | WebSocket connection | Summary of an upgraded connection (see `TAXONOMY_CODEX.md` §6); its model turns are `complete` rows with `transport: websocket`. Not seen for Claude Code yet. |
 | schema sample (`schema-samples/` prefix) | new shape | Structure-only fingerprint of something not fully understood (§6). |
 

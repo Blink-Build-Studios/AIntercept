@@ -1,0 +1,49 @@
+{
+  "method": "POST",
+  "host": "chatgpt.com",
+  "path": "/backend-api/ps/mcp",
+  "ip": "192.0.2.2",
+  "headers": {
+    ":authority": "chatgpt.com",
+    ":method": "POST",
+    ":path": "/backend-api/ps/mcp",
+    ":scheme": "https",
+    "accept": "text/event-stream, application/json",
+    "authorization": "<redacted>",
+    "chatgpt-account-id": "00000000-0000-4000-8000-000000000002",
+    "content-length": "54",
+    "content-type": "application/json",
+    "cookie": "<redacted>",
+    "mcp-protocol-version": "2025-06-18",
+    "originator": "codex-tui",
+    "user-agent": "codex-mcp-client/0.173.0",
+    "x-forwarded-proto": "https",
+    "x-openai-product-sku": "codex"
+  },
+  "credential": {
+    "header": "authorization",
+    "scheme": "Bearer",
+    "kind": "chatgpt_jwt",
+    "claims": {
+      "client_id": "app_XXxxxXXX00x0XxXxXx0xxxx6",
+      "exp": 1797088555,
+      "https://api.openai.com/auth": {
+        "chatgpt_account_id": "00000000-0000-4000-8000-000000000002",
+        "chatgpt_plan_type": "value_1",
+        "chatgpt_user_id": "user-0XX0xXXxXXXXx0xXXXXXXxx3"
+      },
+      "https://api.openai.com/profile": {
+        "email": "person4@example.com"
+      },
+      "iss": "https://auth.openai.com",
+      "name": "Xxxxx Xxxx",
+      "session_id": "authsess_Xx0XXXX0X0XX0xXX0XXxXXx7",
+      "sub": "xxxxxx-xxxxx0|000000000000000000005"
+    }
+  },
+  "body": "request-body.json",
+  "chunks": [
+    54,
+    0
+  ]
+}

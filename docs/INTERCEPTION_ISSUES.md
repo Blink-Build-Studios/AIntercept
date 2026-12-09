@@ -418,7 +418,28 @@ something a deployment hits).
   Envoy answered the call itself, and the call's `error` says why
   (`envoy: upstream_reset_before_response_started{connection_failure}`).
 - **Not covered here:** a call whose stream ends with no response at all
-  (cut off by the client before the answer) is #136.
+  (cut off by the client before the answer) is #136; see P10.
+
+### P10. Calls whose ext_proc stream just ended were never closed. Status: fixed
+- **What:** a call stayed open (no status, no error, no raw record) when its
+  ext_proc stream ended without the observer seeing the response end: a
+  client that went away before the answer, or in the middle of it (a
+  cancelled reply stream, a long poll it ended), and, before P9's fix, every
+  headers-only answer (#169). Envoy's access log showed them as `DC` or `DR`.
+- **Why:** Envoy ends the stream when the request's filters go away: it
+  closes it (the observer reads `io.EOF`) and resets it, and which of the two
+  the observer sees first is a race. On a reset the observer wrote a
+  `disconnect` row, which ends the call with its error, even when the
+  response had begun (a `304` was recorded as `context canceled`); on a
+  close it wrote nothing.
+- **Fixed:** however the stream ends (`streamEnded`, in observe and
+  enforce): a call whose response had begun gets its `complete` row, with
+  the status and the bytes that came and no error (a client hanging up isn't
+  a failure); a call with no response gets a `disconnect` row whose error
+  ends it. `TestStreamEnd*` and `TestHeadersOnlyAnswersComplete`, and
+  `TestClientGoneRecorded` end to end through Envoy, raw members included.
+- **Not covered here:** a marker on the call saying how it ended (client
+  reset, upstream reset, timeout) and an observer counter of such ends (#136).
 
 ### P3. Captures redact the `authorization` header, which hides browser identity. Status: fixed
 - ChatGPT web (and Codex) authenticate with a bearer JWT whose claims carry

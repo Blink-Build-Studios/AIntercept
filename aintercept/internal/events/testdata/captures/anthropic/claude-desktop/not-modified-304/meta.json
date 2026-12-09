@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "client": "mozilla",
+  "api": "claude_ai_web",
+  "client_version": "5.0",
+  "shape": "not-modified-304",
+  "captured": "2026-12-09",
+  "notes": "A conditional GET answered 304 Not Modified: no body, so the response headers end the call (#169)."
+}
