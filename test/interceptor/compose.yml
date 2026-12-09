@@ -68,6 +68,8 @@ services:
       INTERCEPTOR_ENDPOINT: redact:9100
       INTERCEPTOR_CONTENT: "true"
       INTERCEPTOR_DEADLINE_MS: "500"
+      # Short, so hardening_test.go's stalled upload reaches it quickly.
+      INTERCEPTOR_HOLD_TIMEOUT_SECONDS: "3"
       OBSERVER_S3_BUCKET: e2e
       OBSERVER_S3_PREFIX: e2e
       OBSERVER_S3_REGION: us-east-1

@@ -506,8 +506,11 @@ reason).
 - Opaque parts: it's told they exist, never what's in them, and can't change
   them.
 - Bodies that aren't a conversation (not JSON, no messages), other endpoints
-  on an enforced route (a token count), and bodies over the 32 MiB enforce
-  cap: they go upstream untouched, counted by reason, without `OnRequest`.
+  on an enforced route (a token count), and compressed bodies that decode
+  past the observer's memory budget (`observer.memoryBudget`): they go
+  upstream untouched, counted by reason, without `OnRequest`. In enforce, a
+  request body over the 32 MiB cap is refused (413), at its headers when its
+  `Content-Length` says so, before any of it is held.
 - The system prompt and tool catalogs aren't messages.
 - What a harness's note quotes is the harness's: a `<system-reminder>`
   quoting a file the user wrote is `ROLE_SYSTEM`, not the user's prompt. An
@@ -727,7 +730,13 @@ callback of the call carries the same one.
 | Answers | Recorded as what would have happened (`applied: false`) | Applied (`applied: true`) |
 | `OnCallComplete` | Async | Async |
 | Interceptor slow or down | Callbacks are delayed, then dropped and counted (`/stats`). Traffic is unaffected. | After `deadlineMs` (default 50 ms), or on error: the call is refused, 503 "interceptor unavailable" (`onError: deny`, the default), or let through (`onError: allow`) |
+| Client slow to send its request | Traffic is unaffected | The request is held until its body has all arrived, for at most `holdTimeoutSeconds` (default 60): then `onError` decides, as for an Interceptor that can't answer in time: refused with a 408 (`deny`), or what was held goes upstream unevaluated and the rest follows (`allow`, counted on `/stats` as `enforce_hold_expired` and `interceptor.unparsed_reasons`) |
 | Observer down | Traffic is unaffected | Enforced calls are refused (Envoy fails closed) |
+
+Envoy can't bound the hold itself: its ext_proc filter arms no
+`message_timeout` in `FULL_DUPLEX_STREAMED`, the enforcing filter's body
+mode (the `message_timeout` docs, and `ProcessorState::onStartProcessorCall`
+in Envoy's source, v1.39). The observer does.
 
 `Call.mode` tells your service which mode a callback is in.
 
@@ -777,6 +786,7 @@ interceptor:
   turns: false                               # OnTurnStart without content (always with it)
   deadlineMs: 50                             # enforce: per callback
   onError: deny                              # enforce: deny (fail closed) | allow
+  holdTimeoutSeconds: 60                     # enforce: the most a request is held for its body
   enforce:                                   # empty: observe only
     - host: api.anthropic.com
       paths: ["/v1/messages"]                # optional; default the whole host
@@ -795,7 +805,8 @@ interceptor:
 
 - **Without the chart:** set the observer's environment: `INTERCEPTOR_ENDPOINT`,
   `INTERCEPTOR_INLINE_LIMIT_BYTES`, `INTERCEPTOR_CONTENT`, `INTERCEPTOR_TURNS`,
-  `INTERCEPTOR_DEADLINE_MS`, `INTERCEPTOR_ON_ERROR`, `INTERCEPTOR_TLS`,
+  `INTERCEPTOR_DEADLINE_MS`, `INTERCEPTOR_ON_ERROR`,
+  `INTERCEPTOR_HOLD_TIMEOUT_SECONDS`, `INTERCEPTOR_TLS`,
   `INTERCEPTOR_TLS_CA_FILE`, `INTERCEPTOR_TLS_CERT_FILE`,
   `INTERCEPTOR_TLS_KEY_FILE`, `INTERCEPTOR_TLS_SERVER_NAME`, `INTERCEPTOR_TOKEN`
   or `INTERCEPTOR_TOKEN_FILE`, plus `INTERCEPTOR_OBSERVE_TIMEOUT_MS`, `INTERCEPTOR_QUEUE_SIZE` and

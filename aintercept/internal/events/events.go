@@ -260,6 +260,9 @@ type Event struct {
 	// held is the bytes of buffered body this event carries, charged to the
 	// observer's memory budget until the processor has extracted from them.
 	held int64
+	// decoded is what its bodies decoded to, charged to the decode budget
+	// until the processor is done with the event (ExtractDeferred).
+	decoded int64
 	// wsMsgs are a WebSocket connection's messages kept for its schema
 	// sample (PhaseWSConnection; AttachWSMessages).
 	wsMsgs []WSMessageSample
@@ -314,9 +317,13 @@ func (e *Event) ExtractDeferred() {
 	}
 	// Decode a compressed request body (Codex sends zstd) once, so every
 	// request-side extractor and the shape fingerprinter read plain JSON.
+	// Decoded bodies stay charged to the decode budget until the processor
+	// is done with the event (e.decoded); one the budget cut short reads as
+	// a truncated body.
 	if enc := headerValue(e.reqHeaders, "content-encoding"); enc != "" && len(e.rawReq) > 0 {
-		if plain, err := decodeBody(e.rawReq, enc); err == nil {
+		if plain, _, charged, err := decodeHeld(e.rawReq, enc); err == nil {
 			e.rawReq = plain
+			e.decoded += charged
 		}
 	}
 	// Decode the response once for every extractor below (each would
@@ -324,8 +331,9 @@ func (e *Event) ExtractDeferred() {
 	// the shape fingerprinter.
 	resp, respEnc := e.rawResp, e.respEncoding
 	if respEnc != "" && len(resp) > 0 && decodable(respEnc) {
-		if plain, err := decodeBody(resp, respEnc); err == nil {
+		if plain, _, charged, err := decodeHeld(resp, respEnc); err == nil {
 			resp, respEnc = plain, ""
+			e.decoded += charged
 		}
 	}
 	if len(e.rawReq) > 0 {

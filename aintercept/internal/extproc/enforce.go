@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strconv"
+	"time"
 
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 
@@ -38,7 +40,9 @@ import (
 // observe mode, plus each verdict.
 
 // enforceBodyCap bounds a request or whole response body held for a verdict.
-// A larger request is refused (413): it can't be evaluated or released.
+// A larger request is refused (413): it can't be evaluated or released. One
+// whose Content-Length says so is refused at its headers, before any of its
+// body is held.
 const enforceBodyCap = 32 << 20
 
 // wsEnforceCap bounds one WebSocket message held for a verdict.
@@ -93,6 +97,15 @@ func (srv *Server) processEnforce(stream extprocv3.ExternalProcessor_ProcessServ
 	st.enf = &enforceState{more: func() bool { return len(in) > 0 }}
 	done := make(chan struct{})
 	defer close(done)
+	// The hold deadline: armed once the request's headers are held for its
+	// body, it ends the hold if the body hasn't arrived by then (endHold).
+	var hold *time.Timer
+	var expired <-chan time.Time
+	defer func() {
+		if hold != nil {
+			hold.Stop()
+		}
+	}()
 	go func() {
 		for {
 			r, err := stream.Recv()
@@ -107,13 +120,29 @@ func (srv *Server) processEnforce(stream extprocv3.ExternalProcessor_ProcessServ
 		}
 	}()
 	for {
-		for _, r := range srv.enforceHandle(st, req) {
+		var out []*extprocv3.ProcessingResponse
+		if req != nil {
+			out = srv.enforceHandle(st, req)
+		} else {
+			out = srv.endHold(st)
+		}
+		for _, r := range out {
 			if err := stream.Send(r); err != nil {
 				srv.wsClose(st)
 				return err
 			}
 		}
-		r := <-in
+		if hold == nil && st.enf.headersHeld && !st.enf.reqDone && !st.enf.denied {
+			hold = time.NewTimer(srv.holdTimeout)
+			expired = hold.C
+		}
+		var r recv
+		select {
+		case r = <-in:
+		case <-expired:
+			expired, req = nil, nil
+			continue
+		}
 		req = r.req
 		err := r.err
 		if err == io.EOF {
@@ -141,6 +170,12 @@ func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingReque
 			e.reqDone = true
 			return srv.enforceStart(st, nil, false)
 		}
+		if n, err := strconv.ParseInt(st.reqHeaders["content-length"], 10, 64); err == nil && n > enforceBodyCap {
+			// Too large to hold, by its own account: refused now, not once
+			// 32 MiB of it has been held.
+			e.reqDone, e.reqTooBig = true, true
+			return srv.enforceStart(st, nil, true)
+		}
 		e.headersHeld = true
 		return nil
 
@@ -164,18 +199,17 @@ func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingReque
 			} else {
 				e.reqBody = append(e.reqBody, b.GetBody()...)
 			}
+			srv.account(st)
 		}
 		if !b.GetEndOfStream() {
 			return nil
 		}
-		e.reqDone = true
-		return srv.enforceStart(st, e.reqBody, true)
+		return srv.releaseRequest(st)
 
 	case *extprocv3.ProcessingRequest_RequestTrailers:
 		var out []*extprocv3.ProcessingResponse
 		if e.headersHeld && !e.reqDone && !e.denied {
-			e.reqDone = true
-			out = srv.enforceStart(st, e.reqBody, true)
+			out = srv.releaseRequest(st)
 		}
 		return append(out, continueRequestTrailers())
 
@@ -212,6 +246,46 @@ func (srv *Server) enforceHandle(st *streamState, req *extprocv3.ProcessingReque
 		return append(out, continueResponseTrailers())
 	}
 	return nil
+}
+
+// releaseRequest decides the request whose body has all arrived, and drops
+// the body held for it (the responses carry what goes upstream).
+func (srv *Server) releaseRequest(st *streamState) []*extprocv3.ProcessingResponse {
+	e := st.enf
+	e.reqDone = true
+	out := srv.enforceStart(st, e.reqBody, true)
+	e.reqBody = nil
+	srv.account(st)
+	return out
+}
+
+// endHold ends the hold of a request whose body hasn't arrived by the
+// hold deadline. Like an Interceptor that can't answer in time, it follows
+// onError: deny (the default) refuses the call with a 408; allow releases
+// what was held, unevaluated, and the rest of the body follows as it comes.
+func (srv *Server) endHold(st *streamState) []*extprocv3.ProcessingResponse {
+	e := st.enf
+	if e.reqDone || e.denied || !e.headersHeld {
+		return nil
+	}
+	srv.holdExpired.Add(1)
+	e.reqDone = true
+	if !srv.ic.FailsOpen() {
+		e.reqBody = nil
+		srv.account(st)
+		return srv.deny(st, interceptor.Decision{Action: interceptor.Deny,
+			Reason: "Request body not received in time.", HTTPStatus: 408})
+	}
+	srv.undecodable(st, "request body past the hold deadline")
+	srv.ic.Unparsed("request body past the hold deadline")
+	body := e.reqBody
+	e.reqBody = nil
+	srv.account(st)
+	out := []*extprocv3.ProcessingResponse{headersResponse(true, nil)}
+	if len(body) > 0 {
+		out = append(out, bodyResponse(true, body, false))
+	}
+	return out
 }
 
 // enforceStart decides the call (OnCallStart, then OnRequest with content)
@@ -251,7 +325,8 @@ func (srv *Server) enforceStart(st *streamState, body []byte, hasBody bool) []*e
 		return []*extprocv3.ProcessingResponse{headersResponse(true, remove), bodyResponse(true, firstOf(rewritten, body), true)}
 	}
 	if requests && len(body) > 0 {
-		plain, err := events.DecodeBody(body, st.reqHeaders["content-encoding"])
+		plain, release, err := events.DecodeBodyHeld(body, st.reqHeaders["content-encoding"])
+		defer release() // the decoded request counts against the budget while it's read
 		if err != nil {
 			srv.ic.Unparsed("undecodable body")
 		} else if r, ok := srv.parseRequest(st, plain); ok {

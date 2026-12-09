@@ -162,6 +162,9 @@ func Run() {
 	// From the full rows when bodies are recorded, else from the body-stripped
 	// ones.
 	budget := setupMemory()
+	// Decoded bodies count against the same budget, and a decode stops where
+	// it has no room (events.SetDecodeBudget).
+	events.SetDecodeBudget(budget)
 	var recordsSink *records.Sink
 	if writer != nil {
 		raw := writer.NewStream(events.StreamConfig{Target: rawTarget, Key: records.RawKey(rawPrefix, instanceID),
@@ -218,7 +221,7 @@ func Run() {
 		fatal("a key-hash salt (OBSERVER_KEY_HASH_SALT or OBSERVER_KEY_HASH_SALT_SECRET_ID) is required when the S3 sink is enabled — without it key_hash is a reversible sha256(key); set a strong random salt")
 	}
 
-	procCfg := events.ProcessorConfig{BufferSize: bufferSize, Budget: budget}
+	procCfg := events.ProcessorConfig{BufferSize: bufferSize, Budget: budget, Limits: limitsFromEnv()}
 	var spoolFull func() bool
 	if writer != nil {
 		spoolFull = writer.Full
@@ -297,6 +300,9 @@ func Run() {
 		IdentityWait:        idCfg.wait,
 		EnforceIdentityWait: idCfg.enforceWait,
 		Override:            gate,
+		// How long enforce holds a request for its body (Envoy arms no message
+		// timeout in FULL_DUPLEX_STREAMED); then onError decides.
+		EnforceHoldTimeout: time.Duration(envInt("INTERCEPTOR_HOLD_TIMEOUT_SECONDS", int(extproc.DefaultEnforceHoldTimeout/time.Second))) * time.Second,
 	})
 
 	// Bound concurrent ext_proc streams (one per in-flight transaction). This
@@ -316,7 +322,7 @@ func Run() {
 	}
 
 	// HTTP side: liveness + stats, for probes and operators.
-	mux := statsMux(proc, budget, ic, writer, ids, gate)
+	mux := statsMux(proc, budget, ic, writer, ids, gate, srv)
 	mux.HandleFunc("/prestop", preStop(envDefault("OBSERVER_ENVOY_ADMIN", "127.0.0.1:9901"),
 		time.Duration(envInt("OBSERVER_PRESTOP_TIMEOUT_SECONDS", 600))*time.Second))
 	stopPathProbe := startPathProbe(mux, keyHashSalt)
@@ -482,7 +488,7 @@ func startPathProbe(mux *http.ServeMux, salt string) func() {
 	return cancel
 }
 
-func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache, gate *override.Gate) *http.ServeMux {
+func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.Client, writer *events.Writer, ids *identity.Cache, gate *override.Gate, srv *extproc.Server) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -518,6 +524,10 @@ func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.
 			s := gate.Stats()
 			ovs = &s
 		}
+		var held uint64
+		if srv != nil {
+			held = srv.HoldExpired()
+		}
 		_ = json.NewEncoder(w).Encode(struct {
 			events.Stats
 			Memory      budgetStats         `json:"memory"`
@@ -525,7 +535,10 @@ func statsMux(proc *events.Processor, budget *membudget.Budget, ic *interceptor.
 			Writer      *events.WriterStats `json:"writer,omitempty"`
 			Identity    *identity.Stats     `json:"identity,omitempty"`
 			Override    *override.Stats     `json:"override,omitempty"`
-		}{proc.Stats(), statsOf(budget), ics, ws, is, ovs})
+			// EnforceHoldExpired: enforced requests whose body hadn't arrived
+			// by the hold deadline.
+			EnforceHoldExpired uint64 `json:"enforce_hold_expired"`
+		}{proc.Stats(), statsOf(budget), ics, ws, is, ovs, held})
 	})
 	return mux
 }

@@ -74,6 +74,10 @@ type Server struct {
 	idWait, enforceIDWait time.Duration
 	// gate is override mode's org gate and alias map (nil: override is off).
 	gate *override.Gate
+	// holdTimeout bounds holding an enforced request for its body;
+	// holdExpired counts the requests that reached it.
+	holdTimeout time.Duration
+	holdExpired atomic.Uint64
 
 	streamCounter    atomic.Uint64
 	undecodableCount atomic.Uint64
@@ -110,7 +114,20 @@ type Config struct {
 	// Override is override mode's org gate (docs/OVERRIDE.md; nil: off). Its
 	// gate stream waits EnforceIdentityWait for a new credential's lookup.
 	Override *override.Gate
+	// EnforceHoldTimeout bounds how long enforce holds a request for its
+	// body to arrive, from its headers (default DefaultEnforceHoldTimeout).
+	// Envoy arms no message timeout in FULL_DUPLEX_STREAMED, so without it a
+	// client that never finishes its upload is held as long as it likes.
+	EnforceHoldTimeout time.Duration
 }
+
+// DefaultEnforceHoldTimeout is how long enforce holds a request for its body
+// by default: a 32 MiB body at about 5 Mbit/s.
+const DefaultEnforceHoldTimeout = 60 * time.Second
+
+// HoldExpired is how many enforced requests reached the hold deadline before
+// their body had arrived.
+func (srv *Server) HoldExpired() uint64 { return srv.holdExpired.Load() }
 
 // New builds a Server.
 func New(cfg Config) *Server {
@@ -125,6 +142,10 @@ func New(cfg Config) *Server {
 	suffix := cfg.KeyHintSuffix
 	if suffix <= 0 {
 		suffix = 4
+	}
+	hold := cfg.EnforceHoldTimeout
+	if hold <= 0 {
+		hold = DefaultEnforceHoldTimeout
 	}
 	return &Server{
 		proc:              cfg.Processor,
@@ -145,6 +166,7 @@ func New(cfg Config) *Server {
 		idWait:            cfg.IdentityWait,
 		enforceIDWait:     cfg.EnforceIdentityWait,
 		gate:              cfg.Override,
+		holdTimeout:       hold,
 	}
 }
 
@@ -559,6 +581,9 @@ func (srv *Server) account(st *streamState) {
 	}
 	if ic := st.ic; ic != nil {
 		n += int64(len(ic.replyBody) + len(ic.replyEnc) + len(ic.sniff))
+	}
+	if e := st.enf; e != nil { // what enforce holds for a verdict
+		n += int64(len(e.reqBody) + len(e.resp))
 	}
 	if ws := st.ws; ws != nil {
 		n += int64(ws.up.Buffered() + ws.down.Buffered())

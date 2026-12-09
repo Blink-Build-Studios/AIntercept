@@ -32,7 +32,8 @@ import (
 
 // readRequest decodes and parses an HTTP request body.
 func (srv *Server) readRequest(st *streamState, body []byte) (convo.Request, bool) {
-	plain, err := events.DecodeBody(body, st.reqHeaders["content-encoding"])
+	plain, release, err := events.DecodeBodyHeld(body, st.reqHeaders["content-encoding"])
+	defer release()
 	if err != nil {
 		return convo.Request{}, false
 	}

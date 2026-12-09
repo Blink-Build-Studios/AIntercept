@@ -149,7 +149,9 @@ func (srv *Server) observeStart(st *streamState) {
 		srv.ic.Unparsed("over the buffer") // it can't be read
 	}
 	if srv.ic.Content() && len(body) > 0 {
-		if plain, err := events.DecodeBody(body, st.reqHeaders["content-encoding"]); err == nil {
+		plain, release, err := events.DecodeBodyHeld(body, st.reqHeaders["content-encoding"])
+		defer release() // the decoded request counts against the budget while it's read
+		if err == nil {
 			if r, ok := srv.parseRequest(st, plain); ok {
 				srv.ic.ObserveRequest(ic.call, r)
 				if srv.holdsReply(r.Format) {
@@ -259,7 +261,8 @@ func (srv *Server) observeReply(st *streamState, chunk []byte, eos bool) {
 		srv.ic.Unparsed("reply over the buffer")
 		return
 	}
-	plain, err := events.DecodeBody(body, enc)
+	plain, release, err := events.DecodeBodyHeld(body, enc)
+	defer release()
 	if err != nil {
 		srv.ic.Unparsed("undecodable reply")
 		return

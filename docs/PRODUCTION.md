@@ -197,13 +197,37 @@ scale together on Envoy's autoscaling (`envoy.autoscaling`); size
 `observer.resources` for the traffic one Envoy pod carries.
 
 - **Memory budget.** Each observer measures the bytes it holds for traffic in
-  flight (buffered bodies, WebSocket decoder state and turns, bodies queued
-  for extraction) against a budget: `observer.memoryBudget`, default half the
+  flight (buffered bodies, WebSocket decoder state and turns, bodies held for
+  an enforce verdict, bodies queued for extraction, and what compressed ones
+  decode to) against a budget: `observer.memoryBudget`, default half the
   observer's memory limit. `GOMEMLIMIT` defaults to 90% of the limit. `/stats`
-  shows `memory.held_bytes`, `peak_bytes`, `limit_bytes`, `utilization`. The
-  budget only measures: nothing refuses traffic on it, and no autoscaler reads
-  it (KEDA scales Envoy on active connections, `mode: cpu` on CPU). Watch it to
-  size the limit.
+  shows `memory.held_bytes`, `peak_bytes`, `limit_bytes`, `utilization` and
+  `decode_refused`. Traffic is never refused on it, and no autoscaler reads it
+  (KEDA scales Envoy on active connections, `mode: cpu` on CPU). One thing
+  stops at it: decoding a compressed body (up to 32 MiB decoded) stops where
+  the budget has no room, so a small body that inflates can't take the pod
+  past its budget. Such a body reads as truncated (no tools or model from
+  it; in enforce, it goes upstream unread, like any body enforce can't read),
+  and is counted in `memory.decode_refused`. Watch the budget to size the
+  limit.
+- **Caps on recorded values** (`observer.limits`). What the observer records
+  of a value a client or provider sends is capped, so one request can't make
+  a row, or what the observer and the workers hold for it, arbitrarily large:
+  each tool name (`toolNameBytes`, 256), a tool list's entries (`tools`,
+  1024) and total size (`toolListBytes`, 64 KiB), each header value
+  (`headerValueBytes`, 8 KiB) and every other text field (`textBytes`,
+  4 KiB). A value over its cap is cut to its first bytes and a tool list
+  keeps its first entries, so the same request records the same row; rows
+  cut are counted (`Capped` on `/stats`). Bodies recorded in full
+  interception are never cut. The load into Postgres caps again, tighter
+  where an index needs it.
+- **Enforce holds** (`interceptor.holdTimeoutSeconds`, 60 s). An enforced
+  request is held until its whole body has arrived (up to 32 MiB; a
+  `Content-Length` over that is refused with a 413 at its headers, before
+  any of it is held). Envoy arms no message timeout in full duplex, so the
+  observer ends the hold itself: past the deadline, `interceptor.onError`
+  decides (deny: a 408; allow: what was held goes upstream unevaluated).
+  `/stats` counts these as `enforce_hold_expired`.
 - **Size the observer's memory limit** (`observer.resources.limits.memory`,
   default 1Gi; the request stays at 64Mi). The limit is the only bound on
   what the observer holds: past it the container is OOM-killed, and Envoy's

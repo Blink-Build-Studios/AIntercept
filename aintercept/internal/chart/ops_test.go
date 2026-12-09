@@ -111,3 +111,39 @@ func TestObserverMemoryDefaults(t *testing.T) {
 		t.Errorf("observer memory request %v, want 64Mi", r)
 	}
 }
+
+// The caps on what the observer records of a client's values reach it, with
+// their defaults, and each can be set.
+func TestObserverLimits(t *testing.T) {
+	want := map[string]string{
+		"OBSERVER_LIMIT_TOOL_NAME_BYTES":    "256",
+		"OBSERVER_LIMIT_TOOLS":              "1024",
+		"OBSERVER_LIMIT_TOOL_LIST_BYTES":    "65536",
+		"OBSERVER_LIMIT_HEADER_VALUE_BYTES": "8192",
+		"OBSERVER_LIMIT_TEXT_BYTES":         "4096",
+	}
+	env := envOf(container(render(t), "Deployment", "envoy", "observer"))
+	for k, v := range want {
+		if env[k] != v {
+			t.Errorf("%s = %v, want %s", k, env[k], v)
+		}
+	}
+	env = envOf(container(render(t, "observer.limits.toolNameBytes=128", "observer.limits.textBytes=1024"), "Deployment", "envoy", "observer"))
+	if env["OBSERVER_LIMIT_TOOL_NAME_BYTES"] != "128" || env["OBSERVER_LIMIT_TEXT_BYTES"] != "1024" || env["OBSERVER_LIMIT_TOOLS"] != "1024" {
+		t.Errorf("set limits: %v", env)
+	}
+}
+
+// Enforce's hold deadline (a request whose body hasn't arrived) reaches the
+// observer: Envoy has no timeout for that hold in full duplex.
+func TestInterceptorHoldTimeout(t *testing.T) {
+	for set, want := range map[string]string{"": "60", "interceptor.holdTimeoutSeconds=15": "15"} {
+		args := []string{"interceptor.endpoint=decision:443"}
+		if set != "" {
+			args = append(args, set)
+		}
+		if got := envOf(container(render(t, args...), "Deployment", "envoy", "observer"))["INTERCEPTOR_HOLD_TIMEOUT_SECONDS"]; got != want {
+			t.Errorf("%q: INTERCEPTOR_HOLD_TIMEOUT_SECONDS = %v, want %s", set, got, want)
+		}
+	}
+}

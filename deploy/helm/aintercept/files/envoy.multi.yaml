@@ -203,9 +203,11 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
                       failure_mode_allow: false
-                      # The observer applies the Interceptor's own deadline; this only
-                      # bounds a stuck stream (it covers holding a request until its
-                      # body has arrived).
+                      # Envoy arms no message timeout in FULL_DUPLEX_STREAMED (the
+                      # ext_proc docs and source, v1.39), so this bounds nothing
+                      # here. The observer bounds the hold itself: the Interceptor's
+                      # deadline per callback, and interceptor.holdTimeoutSeconds
+                      # for a request whose body hasn't arrived.
                       message_timeout: 30s
                       processing_mode:
                         request_header_mode: SEND

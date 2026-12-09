@@ -82,22 +82,34 @@ func SummarizeRequest(host, path string, headers map[string]string, body []byte)
 }
 
 // ErrUndecodable is returned by DecodeBody for an encoding it can't decode,
-// or a body that decodes past the size cap.
+// or a body that decodes past the size cap or past what the memory budget
+// has room for.
 var ErrUndecodable = errors.New("events: body can't be decoded")
 
 // DecodeBody decompresses a body per its content-encoding (gzip, br, zstd).
 // An empty or identity encoding returns body unchanged. Unlike the extractors'
 // best-effort decoding, it fails rather than return a partial body.
 func DecodeBody(body []byte, encoding string) ([]byte, error) {
+	out, release, err := DecodeBodyHeld(body, encoding)
+	release()
+	return out, err
+}
+
+// DecodeBodyHeld is DecodeBody for a caller that holds the decoded body a
+// while: its bytes stay charged to the decode budget until it calls release
+// (always non-nil; call it once, when the body is dropped).
+func DecodeBodyHeld(body []byte, encoding string) (out []byte, release func(), err error) {
+	none := func() {}
 	if e := strings.ToLower(strings.TrimSpace(encoding)); e == "" || e == "identity" {
-		return body, nil
+		return body, none, nil
 	}
 	if !decodable(encoding) {
-		return nil, ErrUndecodable
+		return nil, none, ErrUndecodable
 	}
-	out, err := decodeBody(body, encoding)
-	if err != nil || len(out) >= maxDecodedBody {
-		return nil, ErrUndecodable
+	out, cut, charged, err := decodeHeld(body, encoding)
+	if err != nil || cut || len(out) >= maxDecodedBody {
+		releaseDecoded(charged)
+		return nil, none, ErrUndecodable
 	}
-	return out, nil
+	return out, func() { releaseDecoded(charged) }, nil
 }
