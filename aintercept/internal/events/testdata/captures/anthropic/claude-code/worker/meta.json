@@ -1,0 +1,8 @@
+{
+  "provider": "anthropic",
+  "client": "claude-code",
+  "client_version": "2.1.335",
+  "shape": "worker",
+  "captured": "2026-12-11",
+  "notes": "A cloud session worker's GET of its session's worker, with its sk-ant-si token: the worker token's identity lookup (issue #135), which names the organization in its anthropic-organization-id header."
+}

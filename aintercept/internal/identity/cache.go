@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"container/list"
 	"context"
 	"errors"
@@ -32,6 +33,12 @@ type Config struct {
 	// MaxEntries bounds each of the two maps (by credential, by account),
 	// least recently used out first (100 000).
 	MaxEntries int
+	// Override is the budget of the lookups override mode's alias starts
+	// (BeginOverride), and the cache entries they make: smaller, and its
+	// own, since anyone who reaches an alias can send it credentials
+	// (issue #150). Zero values take its defaults: MaxInFlight 2,
+	// RatePerSecond 1, Burst 5, MaxEntries 10 000.
+	Override Budget
 	// TTL keeps an answer (24 h); NegativeTTL a refusal (401, 403), an
 	// answer that names no one, or a response of the wrong shape (1 h);
 	// ErrorTTL a failure (timeout, 5xx) or an incomplete answer (60 s).
@@ -48,6 +55,15 @@ type Config struct {
 	// record. It must not block.
 	Learned func(Learned)
 	Now     func() time.Time
+}
+
+// Budget bounds one partition's lookups (how many at once, how fast they
+// start) and its cache entries.
+type Budget struct {
+	MaxInFlight   int
+	RatePerSecond float64
+	Burst         int
+	MaxEntries    int
 }
 
 // Learned is what a pod just learned about a credential (handoff §11U): a
@@ -71,9 +87,9 @@ type Learned struct {
 	NextNS   int64
 	// Type is the credential's type: the resolver's Name (with
 	// anthropic-oauth-inference for an OAuth token without the profile
-	// scope); for one no resolver of its own takes, anthropic-worker (a
-	// cloud-session worker's sk-ant-si token) or other. TokenKind is the
-	// token's type marker (tokenKind: "sk-ant-admin01", never its secret),
+	// scope; anthropic-worker for a cloud-session worker's sk-ant-si token,
+	// looked up or not); for one no resolver of its own takes, other.
+	// TokenKind is the token's type marker (tokenKind: "sk-ant-admin01", never its secret),
 	// which says what an other is; "" in an observed owner's. Provider is the company that
 	// serves the host (events.ProviderOf), Host the host without its port,
 	// Client the User-Agent's first token (its product and version).
@@ -157,20 +173,41 @@ func (p *Pending) Wait(d time.Duration) bool {
 
 // Cache is one pod's credential owners (see the package comment). Safe for
 // concurrent use; a nil Cache knows nothing and looks nothing up.
+//
+// Its credentials are in two partitions, each with its own lookup budget:
+// transparent traffic's (Begin), and override mode's alias's (BeginOverride),
+// which anyone who reaches the alias can fill. A flood there can use up only
+// its own budget and evict only its own entries. An owner either learned is
+// known to both (Get).
 type Cache struct {
 	cfg    Config
 	client *http.Client
 
 	mu       sync.Mutex
-	creds    *lru // key hash → *Known (nil: refused or failed; noLookup)
-	accounts *lru // account id → *Known
-	inflight map[string]*Pending
-	fails    map[string]int // key hash → failed lookups in a row, for those failing now
+	main     *partition // transparent traffic's
+	over     *partition // override mode's alias's
+	accounts *lru       // account id → *Known
 	closed   bool
 	lookups  sync.WaitGroup
+	stats    counters
+}
+
+// partition is one budget of lookups and the credentials they're for.
+// Guarded by Cache.mu.
+type partition struct {
+	budget   Budget
+	creds    *lru // key hash → *Known (nil: refused or failed; noLookup)
+	inflight map[string]*Pending
+	fails    map[string]int // key hash → failed lookups in a row, for those failing now
 	tokens   float64
 	refilled time.Time
-	stats    counters
+	// ratelimited counts the lookups it couldn't start.
+	ratelimited uint64
+}
+
+func newPartition(b Budget, now time.Time) *partition {
+	return &partition{budget: b, creds: newLRU(b.MaxEntries), inflight: map[string]*Pending{}, fails: map[string]int{},
+		tokens: float64(b.Burst), refilled: now}
 }
 
 // New builds a Cache.
@@ -208,8 +245,13 @@ func New(cfg Config) *Cache {
 	if cfg.Learned == nil {
 		cfg.Learned = func(Learned) {}
 	}
-	c := &Cache{cfg: cfg, client: cfg.Client, creds: newLRU(cfg.MaxEntries), accounts: newLRU(cfg.MaxEntries),
-		inflight: map[string]*Pending{}, fails: map[string]int{}, tokens: float64(cfg.Burst), refilled: cfg.Now()}
+	o := &cfg.Override
+	o.MaxInFlight, o.RatePerSecond = cmp.Or(o.MaxInFlight, 2), cmp.Or(o.RatePerSecond, 1)
+	o.Burst, o.MaxEntries = cmp.Or(o.Burst, 5), cmp.Or(o.MaxEntries, 10_000)
+	now := cfg.Now()
+	c := &Cache{cfg: cfg, client: cfg.Client, accounts: newLRU(cfg.MaxEntries),
+		main: newPartition(Budget{MaxInFlight: cfg.MaxInFlight, RatePerSecond: cfg.RatePerSecond, Burst: cfg.Burst, MaxEntries: cfg.MaxEntries}, now),
+		over: newPartition(cfg.Override, now)}
 	if c.client == nil {
 		// Straight to the provider: never back through Envoy (no proxy).
 		c.client = &http.Client{Transport: &http.Transport{Proxy: nil, ForceAttemptHTTP2: true,
@@ -219,15 +261,18 @@ func New(cfg Config) *Cache {
 	return c
 }
 
-// Get is the credential's confirmed owner, when known.
+// Get is the credential's confirmed owner, when known: in either partition.
 func (c *Cache) Get(keyHash string) (Known, bool) {
 	if c == nil || keyHash == "" {
 		return Known{}, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if k, ok := c.creds.get(keyHash, c.cfg.Now()); ok && k != nil && k != noLookup {
-		return *k, true
+	now := c.cfg.Now()
+	for _, p := range []*partition{c.main, c.over} {
+		if k, ok := p.creds.get(keyHash, now); ok && k != nil && k != noLookup {
+			return *k, true
+		}
 	}
 	return Known{}, false
 }
@@ -253,19 +298,48 @@ func (c *Cache) ByAccount(accountID string) (Known, bool) {
 // takes it, lookups are off, or its provider isn't looked up) is recorded as
 // no_lookup, once per NegativeTTL.
 func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pending {
-	if c == nil || keyHash == "" {
+	if c == nil {
+		return nil
+	}
+	return c.begin(c.main, keyHash, keyHint, host, hdrs)
+}
+
+// BeginOverride is Begin for a request through override mode's alias: its
+// lookup, when one starts, is in the override partition (Config.Override).
+// A credential transparent traffic has an answer or a lookup for isn't
+// looked up again.
+func (c *Cache) BeginOverride(keyHash, keyHint, host string, hdrs map[string]string) *Pending {
+	if c == nil {
+		return nil
+	}
+	return c.begin(c.over, keyHash, keyHint, host, hdrs)
+}
+
+func (c *Cache) begin(part *partition, keyHash, keyHint, host string, hdrs map[string]string) *Pending {
+	if keyHash == "" {
 		return nil
 	}
 	now := c.cfg.Now()
 	c.mu.Lock()
-	if k, ok := c.creds.get(keyHash, now); ok {
+	if part == c.over {
+		// Transparent traffic's answer, or its lookup in flight, serves.
+		if _, ok := c.main.creds.get(keyHash, now); ok {
+			c.mu.Unlock()
+			return nil
+		}
+		if p := c.main.inflight[keyHash]; p != nil {
+			c.mu.Unlock()
+			return p
+		}
+	}
+	if k, ok := part.creds.get(keyHash, now); ok {
 		if k == noLookup && c.cfg.Lookup {
 			c.noResolver(host, hdrs)
 		}
 		c.mu.Unlock()
 		return nil
 	}
-	if p := c.inflight[keyHash]; p != nil {
+	if p := part.inflight[keyHash]; p != nil {
 		c.mu.Unlock()
 		return p
 	}
@@ -274,19 +348,21 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 		return nil
 	}
 	var r Resolver
-	var token string
+	var token, scope string
 	service := serviceAccount(host, hdrs)
 	if c.cfg.Lookup && !service {
 		if r, token = c.resolver(host, hdrs); r == nil {
 			c.noResolver(host, hdrs)
+		} else if sc, ok := r.(Scoped); ok {
+			scope, _ = sc.Scope(hdrs) // valid: the resolver took the credential
 		}
 	}
 	if r == nil {
 		var l *Learned
 		if provider := events.ProviderOf(host); provider != "" {
-			c.creds.put(keyHash, noLookup, now.Add(c.cfg.NegativeTTL))
+			part.creds.put(keyHash, noLookup, now.Add(c.cfg.NegativeTTL))
 			l = &Learned{KeyHash: keyHash, KeyHint: keyHint, NS: now.UnixNano(), Outcome: OutcomeNoLookup,
-				NextNS: now.Add(c.cfg.NegativeTTL).UnixNano(), Type: c.typeOf(host, hdrs), TokenKind: tokenKind(events.APIKey(hdrs)),
+				NextNS: now.Add(c.cfg.NegativeTTL).UnixNano(), Type: c.typeOf(host, hdrs), TokenKind: tokenKind(events.APIKeyAt(host, hdrs)),
 				Provider: provider, Host: hostOf(host), Client: requestOf(hdrs).Client, ServiceAccount: service}
 			c.stats.other(l.Type, l.TokenKind, l.Outcome)
 		}
@@ -296,23 +372,24 @@ func (c *Cache) Begin(keyHash, keyHint, host string, hdrs map[string]string) *Pe
 		}
 		return nil
 	}
-	if len(c.inflight) >= c.cfg.MaxInFlight || !c.take(now) {
+	if len(part.inflight) >= part.budget.MaxInFlight || !part.take(now) {
 		c.stats.lookups["ratelimited"]++
+		part.ratelimited++
 		c.mu.Unlock()
 		return nil
 	}
 	p := &Pending{done: make(chan struct{})}
-	c.inflight[keyHash] = p
+	part.inflight[keyHash] = p
 	c.lookups.Add(1)
 	c.mu.Unlock()
-	go c.lookup(r, token, keyHash, keyHint, host, requestOf(hdrs), p)
+	go c.lookup(part, r, token, scope, keyHash, keyHint, host, requestOf(hdrs), p)
 	return p
 }
 
 // noResolver counts a call whose credential no allowed resolver takes, in
 // /stats. Called with mu held.
 func (c *Cache) noResolver(host string, hdrs map[string]string) {
-	if tok := events.APIKey(hdrs); tok != "" {
+	if tok := events.APIKeyAt(host, hdrs); tok != "" {
 		req := requestOf(hdrs)
 		c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: tokenKind(tok), Client: req.Client, Route: req.Route})
 	}
@@ -323,13 +400,14 @@ func (c *Cache) noResolver(host string, hdrs map[string]string) {
 // hint): an OpenAI service-account key (`sk-svcacct-…`). No account endpoint
 // names a person for one, so it isn't looked up.
 func serviceAccount(host string, hdrs map[string]string) bool {
-	return events.ProviderOf(host) == events.ProviderOpenAI && strings.HasPrefix(events.APIKey(hdrs), "sk-svcacct-")
+	return events.ProviderOf(host) == events.ProviderOpenAI && strings.HasPrefix(events.APIKeyAt(host, hdrs), "sk-svcacct-")
 }
 
 // typeOf is the type of a credential no lookup is made for: the name of a
 // resolver of its own that would take it (lookups off, or its provider not
-// looked up), else anthropic-worker for a cloud-session worker's token, else
-// other (the kinds anthropicOther takes too).
+// looked up), else anthropic-worker for a cloud-session worker's token (off
+// its session's worker paths), else other (the kinds anthropicOther takes
+// too).
 func (c *Cache) typeOf(host string, hdrs map[string]string) string {
 	for _, r := range c.cfg.Resolvers {
 		if _, catchAll := r.(anthropicOther); catchAll {
@@ -339,7 +417,7 @@ func (c *Cache) typeOf(host string, hdrs map[string]string) string {
 			return r.Name()
 		}
 	}
-	if tokenKind(events.APIKey(hdrs)) == "sk-ant-si" {
+	if tokenKind(events.APIKeyAt(host, hdrs)) == "sk-ant-si" {
 		return "anthropic-worker"
 	}
 	return "other"
@@ -392,14 +470,15 @@ func (c *Cache) resolver(host string, hdrs map[string]string) (Resolver, string)
 	return nil, ""
 }
 
-// take takes a token from the rate limit's bucket. Called with mu held.
-func (c *Cache) take(now time.Time) bool {
-	c.tokens = min(float64(c.cfg.Burst), c.tokens+now.Sub(c.refilled).Seconds()*c.cfg.RatePerSecond)
-	c.refilled = now
-	if c.tokens < 1 {
+// take takes a token from the partition's rate limit's bucket. Called with
+// Cache.mu held.
+func (p *partition) take(now time.Time) bool {
+	p.tokens = min(float64(p.budget.Burst), p.tokens+now.Sub(p.refilled).Seconds()*p.budget.RatePerSecond)
+	p.refilled = now
+	if p.tokens < 1 {
 		return false
 	}
-	c.tokens--
+	p.tokens--
 	return true
 }
 
@@ -407,8 +486,9 @@ func (c *Cache) take(now time.Time) bool {
 const maxFailing = 10_000
 
 // lookup asks the provider, keeps the answer and records the outcome. The
-// token lives only here: it's never logged, kept or put in an error.
-func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Failure, p *Pending) {
+// token lives only here: it's never logged, kept or put in an error. scope is
+// a Scoped resolver's id from the request.
+func (c *Cache) lookup(part *partition, r Resolver, token, scope, keyHash, keyHint, host string, req Failure, p *Pending) {
 	defer c.lookups.Done()
 	origin := r.Origin()
 	if c.cfg.Origin != "" {
@@ -416,13 +496,19 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Fai
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), c.cfg.Timeout)
 	t := time.Now()
-	o, err := r.Lookup(ctx, c.client, origin, token)
+	var o *Owner
+	var err error
+	if sc, ok := r.(Scoped); ok {
+		o, err = sc.LookupScoped(ctx, c.client, origin, token, scope)
+	} else {
+		o, err = r.Lookup(ctx, c.client, origin, token)
+	}
 	took := time.Since(t)
 	cancel()
 	res := result(o, err)
 	now := c.cfg.Now()
 	if _, catchAll := r.(anthropicOther); catchAll && res != "ok" {
-		c.notLookedUp(r, token, keyHash, keyHint, host, req, res, err, took, now)
+		c.notLookedUp(part, r, token, keyHash, keyHint, host, req, res, err, took, now)
 		close(p.done)
 		return
 	}
@@ -447,24 +533,24 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Fai
 		}
 		k := &Known{Owner: *o, How: "lookup", NS: now.UnixNano()}
 		k.Incomplete = false
-		c.store(keyHash, k, expires)
-		delete(c.fails, keyHash)
+		c.store(part, keyHash, k, expires)
+		delete(part.fails, keyHash)
 		learned.Owner = k.Owner
 		if t, ok := r.(typer); ok {
 			learned.Type = t.Type(o)
 		}
 	case res == "timeout" || res == "error":
 		expires = now.Add(c.cfg.ErrorTTL)
-		c.creds.put(keyHash, nil, expires)
-		learned.Attempts = c.failed(keyHash)
+		part.creds.put(keyHash, nil, expires)
+		learned.Attempts = part.failed(keyHash)
 	default:
 		expires = now.Add(c.cfg.NegativeTTL)
-		c.creds.put(keyHash, nil, expires)
-		learned.Attempts = c.failed(keyHash)
+		part.creds.put(keyHash, nil, expires)
+		learned.Attempts = part.failed(keyHash)
 	}
 	learned.NextNS = expires.UnixNano()
 	c.stats.other(learned.Type, learned.TokenKind, learned.Outcome)
-	delete(c.inflight, keyHash)
+	delete(part.inflight, keyHash)
 	c.mu.Unlock()
 	if res != "ok" {
 		slog.Info("identity lookup", "provider", r.Provider(), "resolver", r.Name(), "key_hint", keyHint, "result", res,
@@ -480,7 +566,7 @@ func (c *Cache) lookup(r Resolver, token, keyHash, keyHint, host string, req Fai
 // other, until NegativeTTL; this call counts under no_resolver, as its next
 // ones will. The lookup itself counts in lookups and by_resolver, never as a
 // failure: an unknown kind's refusal is expected.
-func (c *Cache) notLookedUp(r Resolver, token, keyHash, keyHint, host string, req Failure, res string, err error, took time.Duration, now time.Time) {
+func (c *Cache) notLookedUp(part *partition, r Resolver, token, keyHash, keyHint, host string, req Failure, res string, err error, took time.Duration, now time.Time) {
 	expires := now.Add(c.cfg.NegativeTTL)
 	l := Learned{KeyHash: keyHash, KeyHint: keyHint, NS: now.UnixNano(), Outcome: OutcomeNoLookup, NextNS: expires.UnixNano(),
 		Type: "other", TokenKind: tokenKind(token), Provider: events.ProviderOf(host), Host: hostOf(host), Client: req.Client}
@@ -493,10 +579,10 @@ func (c *Cache) notLookedUp(r Resolver, token, keyHash, keyHint, host string, re
 	c.stats.lookups[res]++
 	c.stats.count(r.Name(), res, false)
 	c.stats.lookupMS.add(took)
-	c.creds.put(keyHash, noLookup, expires)
+	part.creds.put(keyHash, noLookup, expires)
 	c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: l.TokenKind, Client: req.Client, Route: req.Route})
 	c.stats.other(l.Type, l.TokenKind, l.Outcome)
-	delete(c.inflight, keyHash)
+	delete(part.inflight, keyHash)
 	c.mu.Unlock()
 	slog.Debug("identity lookup: a kind no resolver of its own takes isn't answered", "resolver", r.Name(), "key_hint", keyHint,
 		"kind", l.TokenKind, "result", res, "status", status, "client", req.Client, "route", req.Route)
@@ -504,17 +590,17 @@ func (c *Cache) notLookedUp(r Resolver, token, keyHash, keyHint, host string, re
 }
 
 // failed counts a credential's failed lookup and returns its failures in a
-// row. Called with mu held; bounded by maxFailing (one past it drops another's
-// count, which starts again from 1).
-func (c *Cache) failed(keyHash string) int {
-	if _, ok := c.fails[keyHash]; !ok && len(c.fails) >= maxFailing {
-		for k := range c.fails {
-			delete(c.fails, k)
+// row. Called with Cache.mu held; bounded by maxFailing (one past it drops
+// another's count, which starts again from 1).
+func (p *partition) failed(keyHash string) int {
+	if _, ok := p.fails[keyHash]; !ok && len(p.fails) >= maxFailing {
+		for k := range p.fails {
+			delete(p.fails, k)
 			break
 		}
 	}
-	c.fails[keyHash]++
-	return c.fails[keyHash]
+	p.fails[keyHash]++
+	return p.fails[keyHash]
 }
 
 // typer is a resolver whose lookup can name a narrower type than its Name.
@@ -523,9 +609,10 @@ type typer interface {
 	Type(o *Owner) string
 }
 
-// store keeps a credential's owner, and its account's. Called with mu held.
-func (c *Cache) store(keyHash string, k *Known, expires time.Time) {
-	c.creds.put(keyHash, k, expires)
+// store keeps a credential's owner in part, and its account's. Called with mu
+// held.
+func (c *Cache) store(part *partition, keyHash string, k *Known, expires time.Time) {
+	part.creds.put(keyHash, k, expires)
 	if k.AccountID != "" && k.Person() {
 		c.accounts.put(k.AccountID, k, expires)
 	}
@@ -551,9 +638,10 @@ func (c *Cache) Observe(e *events.Event) {
 		now := c.cfg.Now()
 		k := &Known{Owner: *o, How: "observed", NS: now.UnixNano()}
 		c.mu.Lock()
-		old, had := c.creds.get(e.KeyHash, now)
-		c.store(e.KeyHash, k, now.Add(c.cfg.TTL))
-		delete(c.fails, e.KeyHash)
+		part := c.partitionOf(e.KeyHash, now)
+		old, had := part.creds.get(e.KeyHash, now)
+		c.store(part, e.KeyHash, k, now.Add(c.cfg.TTL))
+		delete(part.fails, e.KeyHash)
 		c.mu.Unlock()
 		if !had || old == nil || old.AccountID != o.AccountID {
 			client, _, _ := strings.Cut(e.Client["user-agent"], " ")
@@ -563,6 +651,19 @@ func (c *Cache) Observe(e *events.Event) {
 		}
 		return
 	}
+}
+
+// partitionOf is the partition a credential's entry is in: the override
+// partition when only it has the credential (an entry, or a lookup in
+// flight), else transparent traffic's. Called with mu held.
+func (c *Cache) partitionOf(keyHash string, now time.Time) *partition {
+	if _, ok := c.main.creds.get(keyHash, now); ok || c.main.inflight[keyHash] != nil {
+		return c.main
+	}
+	if _, ok := c.over.creds.get(keyHash, now); ok || c.over.inflight[keyHash] != nil {
+		return c.over
+	}
+	return c.main
 }
 
 // ── LRU ──────────────────────────────────────────────────────────────────────

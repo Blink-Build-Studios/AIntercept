@@ -175,6 +175,30 @@ func TestCredentialNewestWinsInAnyOrder(t *testing.T) {
 	})
 }
 
+// A cloud-session worker's token is named by its organization alone (issue
+// #135): a later outcome that names a person replaces it, and an older one
+// doesn't.
+func TestWorkerOrgOnlyThenAPerson(t *testing.T) {
+	worker := func(ns int64) records.Record {
+		r := outcome("kh-w", "org_only", ns, 0)
+		r.Credential.Type, r.Credential.Client = "anthropic-worker", "claude-code/2.1.335"
+		return r
+	}
+	db := fresh(t)
+	write(t, db, worker(t0))
+	if got := credentialState(t, db, "kh-w"); !strings.HasPrefix(got, "- org-1 Example Co lookup 0 | org_only - - 0 60 anthropic-worker ") {
+		t.Errorf("the worker's org: %s", got)
+	}
+	write(t, db, outcome("kh-w", "person", t0+5*minute, 0))
+	if got := credentialState(t, db, "kh-w"); !strings.HasPrefix(got, "acct1 org-1 Example Co lookup 5 | person ") {
+		t.Errorf("after a person was named: %s", got)
+	}
+	write(t, db, worker(t0+2*minute)) // an older org-only record, flushed late
+	if got := credentialState(t, db, "kh-w"); !strings.HasPrefix(got, "acct1 org-1 Example Co lookup 5 | person ") {
+		t.Errorf("an older org-only record replaced the person: %s", got)
+	}
+}
+
 // perm calls f with every permutation of 0..n-1 (n small).
 func perm(n int, f func([]int)) {
 	a := make([]int, n)

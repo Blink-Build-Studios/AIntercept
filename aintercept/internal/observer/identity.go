@@ -27,6 +27,10 @@ func identityFromEnv() identityConfig {
 	if err != nil {
 		rate = 0 // the default
 	}
+	overrideRate, err := strconv.ParseFloat(os.Getenv("OBSERVER_IDENTITY_OVERRIDE_LOOKUP_RATE_PER_SECOND"), 64)
+	if err != nil {
+		overrideRate = 0 // the default
+	}
 	return identityConfig{
 		cache: identity.Config{
 			Lookup:        os.Getenv("OBSERVER_IDENTITY_LOOKUP") != "false",
@@ -36,9 +40,16 @@ func identityFromEnv() identityConfig {
 			RatePerSecond: rate,
 			Burst:         envInt("OBSERVER_IDENTITY_LOOKUP_BURST", 20),
 			MaxEntries:    envInt("OBSERVER_IDENTITY_CACHE_MAX_ENTRIES", 100_000),
-			TTL:           envDuration("OBSERVER_IDENTITY_CACHE_TTL", 24*time.Hour),
-			NegativeTTL:   envDuration("OBSERVER_IDENTITY_CACHE_NEGATIVE_TTL", time.Hour),
-			ErrorTTL:      envDuration("OBSERVER_IDENTITY_CACHE_ERROR_TTL", time.Minute),
+			// Override mode's alias's own, smaller budget and entries.
+			Override: identity.Budget{
+				MaxInFlight:   envInt("OBSERVER_IDENTITY_OVERRIDE_LOOKUP_MAX_IN_FLIGHT", 2),
+				RatePerSecond: overrideRate,
+				Burst:         envInt("OBSERVER_IDENTITY_OVERRIDE_LOOKUP_BURST", 5),
+				MaxEntries:    envInt("OBSERVER_IDENTITY_OVERRIDE_CACHE_MAX_ENTRIES", 10_000),
+			},
+			TTL:         envDuration("OBSERVER_IDENTITY_CACHE_TTL", 24*time.Hour),
+			NegativeTTL: envDuration("OBSERVER_IDENTITY_CACHE_NEGATIVE_TTL", time.Hour),
+			ErrorTTL:    envDuration("OBSERVER_IDENTITY_CACHE_ERROR_TTL", time.Minute),
 			// Tests only: every lookup (and the directory) goes to this origin.
 			Origin: os.Getenv("OBSERVER_IDENTITY_TEST_ORIGIN"),
 		},

@@ -218,7 +218,7 @@ provider starts the same way: a case for each of its traffic shapes.
 
 | Where | What to add | Test |
 |---|---|---|
-| `extractAPIKey` (behind `HashAPIKey`, `KeyHint` and `APIKey`) | The header, query parameter or cookie that carries the credential. `key_hash` is its salted hash; nothing else of it is kept. | `events/gemini_key_test.go` is the pattern. |
+| `readCredentials` and `credentialOrder` (behind `HashAPIKey`, `KeyHint`, `APIKey` and `CredentialConflict`) | The header, query parameter or cookie that carries the credential, and the order the provider authenticates with them when a request carries more than one (Anthropic: `x-api-key`, then a bearer; OpenAI and ChatGPT: the bearer; Gemini: `x-goog-api-key`, then `?key=`). `key_hash` is the salted hash of the one its provider takes; nothing else of it is kept. A blank value (white space, a no-break space) is never taken, and a request with more than one credential is recorded as such (`credential_conflict` on its rows, `credential_conflicts` on `/stats`). | `events/gemini_key_test.go` is the pattern; `events/credprecedence_test.go`, a table of header combinations per provider. |
 | `sensitiveHeaders`, `RedactHeaders`, `RedactPath` | Every credential-bearing header, cookie and query parameter, so none reaches a row. | `extproc/gemini_redaction_test.go`. |
 | `scripts/real-data-denylist.sha256`, `data/real-data-denylist.local.sha256` | The hashes of the real identifiers in the captures you worked from, so none can be committed (`capture-fixture -denylist` adds a case's): the committed list only the random ones (UUIDs, long device and session ids), the gitignored local one the guessable ones (emails, IPs, names, hosts, short ids). Credential shapes are gitleaks' job (`make check-repo`). | `make check-repo`. |
 
@@ -237,7 +237,12 @@ A resolver has:
   provider's own account endpoint, at a path fixed in the resolver. Never take
   any part of the URL from the request. Parse tolerantly (unknown fields
   ignored); a 200 that doesn't name the owner is `ErrShape`. Errors carry only
-  a status, a timeout or `ErrShape`: never the token or the body.
+  a status, a timeout or `ErrShape`: never the token or the body. The one
+  exception is the cloud-session worker's (`Scoped`): no fixed address answers
+  its token, so its lookup takes one id from the request's own path, validated
+  strictly (`cse_` and 24 letters and digits), into one fixed template on the
+  fixed host (`TestWorkerLookupTargetIsFixed`); an invalid id makes no
+  request.
 - optionally **`Observe(event)`** (the `Observer` interface): the owner named
   by the provider's own account response that passed through the proxy.
 
@@ -248,9 +253,10 @@ What each credential resolves to today:
 | Anthropic OAuth (`sk-ant-oat…`, Claude Code) | — (opaque) | `/api/oauth/profile`, `/api/claude_cli/bootstrap` | `GET https://api.anthropic.com/api/oauth/profile`, `Authorization: Bearer` (the client's own call) | person (account, email, name) and org: `CREDENTIAL` |
 | Anthropic OAuth without the profile scope (`claude setup-token`, the Agent SDK's token, the Claude desktop app's environment runner): the profile answers 403 `oauth_scope_insufficient` | — | — | then `GET https://api.anthropic.com/api/claude_code/policy_limits` (the client's own call, which these tokens reach), reading its `anthropic-organization-id` header | the org only: no endpoint these tokens reach names the person |
 | Anthropic API key (`sk-ant-api…`) | — | — | `GET https://api.anthropic.com/v1/organizations/me`, `x-api-key`, `anthropic-version: 2023-06-01` | the org; the person who created the key when the Anthropic admin directory is on (`observer.identityDirectory.anthropic.adminKeySecret`: the org's keys are listed with the Admin API, and a key whose `partial_key_hint` matches exactly one is attributed to its creator): `CREDENTIAL` |
+| Claude Code cloud-session worker (`sk-ant-si…`, a bearer token on its session's worker paths, `/v1/code/sessions/{cse_id}/worker…`) | — | — | `GET https://api.anthropic.com/v1/code/sessions/{cse_id}/worker`, `Authorization: Bearer`, `anthropic-version: 2023-06-01` (the worker's own call), `cse_id` from the request's own path, reading the response's `anthropic-organization-id` header (resolver `anthropic-worker`) | the org only (`org_only`, type `anthropic-worker`): nothing a worker reaches names the person. It answers only while the session is alive; a worker token on any other path, or with an id of another shape, is `no_lookup` |
 | Any other Anthropic credential (`sk-ant-…` sent to `api.anthropic.com` as `x-api-key` or a bearer token, of a kind without a row above: an Admin API key, a kind that's new; never a cloud-session worker's `sk-ant-si…` or a cookie) | — | — | `GET https://api.anthropic.com/v1/organizations/me`, `x-api-key`, `anthropic-version: 2023-06-01` (resolver `anthropic-other`) | the org when the provider answers (`org_only`, type still `other`); one it doesn't answer is recorded exactly as before it was looked up (`no_lookup`, type `other`, not a failure in `/stats`) |
 | OpenAI API key (`sk-…` on `api.openai.com`) | — | — | `GET https://api.openai.com/v1/me`, `Authorization: Bearer` | person and default org: `CREDENTIAL` |
-| ChatGPT / Codex (JWT bearer on `chatgpt.com`) | email, name, account (`events.AuthIdentityFromHeaders`) | — | `GET https://chatgpt.com/backend-api/wham/accounts/check` (Codex's own call), which lists the accounts a token ChatGPT accepts can reach | the claims, confirmed when the claims' account is listed: `CREDENTIAL`; else `CLAIMS` |
+| ChatGPT / Codex (JWT bearer on `chatgpt.com`) | email, name, account (`events.AuthIdentityFromHeaders`) | — | `GET https://chatgpt.com/backend-api/wham/accounts/check` (Codex's own call), which lists the accounts a token ChatGPT accepts can reach, each workspace named by its entry's `id` (the id `chatgpt-account-id` and the claim carry; confirmed on real captures, `openai/codex/accounts-check-workspace`) | the claims, confirmed when the claims' account is listed: `CREDENTIAL`; else `CLAIMS` |
 | Gemini API key | — | — | none: a key belongs to a GCP project, not a person | key hash and hint only |
 | claude.ai session (`sessionKey` cookie on `claude.ai`; the web app and the Claude desktop app) | — | — | `GET https://claude.ai/api/account`, `Cookie: sessionKey=…` and `anthropic-client-platform: web_claude_ai` (never the request's other cookies) | person (account, email, name), and the org when the account belongs to exactly one: `CREDENTIAL` |
 
@@ -288,8 +294,9 @@ or 403, `challenged`, `invalid` for a shape it doesn't know or an answer naming
 no one, `unreachable` for a timeout, a transport failure or another status,
 `no_lookup`), the status, the failed lookups in a row (reset by a success), when
 it's looked up again, its type (the resolver's `Name`; `anthropic-oauth-inference`
-when the profile's refusal fell back to the org; for a credential no resolver
-takes `anthropic-worker` for a cloud-session worker's `sk-ant-si…`, else `other`),
+when the profile's refusal fell back to the org; `anthropic-worker` for a
+cloud-session worker's `sk-ant-si…`, looked up or not; for a credential no
+resolver takes, `other`),
 its token kind (the type marker above, `credentials.token_kind`: what an `other`
 is), its provider, host and client, and on success its owner. An OpenAI service-account key (`sk-svcacct-…`) belongs to a service, not a
 person: it isn't looked up, and its `no_lookup` record says it's a service
@@ -304,8 +311,17 @@ eligibility (host and shape); `Observe` from a complete row; a record for each
 outcome, with its type and status, and never the token. The lookup
 endpoint's own call is a corpus case (`anthropic/claude-code/account-profile`,
 `openai/codex/accounts-check`, `anthropic/claude-desktop/account`,
-`anthropic/claude-code/policy-limits`): the replay answers the lookup with its
-response. Add the provider's row to the table above and to
+`anthropic/claude-code/policy-limits`, `anthropic/claude-code/worker`): the
+replay answers the lookup with its response.
+
+**Override mode's lookups have a budget of their own** (issue #150): anyone
+who reaches an alias can send it credentials, so the lookups the org gate and
+an override call start (`Cache.BeginOverride`) use a smaller budget and cache
+partition (`observer.identityLookup.override`: 2 in flight, 1 a second, a
+burst of 5, 10 000 entries). A flood there can't use up transparent traffic's
+lookups or evict its owners; an owner either partition learns is known to
+both. `/stats` counts the override lookups that couldn't start
+(`identity.override.ratelimited`). Add the provider's row to the table above and to
 `docs/harness-parity.md`.
 
 **Override mode's org gate** (`aintercept/internal/override`,

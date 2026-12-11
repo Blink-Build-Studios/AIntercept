@@ -139,6 +139,11 @@ keyHashSaltSecret (which take precedence) set. "true" or "".
     - { name: OBSERVER_IDENTITY_LOOKUP_MAX_IN_FLIGHT, value: {{ $lookup.maxInFlight | default 8 | int | toString | quote }} }
     - { name: OBSERVER_IDENTITY_LOOKUP_RATE_PER_SECOND, value: {{ $lookup.ratePerSecond | default 5 | toString | quote }} }
     - { name: OBSERVER_IDENTITY_LOOKUP_BURST, value: {{ $lookup.burst | default 20 | int | toString | quote }} }
+    {{- $overrideLookup := $lookup.override | default dict }}
+    - { name: OBSERVER_IDENTITY_OVERRIDE_LOOKUP_MAX_IN_FLIGHT, value: {{ $overrideLookup.maxInFlight | default 2 | int | toString | quote }} }
+    - { name: OBSERVER_IDENTITY_OVERRIDE_LOOKUP_RATE_PER_SECOND, value: {{ $overrideLookup.ratePerSecond | default 1 | toString | quote }} }
+    - { name: OBSERVER_IDENTITY_OVERRIDE_LOOKUP_BURST, value: {{ $overrideLookup.burst | default 5 | int | toString | quote }} }
+    - { name: OBSERVER_IDENTITY_OVERRIDE_CACHE_MAX_ENTRIES, value: {{ $overrideLookup.maxEntries | default 10000 | int | toString | quote }} }
     - { name: OBSERVER_IDENTITY_CACHE_MAX_ENTRIES, value: {{ $idCache.maxEntries | default 100000 | int | toString | quote }} }
     - { name: OBSERVER_IDENTITY_CACHE_TTL, value: {{ $idCache.ttl | default "24h" | quote }} }
     - { name: OBSERVER_IDENTITY_CACHE_NEGATIVE_TTL, value: {{ $idCache.negativeTtl | default "1h" | quote }} }

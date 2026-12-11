@@ -3,7 +3,8 @@
 // the credentials table.
 //
 // Each provider has a Resolver: which credentials it can look up, and how (a
-// URL fixed in its code, never taken from the request). The first time a pod
+// URL fixed in its code, never taken from the request, but for one strictly
+// validated id: Scoped). The first time a pod
 // sees a credential, the Cache asks the provider once, with the caller's own
 // token, at the request's headers, off the request path; it also learns from
 // the provider's account responses that pass through the proxy (Observe). It
@@ -14,8 +15,9 @@
 //
 // Scaling budget: one map read per call; one HTTPS request per new
 // credential per pod per TTL, bounded by MaxInFlight and a rate limit; one
-// small entry per live credential per pod, LRU-capped. Nothing is shared
-// between pods.
+// small entry per live credential per pod, LRU-capped. Override mode's alias,
+// which anyone who reaches it can send credentials to, has a smaller budget
+// and entries of its own (Config.Override). Nothing is shared between pods.
 package identity
 
 import (

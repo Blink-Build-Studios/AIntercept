@@ -506,6 +506,15 @@ observer:
     maxInFlight: 8
     ratePerSecond: 5
     burst: 20
+    # Override mode's alias (docs/OVERRIDE.md) has a smaller budget of its
+    # own, and cache entries of its own (maxEntries): anyone who reaches an
+    # alias can send it credentials, so a flood there can't use up the
+    # lookups or evict the owners transparent traffic relies on.
+    override:
+      maxInFlight: 2
+      ratePerSecond: 1
+      burst: 5
+      maxEntries: 10000
   identityCache:
     # Credentials kept per pod (least recently used out first).
     maxEntries: 100000

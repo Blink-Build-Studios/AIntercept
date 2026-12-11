@@ -298,6 +298,8 @@ func standIn(cr *capture.Credential) string {
 		return "sk-ant-oat01-corpus" + fill + "OAAA"
 	case capture.CredAnthropicKey:
 		return "sk-ant-api03-corpus" + fill + "KAAA"
+	case capture.CredAnthropicWorker:
+		return "sk-ant-si-corpus" + fill + "WRKR"
 	case capture.CredOpenAIKey:
 		return "sk-proj-corpus" + fill + "OPEN"
 	case capture.CredGeminiKey:
@@ -668,6 +670,11 @@ func observeLearned(out map[string]any, ls []identity.Learned) {
 		}
 		out["identity.learned"] = map[string]any{"how": l.How, "account_id": l.AccountID, "email": l.Email, "name": l.Name,
 			"org_id": l.OrgID, "org": l.Org, "key_hint": l.KeyHint}
+		if l.Memberships != "" {
+			// The orgs the provider lists the credential in: the override
+			// org gate's (ChatGPT: its workspaces' ids, issue #150).
+			out["identity.memberships"] = l.Memberships
+		}
 	}
 }
 

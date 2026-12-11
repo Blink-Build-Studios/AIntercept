@@ -1,5 +1,5 @@
 {
-  "chart": "0.6.10",
+  "chart": "0.6.11",
   "identity": {
     "cache": {
       "errorTtl": "60s",
@@ -220,6 +220,6 @@
     },
     "spoolMaxBytes": 9663676416
   },
-  "release": "0.6.10",
+  "release": "0.6.11",
   "revision": 1
 }

@@ -89,7 +89,8 @@ The chart refuses, with the reason:
 The observer gets the same settings as `OBSERVER_OVERRIDE_ALIASES`,
 `OBSERVER_OVERRIDE_ORGANIZATIONS_{ANTHROPIC,OPENAI,CHATGPT}` and
 `OBSERVER_OVERRIDE_ALLOW_ANY_ORGANIZATION`. Its `/stats` has an `override`
-block: decisions by outcome, mismatches, and the orgs learned.
+block: decisions by outcome, mismatches, and the orgs learned; and
+`identity.override`, the alias's own lookups (below, "Its own lookup budget").
 
 ## The org gate
 
@@ -124,8 +125,10 @@ decision, never widen it:
      header names the org (a slug such as `example-co`), **not** its ID, so it
      never confirms or refuses anything;
    - ChatGPT: the workspaces the identity lookup's
-     `/backend-api/wham/accounts/check` lists. A credential naming an allowed
-     workspace it isn't in is refused.
+     `/backend-api/wham/accounts/check` lists, each by its entry's `id`: the
+     id a request's `chatgpt-account-id` header names (confirmed on real
+     captures). A credential naming an allowed workspace it isn't in is
+     refused.
 4. **Unknown** otherwise: allowed, and recorded `org_check: unknown`.
 
 | `org_check` | Means | The call |
@@ -149,7 +152,10 @@ different values, is refused: the provider might act in either.
 is refused before anything else (`org_check: denied`, reason
 `multiple_credentials`). The provider might authenticate with a different
 one than the gate checked: Anthropic prefers `x-api-key` to a bearer. The
-check reads every header Envoy passed, repeats included.
+check reads every header Envoy passed, repeats included, and so does the key
+hash the gate checks: a blank value (white space, a no-break space) is no
+credential, so a blank `Authorization`, or a blank repeat of `x-api-key`,
+beside another org's key is that key's, and refused when its org is.
 
 **The response's org header is server data.** `anthropic-organization-id` is
 learned from **every** successful (2xx) response, override or transparent, and
@@ -168,6 +174,18 @@ through, as observe mode does.
 
 **Per pod.** The caches are per pod, as the identity cache is. A credential's
 first call on each pod can pass while its org is still unknown.
+
+**Its own lookup budget.** Anyone who reaches an alias can send it
+credentials. The lookups the gate and an override call start have a budget
+and cache entries of their own (`observer.identityLookup.override`: 2 in
+flight, 1 a second, a burst of 5, 10 000 entries), so a flood of made-up
+credentials through an alias can't use up the lookups transparent traffic
+needs or evict the owners it relies on. A credential transparent traffic
+already knows isn't looked up again, and an owner either learns is known to
+both. `/stats` counts the alias's lookups that couldn't start
+(`identity.override.ratelimited`), so a flood shows. While its budget is used
+up, a new credential through the alias is `unknown` (allowed) until its first
+successful response names its org: the same as any unknown credential.
 
 **Gemini** keys name no organization: an alias to
 `generativelanguage.googleapis.com` is always `unknown`, and allowed. Don't

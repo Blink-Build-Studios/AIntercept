@@ -94,6 +94,12 @@ func (srv *Server) gateDecide(st *streamState, req *extprocv3.ProcessingRequest,
 		}
 		return continueRequestHeaders() // not an alias: Envoy answers 404
 	}
+	// The credential is read as the upstream's provider reads it (Anthropic
+	// takes x-api-key before a bearer), from every value Envoy passed:
+	// flattenHeaders keeps a credential header's first set one, as
+	// events.CredentialConflict reads it, so a blank or repeated header
+	// can't empty the key hash.
+	hdrs[":authority"] = upstream
 	keyHash := events.HashAPIKey(hdrs, srv.keyHashSalt)
 	// More than one credential, or one repeated with different values: the
 	// provider may authenticate with another than the key hash names
@@ -104,7 +110,7 @@ func (srv *Server) gateDecide(st *streamState, req *extprocv3.ProcessingRequest,
 			"This endpoint accepts one credential per request.")
 	}
 	if keyHash != "" && srv.ids != nil {
-		srv.ids.Begin(keyHash, events.KeyHint(hdrs, srv.keyHintPrefix, srv.keyHintSuffix), upstream, hdrs).Wait(srv.enforceIDWait)
+		srv.ids.BeginOverride(keyHash, events.KeyHint(hdrs, srv.keyHintPrefix, srv.keyHintSuffix), upstream, hdrs).Wait(srv.enforceIDWait)
 	}
 	v := g.Decide(keyHash, upstream, hdrs)
 	if org, ambiguous := namedTwice(upstream, h); ambiguous {

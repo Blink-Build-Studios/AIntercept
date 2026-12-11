@@ -78,6 +78,8 @@ type Server struct {
 	// holdExpired counts the requests that reached it.
 	holdTimeout time.Duration
 	holdExpired atomic.Uint64
+	// credConflicts counts the requests that carried more than one credential.
+	credConflicts atomic.Uint64
 
 	streamCounter    atomic.Uint64
 	undecodableCount atomic.Uint64
@@ -128,6 +130,10 @@ const DefaultEnforceHoldTimeout = 60 * time.Second
 // HoldExpired is how many enforced requests reached the hold deadline before
 // their body had arrived.
 func (srv *Server) HoldExpired() uint64 { return srv.holdExpired.Load() }
+
+// CredentialConflicts is how many requests carried more than one credential
+// (events.CredentialConflict), override or transparent.
+func (srv *Server) CredentialConflicts() uint64 { return srv.credConflicts.Load() }
 
 // New builds a Server.
 func New(cfg Config) *Server {
@@ -251,6 +257,9 @@ type streamState struct {
 
 	// envoyID is the id Envoy generated for the request (EnvoyIDAttribute).
 	envoyID string
+	// credConflict is why the request's credential is ambiguous
+	// (events.CredentialConflict), or "".
+	credConflict string
 }
 
 // Per-stream body buffering caps for metadata extraction.
@@ -431,6 +440,11 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		}
 		keyHash = events.HashAPIKey(hdrs, srv.keyHashSalt)
 		keyHint = events.KeyHint(hdrs, srv.keyHintPrefix, srv.keyHintSuffix)
+		// A request with more than one credential is recorded as such: its
+		// provider may authenticate with another than the key hash names.
+		if st.credConflict = events.CredentialConflict(headerPairs(h)); st.credConflict != "" {
+			srv.credConflicts.Add(1)
+		}
 		trusted := srv.clientIPHeaders
 		if st.override {
 			trusted = nil // the override listener's trusted proxies decide its peer in Envoy
@@ -447,7 +461,13 @@ func (srv *Server) observeHeaders(st *streamState, dir events.Direction, phase e
 		// A credential the pod hasn't seen: its owner is looked up now, with
 		// the raw headers, while the body uploads (never for probes).
 		if !st.synthetic {
-			st.lookup = srv.ids.Begin(keyHash, keyHint, st.host, hdrs)
+			if st.override {
+				// An alias is open to anyone who reaches it: its lookups
+				// have a budget and cache entries of their own.
+				st.lookup = srv.ids.BeginOverride(keyHash, keyHint, st.host, hdrs)
+			} else {
+				st.lookup = srv.ids.Begin(keyHash, keyHint, st.host, hdrs)
+			}
 		}
 	} else {
 		if v := hdrs[":status"]; v != "" {
@@ -728,6 +748,7 @@ func (srv *Server) offer(st *streamState, e events.Event) {
 	switch e.Phase {
 	case events.PhaseRequestHeaders, events.PhaseComplete, events.PhaseWSTurnStart, events.PhaseWSConnection, events.PhaseDisconnect:
 		e.Alias, e.OrgCheck, e.EnvoyID = st.alias, st.orgCheck, st.envoyID
+		e.CredentialConflict = st.credConflict
 	}
 	if st.enforce {
 		srv.proc.OfferMust(e)
@@ -808,6 +829,11 @@ func peerAddress(req *extprocv3.ProcessingRequest) string {
 	return attrs.GetFields()["source.address"].GetStringValue()
 }
 
+// flattenHeaders is a header map with one value per name, lowercased. A
+// repeated header keeps its last value, but a blank one never replaces a set
+// one; a credential header keeps its first set value, the one every reader
+// of the request's credential takes (the key hash, the identity lookup,
+// events.CredentialConflict); Cookie headers are joined (HTTP/2 splits them).
 func flattenHeaders(hm *corev3.HeaderMap) map[string]string {
 	if hm == nil {
 		return nil
@@ -818,10 +844,22 @@ func flattenHeaders(hm *corev3.HeaderMap) map[string]string {
 		if v == "" && len(h.GetRawValue()) > 0 {
 			v = string(h.GetRawValue())
 		}
-		out[strings.ToLower(h.GetKey())] = v
+		k := strings.ToLower(h.GetKey())
+		old, had := out[k]
+		switch {
+		case !had:
+		case k == "cookie" && strings.TrimSpace(v) != "" && strings.TrimSpace(old) != "":
+			v = old + "; " + v
+		case strings.TrimSpace(old) != "" && (strings.TrimSpace(v) == "" || credentialHeaders[k]):
+			continue
+		}
+		out[k] = v
 	}
 	return out
 }
+
+// credentialHeaders are the request headers that carry a credential.
+var credentialHeaders = map[string]bool{"authorization": true, "x-api-key": true, "api-key": true, "x-goog-api-key": true}
 
 func previewBytes(b []byte, cap int) string {
 	if len(b) > cap {

@@ -69,11 +69,14 @@ const OverrideAlias = "override.example.com"
 const (
 	CredAnthropicOAuth = "anthropic_oauth"   // sk-ant-oat01-…, Claude Code signed in with an account
 	CredAnthropicKey   = "anthropic_api_key" // sk-ant-api03-…
-	CredOpenAIKey      = "openai_api_key"    // sk-proj-…
-	CredChatGPT        = "chatgpt_jwt"       // a ChatGPT sign-in's JWT (Codex), carrying Claims
-	CredGeminiKey      = "gemini_api_key"    // AIza…
-	CredClaudeSession  = "claude_ai_session" // claude.ai's sessionKey cookie (sk-ant-sid01-…), in the Cookie header
-	CredOpaque         = "opaque"            // anything else: a placeholder token
+	// CredAnthropicWorker is a Claude Code cloud session's worker token
+	// (sk-ant-si-…), a bearer token on its session's worker paths.
+	CredAnthropicWorker = "anthropic_worker"
+	CredOpenAIKey       = "openai_api_key"    // sk-proj-…
+	CredChatGPT         = "chatgpt_jwt"       // a ChatGPT sign-in's JWT (Codex), carrying Claims
+	CredGeminiKey       = "gemini_api_key"    // AIza…
+	CredClaudeSession   = "claude_ai_session" // claude.ai's sessionKey cookie (sk-ant-sid01-…), in the Cookie header
+	CredOpaque          = "opaque"            // anything else: a placeholder token
 )
 
 // Credential stands in for a redacted credential.
