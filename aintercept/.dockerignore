@@ -1,0 +1,6 @@
+# Build context for the images built from aintercept/ (Dockerfile, the e2e
+# Interceptor's, the Python example's). Tests and their data never reach an
+# image, so they stay out of the context: a corpus change doesn't bust the
+# build cache.
+**/testdata/
+**/*_test.go

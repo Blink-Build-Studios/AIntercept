@@ -1,6 +1,8 @@
-# Required checks (docs/ui/BUILD_PLAN.md §11): Go, query API, UI, repo hygiene, generated contract.
-# Each job is one `make` target and they run in parallel; `make check` locally runs all of them.
-# The final `check` job is the one required status: it passes only when every job did.
+# Required checks (docs/ui/BUILD_PLAN.md §11): Go, query API, UI, repo hygiene, generated contract,
+# the runtime images' contents, and the vulnerability scans.
+# Each job is one `make` target and they run in parallel; `make check` locally runs all but the
+# scans (`make audit`), which need the network. The final `check` job is the one required status:
+# it passes only when every job did.
 name: ui
 on:
   pull_request:
@@ -34,8 +36,8 @@ jobs:
       AINTERCEPT_TEST_PG: postgres://postgres@localhost:15433/postgres?sslmode=disable
       AINTERCEPT_TEST_PG_REQUIRED: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: aintercept/go.mod
           cache-dependency-path: |
@@ -68,15 +70,15 @@ jobs:
       AINTERCEPT_TEST_PG: postgres://postgres@localhost:15433/postgres?sslmode=disable
       AINTERCEPT_TEST_PG_REQUIRED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The tests load their datasets through the Go binary (aintercept canon): go.mod's
       # toolchain, with its build cache, rather than the runner's.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: aintercept/go.mod
           cache-dependency-path: |
             aintercept/go.sum
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.11.9"
       - name: Install (lockfile must be current)
@@ -88,11 +90,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           version: 10.24.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: ui/.nvmrc
           cache: pnpm
@@ -106,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # gitleaks scans the whole history
       - name: Install gitleaks 8.30.1 (checksum-verified)
@@ -135,19 +137,19 @@ jobs:
       AINTERCEPT_TEST_PG: postgres://postgres@localhost:15433/postgres?sslmode=disable
       AINTERCEPT_TEST_PG_REQUIRED: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: aintercept/go.mod
           cache-dependency-path: |
             aintercept/go.sum
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.11.9"
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           version: 10.24.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: ui/.nvmrc
           cache: pnpm
@@ -158,10 +160,57 @@ jobs:
           cd ../api && uv sync --locked
       - run: make check-generated
 
+  images:
+    name: Images (the runtime images hold only what runs in production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: make check-images
+
+  # The vulnerability scans (make audit): exact tool versions; a finding fails the check.
+  audit-go:
+    name: Audit Go (govulncheck, with the images' Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: aintercept/go.mod
+          cache-dependency-path: |
+            aintercept/go.sum
+      - run: make audit-go
+
+  audit-api:
+    name: Audit API (pip-audit on the locked dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.11.9"
+      - run: make audit-api
+
+  audit-ui:
+    name: Audit UI (pnpm audit --prod, high and critical)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10.24.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: ui/.nvmrc
+      - run: make audit-ui
+
   check:
     name: check
     if: always()
-    needs: [go, api, ui, repo, generated]
+    needs: [go, api, ui, repo, generated, images, audit-go, audit-api, audit-ui]
     runs-on: ubuntu-latest
     steps:
       - name: Every check passed

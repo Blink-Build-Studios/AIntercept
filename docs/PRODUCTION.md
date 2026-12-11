@@ -111,7 +111,9 @@ attempt HTTP/3 (QUIC), which the proxy does not intercept.
 - Every release publishes its images to ghcr.io for amd64 and arm64:
   `ghcr.io/blink-build-studios/aintercept` (observer, certsvc and worker; one
   image serves both interception modes) and
-  `ghcr.io/blink-build-studios/aintercept-api`, tagged `vX.Y.Z`. The chart
+  `ghcr.io/blink-build-studios/aintercept-api`, tagged `vX.Y.Z`. The example
+  Interceptors are a separate image, `ghcr.io/blink-build-studios/aintercept-examples`
+  (docs/INTERCEPTOR.md), not part of a deployment. The chart
   deploys its own release's images by default; set `images.<name>.digest` to
   the release's digest to pin them. To mirror them into ECR, use an ECR
   pull-through cache for ghcr.io or copy them, and set
