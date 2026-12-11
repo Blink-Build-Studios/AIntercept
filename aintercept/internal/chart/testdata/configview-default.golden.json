@@ -1,5 +1,5 @@
 {
-  "chart": "0.6.11",
+  "chart": "Chart.yaml version",
   "identity": {
     "cache": {
       "errorTtl": "60s",
@@ -204,6 +204,6 @@
     },
     "spoolMaxBytes": 9663676416
   },
-  "release": "0.6.11",
+  "release": "Chart.yaml appVersion",
   "revision": 1
 }
