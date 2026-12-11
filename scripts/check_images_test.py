@@ -71,6 +71,8 @@ class PublishedDate(unittest.TestCase):
     def test_the_recorded_date(self):
         self.assertEqual(images.recorded_date(self.TEXT, "python:3.13.18-slim@sha256:abc"), "2026-11-24")
         self.assertIsNone(images.recorded_date(self.TEXT, "other:1@sha256:def"))
+        excepted = "# digest published 2026-12-08; security exception: GO-2026-7037\nFROM golang:1@sha256:abc\n"
+        self.assertEqual(images.recorded_date(excepted, "golang:1@sha256:abc"), "2026-12-08")
 
     def test_the_image_is_no_newer_than_recorded(self):
         self.assertEqual(images.date_problems("2026-11-24T05:03:50.2Z", "2026-11-24"), [])

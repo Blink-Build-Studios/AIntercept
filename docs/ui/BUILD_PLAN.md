@@ -507,7 +507,7 @@ Every rule that can be checked deterministically is checked. `make check` runs e
 | API contract: named `*Response` models, typed 500s | pytest | `api/tests/test_contract.py` |
 | Generated contract current | `make check-generated` | Makefile |
 | Python typed and safe | mypy strict; ruff incl. `S` (no string-built SQL, no hard-coded secrets); coverage ≥ 90% | `api/pyproject.toml` |
-| Exact pins; nothing installed that's < 14 days old | `scripts/check-pins.py`; pnpm `minimumReleaseAge`; uv `exclude-newer` | `ui/pnpm-workspace.yaml`, `api/pyproject.toml` |
+| Exact pins; nothing installed that's < 14 days old, unless a security fix overrides it, recorded with the advisory IDs it fixes (`security exception: GO-…`) | `scripts/check-pins.py` (base images, by recorded date); `scripts/audit-go.py` (Go modules, by the module proxy's time); pnpm `minimumReleaseAge`; uv `exclude-newer` | `ui/pnpm-workspace.yaml`, `api/pyproject.toml`, the Dockerfiles' `# digest published` lines, `go.mod` |
 | No real identifiers from captured traffic | `scripts/check-real-data.py` against hashed `scripts/real-data-denylist.sha256` and, where it exists, the gitignored `data/real-data-denylist.local.sha256` (`real-data-ok` marks a reviewed exception) | repo |
 | No secrets, in any commit | gitleaks 8.30.1 over full history | CI |
 

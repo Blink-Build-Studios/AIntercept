@@ -1,5 +1,6 @@
 # Supply-chain rule: never install a version released in the last 14 days
-# (minutes). Checked by scripts/check-pins.py.
+# (minutes). Checked by scripts/check-pins.py. A security fix may override it,
+# recorded with the advisory IDs it fixes (docs/ui/BUILD_PLAN.md §11).
 minimumReleaseAge: 20160
 
 # Rollup's newest release (pulled in by vite) was days old when the lockfile was

@@ -3,7 +3,7 @@ import importlib.util
 import json
 import pathlib
 import unittest
-from datetime import date
+from datetime import UTC, datetime
 
 spec = importlib.util.spec_from_file_location("audit_go", pathlib.Path(__file__).with_name("audit-go.py"))
 audit = importlib.util.module_from_spec(spec)
@@ -42,26 +42,36 @@ class Called(unittest.TestCase):
         self.assertEqual(audit.called(stream({"config": {}}, finding("GO-1", MODULE))), {})
 
 
-class Failures(unittest.TestCase):
-    TODAY = date(2026, 12, 11)
+class ModuleAge(unittest.TestCase):
+    NOW = datetime(2026, 12, 11, tzinfo=UTC)
+    MODS = [
+        {"Path": "example.com/main", "Main": True},
+        {"Path": "golang.org/x/text", "Version": "v0.44.0", "Time": "2026-11-09T16:29:39Z"},
+        {"Path": "golang.org/x/net", "Version": "v0.64.0", "Time": "2026-12-08T21:49:24Z"},
+        {"Path": "example.com/local", "Version": "v0.0.0"},  # a replace directory: no release time
+    ]
 
-    def test_a_called_vulnerability_fails(self):
-        self.assertEqual(len(audit.failures({"GO-3": "x"}, {}, self.TODAY)), 1)
+    def test_an_under_age_module_fails(self):
+        errs = audit.module_age_errors(self.MODS, {}, self.NOW)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("golang.org/x/net@v0.64.0", errs[0])
 
-    def test_an_exception_holds_until_its_date(self):
-        exceptions = {"GO-3": ("2026-12-22", "fix too new")}
-        self.assertEqual(audit.failures({"GO-3": "x"}, exceptions, self.TODAY), [])
-        self.assertEqual(len(audit.failures({"GO-3": "x"}, exceptions, date(2026, 12, 22))), 1)
+    def test_a_security_exception_allows_it(self):
+        self.assertEqual(audit.module_age_errors(self.MODS, {"golang.org/x/net": ["GO-2026-7052"]}, self.NOW), [])
 
-    def test_an_exception_no_longer_needed_fails(self):
-        # Fixed: drop the exception, so it can't hide a later finding.
-        self.assertEqual(len(audit.failures({}, {"GO-3": ("2026-12-22", "fix too new")}, self.TODAY)), 1)
+    def test_an_exception_without_advisories_does_not(self):
+        self.assertEqual(len(audit.module_age_errors(self.MODS, {"golang.org/x/net": None}, self.NOW)), 1)
 
-    def test_the_repo_s_exceptions_are_dated(self):
-        for osv, (until, why) in audit.EXCEPTIONS.items():
-            self.assertRegex(osv, r"^GO-\d{4}-\d+$")
-            date.fromisoformat(until)
-            self.assertTrue(why)
+    def test_only_go_mod_s_requirements_count(self):
+        # go list -m all also lists modules in the graph that nothing builds (x/net's own requirements).
+        mods = self.MODS + [{"Path": "golang.org/x/crypto", "Version": "v0.60.0", "Time": "2026-12-04T22:11:39Z"}]
+        self.assertEqual(len(audit.module_age_errors(mods, {}, self.NOW, {"golang.org/x/net", "golang.org/x/text"})), 1)
+        self.assertEqual(audit.requires("require (\n\tgolang.org/x/net v0.64.0 // indirect\n)\nrequire a.b/c v1.0.0\n"),
+                         {"golang.org/x/net", "a.b/c"})
+
+    def test_fourteen_days_is_old_enough(self):
+        mods = [{"Path": "a.b/c", "Version": "v1.0.0", "Time": "2026-11-27T00:00:00Z"}]
+        self.assertEqual(audit.module_age_errors(mods, {}, self.NOW), [])
 
 
 if __name__ == "__main__":
