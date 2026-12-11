@@ -541,11 +541,11 @@ func (c *Cache) lookup(part *partition, r Resolver, token, scope, keyHash, keyHi
 		}
 	case res == "timeout" || res == "error":
 		expires = now.Add(c.cfg.ErrorTTL)
-		part.creds.put(keyHash, nil, expires)
+		part.negative(keyHash, nil, now, expires)
 		learned.Attempts = part.failed(keyHash)
 	default:
 		expires = now.Add(c.cfg.NegativeTTL)
-		part.creds.put(keyHash, nil, expires)
+		part.negative(keyHash, nil, now, expires)
 		learned.Attempts = part.failed(keyHash)
 	}
 	learned.NextNS = expires.UnixNano()
@@ -579,7 +579,7 @@ func (c *Cache) notLookedUp(part *partition, r Resolver, token, keyHash, keyHint
 	c.stats.lookups[res]++
 	c.stats.count(r.Name(), res, false)
 	c.stats.lookupMS.add(took)
-	part.creds.put(keyHash, noLookup, expires)
+	part.negative(keyHash, noLookup, now, expires)
 	c.stats.noResolver(NoResolver{Host: hostOf(host), Kind: l.TokenKind, Client: req.Client, Route: req.Route})
 	c.stats.other(l.Type, l.TokenKind, l.Outcome)
 	delete(part.inflight, keyHash)
@@ -587,6 +587,18 @@ func (c *Cache) notLookedUp(part *partition, r Resolver, token, keyHash, keyHint
 	slog.Debug("identity lookup: a kind no resolver of its own takes isn't answered", "resolver", r.Name(), "key_hint", keyHint,
 		"kind", l.TokenKind, "result", res, "status", status, "client", req.Client, "route", req.Route)
 	c.cfg.Learned(l)
+}
+
+// negative keeps a refusal, a failure or no_lookup (val nil or noLookup) for
+// a credential, unless it has an owner now: one learned meanwhile from the
+// call's own response (Observe) outlives its lookup's failure. A negative
+// answer fills only an empty slot or replaces another negative one. Called
+// with Cache.mu held.
+func (p *partition) negative(keyHash string, val *Known, now, expires time.Time) {
+	if k, ok := p.creds.get(keyHash, now); ok && k != nil && k != noLookup {
+		return
+	}
+	p.creds.put(keyHash, val, expires)
 }
 
 // failed counts a credential's failed lookup and returns its failures in a

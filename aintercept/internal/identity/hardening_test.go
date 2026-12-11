@@ -393,3 +393,39 @@ func TestWorkerLookupTargetIsFixed(t *testing.T) {
 		t.Error("took a worker token on claude.ai")
 	}
 }
+
+// ── A failed lookup never replaces a known owner ────────────────────────────
+
+// An owner learned from the call's own response (observed) while its lookup
+// was in flight survives that lookup's failure: a negative answer fills only
+// an empty slot or replaces another negative one, in either partition.
+func TestFailedLookupKeepsAnObservedOwner(t *testing.T) {
+	for _, status := range []int{401, 403, 503} {
+		for _, override := range []bool{false, true} {
+			p := newProvider(t)
+			p.status.Store(int32(status))
+			p.release = make(chan struct{})
+			rec := &records{}
+			c := New(Config{Lookup: true, Origin: p.URL, Client: p.Client(), Learned: rec.add})
+			begin := c.Begin
+			if override {
+				begin = c.BeginOverride
+			}
+			pend := begin("kh-1", "sk-ant…0001", "api.anthropic.com", oauthHdrs)
+			if pend == nil {
+				t.Fatal("no lookup")
+			}
+			c.Observe(observedProfile("kh-1"))
+			close(p.release)
+			pend.Wait(2 * time.Second)
+			c.Close()
+			if k, ok := c.Get("kh-1"); !ok || k.AccountID != "acc-1" || k.How != "observed" {
+				t.Errorf("status %d, override %v: owner after the failed lookup %+v %v; want the observed one", status, override, k, ok)
+			}
+			// The failure is still recorded, as the newest attempt.
+			if got := rec.all(); len(got) != 2 || got[0].Outcome != OutcomePerson || got[1].Outcome == OutcomePerson {
+				t.Errorf("status %d, override %v: records %+v", status, override, got)
+			}
+		}
+	}
+}
