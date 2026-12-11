@@ -362,6 +362,14 @@ raw file, so it keeps nothing, and an HPA on CPU sets its replica count
   Envoy's access-log lines (`<prefix>/envoy-log/`, MCP `envoy_log`) expire
   with them: the modules give the prefix its own rule with the same
   `raw_retention_days`. A bucket managed elsewhere needs that rule too.
+  Everything else under `<prefix>/` expires after the modules'
+  `retention_days` (30), by a rule per prefix (`schema-samples/`,
+  `observer-stats/`, and `raw/` and `envoy-log/` again: the shorter wins),
+  except the MCP audit trail (`<prefix>/audit/`), kept `audit_retention_days`
+  (365) by its own rule (docs/MCP.md, "Audit"). There's no catch-all rule,
+  because the shortest expiration that matches wins and one would cut the
+  trail; a prefix the system starts writing gets a rule in the modules
+  (`scripts/terraform_lifecycle_test.py` fails until it does).
 - **Raw files that won't load** (docs/PIPELINE.md §2.2): a raw file whose 5 attempts all failed, or whose
   workers died loading it, is quarantined: no worker tries it again and `/lag` leaves it out, so the
   workers scale back down. Watch `aintercept_ingest_quarantined_files` on the workers' `/metrics` (and

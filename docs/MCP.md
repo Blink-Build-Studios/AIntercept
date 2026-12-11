@@ -715,11 +715,16 @@ deletion by anyone visible, keep the trail in versioned, locked storage:
   }
   ```
 
-  S3 applies the shortest rule that matches an object. The reference
-  Terraform modules' catch-all rule (`expire-raw-telemetry`,
-  `retention_days`, 30 days by default) matches the trail too, so with them
-  the trail lasts `retention_days`: raise it to the trail's retention, or
-  replace the catch-all with per-prefix rules.
+  The reference Terraform modules (`deploy/terraform/aws`, `digitalocean`)
+  have this rule, without the versioning: `expire-mcp-audit` on
+  `<prefix>/audit/`, `audit_retention_days` (365 by default). S3 and Spaces
+  apply the shortest expiration that matches an object, so the modules have
+  no catch-all rule: each prefix the system writes (`raw/`,
+  `schema-samples/`, `observer-stats/`, `envoy-log/`) has its own rule with
+  `retention_days`, and no rule but `expire-mcp-audit` matches `audit/`
+  (`scripts/terraform_lifecycle_test.py` checks both). A bucket managed
+  elsewhere needs the same: a rule that expires the whole bucket, or the
+  whole `<prefix>/`, cuts the trail to its days.
 - **Tamper-evident: Object Lock.** Its default retention covers a whole
   bucket, and the raw files must expire on time, so lock the trail in a
   bucket of its own: replicate `<prefix>/audit/mcp/` (S3 Replication, a

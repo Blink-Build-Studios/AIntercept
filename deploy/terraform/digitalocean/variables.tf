@@ -40,7 +40,7 @@ variable "bucket_name" {
 }
 
 variable "retention_days" {
-  description = "Days to retain telemetry objects before lifecycle expiry."
+  description = "Days to keep the telemetry under <prefix>/ (raw/, schema-samples/, observer-stats/, envoy-log/) before lifecycle expiry. Not the audit trail: audit_retention_days."
   type        = number
   default     = 30
 }
@@ -55,6 +55,16 @@ variable "raw_retention_days" {
   description = "Days to keep the observers' raw files (<prefix>/raw/): the chart's retention.days."
   type        = number
   default     = 15
+}
+
+variable "audit_retention_days" {
+  description = "Days to keep the MCP audit trail (<prefix>/audit/: who ran which tool, docs/MCP.md \"Audit\"). No other rule reaches it."
+  type        = number
+  default     = 365
+  validation {
+    condition     = var.audit_retention_days >= 1
+    error_message = "audit_retention_days must be at least 1."
+  }
 }
 
 variable "spaces_access_id" {
