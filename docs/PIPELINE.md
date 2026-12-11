@@ -101,6 +101,7 @@ it completes, `client_event` (one per analytics event), `account`,
   | `bn/b@t0-t1` | response body, as `B` |
   | `Tn@t0-t1` | WebSocket turns started on the connection |
   | `C@t`, `D@t`, `W@t` | complete, disconnect, WebSocket closed |
+  | `C:e@t`, `D:e@t` | the same, for a call that didn't complete: how it ended (`client_reset`, `upstream_reset`, `timeout`; below) |
   | `+k` | `k` more tokens, past 12 |
 
   E.g. `H@0 B2/4120!@12-40 h200@812 b57/80211!@815-5200 C@5210`, about 55
@@ -109,6 +110,25 @@ it completes, `client_event` (one per analytics event), `account`,
   times only: never a body or a header value. The rows the trail sums up are
   still in the call's member; the trail is what's left when there's no member
   (an open or swept call) and what `sql` can query. MCP `trace_call` decodes it.
+- **How a call ended** (#136): the row that ends an HTTP call (its
+  `complete`, else its `disconnect`) has `end`, and the call's trail ends
+  with it:
+
+  | `end` | When | Trail |
+  |---|---|---|
+  | `complete` | The response reached its end (Envoy's own answer too, unless it was for one of the two reasons below) | `C@t` |
+  | `client_reset` | The ext_proc stream ended before the response did, or before any response, and Envoy gave no reason of its own: the client went away (a cancelled call, a reply stream it reset, a long poll it closed) | `C:client_reset@t` once response headers came (the call has their status and the bytes that came), else `D:client_reset@t` (no status) |
+  | `upstream_reset` | Envoy answered because the upstream reset or refused the connection (`response.code_details` `upstream_reset_…`) | `C:upstream_reset@t` |
+  | `timeout` | Envoy answered because a timeout ran out (`response_timeout`, `stream_idle_timeout`, …) | `C:timeout@t` |
+
+  Every way a call ends writes its `call_end` and its member, with the rows
+  that came before the cut, so a call has no status only when no response
+  headers arrived. What ext_proc can't tell: an upstream that resets in the
+  middle of a body Envoy was already relaying looks like the client going
+  away (`client_reset`); Envoy's access-log line for the call (`envoy_log`,
+  `trace_call`: its response flags, `UR` against `DR` or `DC`) tells them
+  apart. A trail written before this has no end on its `C` or `D`. The
+  observer counts calls by `end` on `/stats` (`call_ends`).
 
 **Before anything is written, the observer does only what has to happen in
 the pod:**

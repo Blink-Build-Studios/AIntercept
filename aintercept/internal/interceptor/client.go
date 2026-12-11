@@ -162,6 +162,8 @@ type Client struct {
 	idents   map[string]*callIdentity
 	awaiting sync.WaitGroup
 	now      func() time.Time // the clock idents age by
+	// pushed, when set, sees each callback as it's queued (tests).
+	pushed func(job)
 
 	mu       sync.Mutex
 	verdicts map[string]*callVerdicts
@@ -447,10 +449,13 @@ func (c *Client) await(callID string, w who, p *identity.Pending, wait time.Dura
 	c.setIdentityLocked(callID, id)
 	jobs := c.held[callID]
 	delete(c.held, callID)
-	c.holding.Add(-1)
 	for _, j := range jobs {
 		c.push(j)
 	}
+	// Only now is the call no longer counted held: enqueue skips the lock
+	// while nothing is, so a callback that saw the count drop before these
+	// were queued would go first (#153).
+	c.holding.Add(-1)
 }
 
 // DecideCall starts a call in enforce mode: it waits up to wait for ci's
@@ -577,6 +582,9 @@ func (c *Client) push(j job) {
 	select {
 	case q <- j:
 		c.queued.Add(1)
+		if c.pushed != nil {
+			c.pushed(j)
+		}
 	default:
 		if n := c.dropped.Add(1); n == 1 || n%1000 == 0 {
 			slog.Warn("interceptor queue full: dropping observe callbacks (traffic unaffected)", "total_dropped", n)
