@@ -245,7 +245,10 @@ func TestZZNoLossThroughObserverKill(t *testing.T) {
 	dc(t, "pause", "moto")
 	defer dcTry("unpause", "moto") // a failure here mustn't leave the store paused for the tests after it
 	ids := traffic(t, "kill", 15, "observe.test")
-	// Past the 10 s flush the rows are sealed into the spool, not uploaded.
+	// Past the 10 s flush (OBSERVER_RAW_FLUSH_SECONDS) the rows are sealed into the
+	// spool, not uploaded. Wait it out first: the minute's stats summary can be in
+	// the spool already, which would end the wait below before the rows are sealed.
+	time.Sleep(12 * time.Second)
 	waitUntil(t, time.Minute, "spooled files before the kill", func() bool { s, ok := stats(t); return ok && s.Writer.SpoolFiles > 0 })
 	dc(t, "kill", "-s", "KILL", "observer")
 	dc(t, "unpause", "moto")
