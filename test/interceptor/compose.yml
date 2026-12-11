@@ -29,8 +29,11 @@ services:
     image: motoserver/moto:5.1.14@sha256:800719627036dc38dc699e9f314f624f2c98ac3d8bb754db078cb2698f08ee77
     ports: ["19000:5000"]
   redact:
-    build: ../../aintercept
-    image: aintercept-test/aintercept:dev
+    # The example Interceptors' image (aintercept/Dockerfile's examples target).
+    build:
+      context: ../../aintercept
+      target: examples
+    image: aintercept-test/aintercept-examples:dev
     entrypoint: ["/redact-interceptor"]
   v2-interceptor:
     build:
@@ -56,6 +59,8 @@ services:
       OBSERVER_IDENTITY_TEST_ORIGIN: http://fixture:8080
     volumes: ["./out:/out"]
   observer:
+    # The runtime image, which every observer and certsvc here runs.
+    build: ../../aintercept
     image: aintercept-test/aintercept:dev
     depends_on: [redact, moto]
     command: ["observer"]

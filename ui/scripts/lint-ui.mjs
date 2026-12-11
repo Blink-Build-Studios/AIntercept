@@ -217,7 +217,7 @@ export function checkSource(text, rel) {
   return out;
 }
 
-const SKIP = [/^src\/api\/spec\.ts$/, /^src\/api\/samples\//, /^src\/design\/tokens\.css$/, /\.test\.m?[jt]sx?$/];
+const SKIP = [/^src\/api\/spec\.ts$/, /^\.storybook\/public\//, /^src\/api\/samples\//, /^src\/design\/tokens\.css$/, /\.test\.m?[jt]sx?$/];
 const ROOTS = ["src", ".storybook", "index.html"];
 const SCANNED = /\.(css|[cm]?[jt]sx?|mdx|html)$/;
 

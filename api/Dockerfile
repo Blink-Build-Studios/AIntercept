@@ -9,7 +9,7 @@
 # The UI's production build (`vite build`), with the lockfile and release-age rules
 # the repo uses everywhere (ui/pnpm-workspace.yaml). Static files, the same on
 # every platform: built once, natively.
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS ui
+FROM --platform=$BUILDPLATFORM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS ui
 RUN corepack enable && corepack prepare pnpm@10.24.0 --activate
 WORKDIR /ui
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
@@ -17,7 +17,7 @@ RUN pnpm install --frozen-lockfile
 COPY ui/ ./
 RUN pnpm build
 
-FROM python:3.13-slim-bookworm AS build
+FROM python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS build
 RUN pip install --no-cache-dir uv==0.11.9
 WORKDIR /app
 COPY api/pyproject.toml api/uv.lock ./
@@ -25,7 +25,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY api/src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-FROM python:3.13-slim-bookworm
+FROM python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 COPY --from=build /app/.venv /app/.venv
 COPY --from=ui /ui/dist /app/ui
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 AINTERCEPT_UI_DIR=/app/ui

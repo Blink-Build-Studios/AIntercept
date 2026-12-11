@@ -312,8 +312,9 @@ call your handlers with hand-built messages. Cover the edge cases:
 
 Any container works. The two examples, for reference:
 
-- **Go:** a static binary on distroless. The example is built into AIntercept's
-  own image as `/redact-interceptor`. A standalone Dockerfile:
+- **Go:** a static binary on distroless. The example is
+  `/redact-interceptor` in the `aintercept-examples` image
+  (`aintercept/Dockerfile`'s `examples` target). A standalone Dockerfile:
 
   ```dockerfile
   FROM golang:1.26-bookworm AS build

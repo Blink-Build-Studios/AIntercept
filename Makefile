@@ -154,7 +154,7 @@ TEST_PG = AINTERCEPT_TEST_PG="$${AINTERCEPT_TEST_PG:-$$(bash $(CURDIR)/scripts/t
 
 # Everything CI requires (.github/workflows/ui.yml). Green here = green there.
 .PHONY: check
-check: check-go check-api check-ui check-repo check-generated ## All required checks: run before every commit
+check: check-go check-api check-ui check-repo check-generated check-images ## All required checks: run before every commit
 
 GO_MODULES := aintercept fixture
 
@@ -179,6 +179,33 @@ check-repo: ## Repo: exact pins and release-age rule, no real identifiers, no se
 	python3 -I -m unittest discover -s scripts -p '*_test.py'
 	@command -v gitleaks >/dev/null || { echo "gitleaks not installed (brew install gitleaks)"; exit 1; }
 	gitleaks git . --no-banner --redact
+
+.PHONY: check-images
+check-images: ## Images: build the runtime images (untagged) and check they hold only what runs in production (needs Docker)
+	python3 scripts/check-images.py
+
+# Vulnerability scans of every dependency (CI's audit-* jobs, required like the checks above). Not
+# in `make check`: each asks a vulnerability database on the network (vuln.go.dev, PyPI's
+# advisories, npm's), so a newly published advisory turns them red with no change here.
+# Exact tool versions; govulncheck runs with the Go the images build with (scripts/audit-go.py).
+PIP_AUDIT := pip-audit==2.10.1
+
+.PHONY: audit
+audit: audit-go audit-api audit-ui ## Vulnerability scans: govulncheck, pip-audit, pnpm audit (needs the network)
+
+.PHONY: audit-go
+audit-go: ## govulncheck on every Go module, with the images' Go: fails on a vulnerability the code calls
+	python3 scripts/audit-go.py
+
+.PHONY: audit-api
+audit-api: ## pip-audit on the API's locked dependencies (uv export --locked): fails on any known vulnerability
+	mkdir -p .cache && cd api && uv export --locked --no-emit-project --format requirements.txt --quiet --output-file ../.cache/api-requirements.txt \
+		&& uvx --exclude-newer "$$(sed -n 's/^exclude-newer = "\(.*\)"/\1/p' pyproject.toml)" $(PIP_AUDIT) \
+			--strict --disable-pip --require-hashes --progress-spinner off -r ../.cache/api-requirements.txt
+
+.PHONY: audit-ui
+audit-ui: ## pnpm audit of the UI's production dependencies: fails on a high or critical advisory
+	cd ui && pnpm audit --prod --audit-level high
 
 .PHONY: a11y
 a11y: ## Accessibility: every story in both themes through axe-core (WCAG 2 A/AA); report in ui/parity/a11y-report.md. A11Y="Button Person" limits it

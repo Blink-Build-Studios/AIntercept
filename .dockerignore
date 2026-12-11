@@ -12,6 +12,26 @@ ui/dist/
 ui/storybook-static/
 ui/.vite/
 test/interceptor/out/
+# The UI stage (api/Dockerfile) builds the app and nothing else: stories, tests,
+# samples, mocks, Storybook and the parity tools stay out, so changing them
+# doesn't rebuild it. Nothing `pnpm build` compiles imports them
+# (ui/scripts/build.test.mjs holds the bundle to that; demoData.ts is the
+# stories' timeline data). The API's tests aren't in the image either.
+ui/**/*.stories.tsx
+ui/**/*.test.ts
+ui/**/*.test.tsx
+ui/**/*.test.mjs
+ui/src/api/samples/
+ui/src/api/mocks/
+ui/src/test/
+ui/src/components/Timeline/demoData.ts
+ui/.storybook/
+ui/parity/
+ui/scripts/
+ui/eslint-rules/
+ui/eslint.config.mjs
+ui/openapi.json
+api/tests/
 # Secrets never enter the build context: dev CA keys, env files, key material.
 certs/
 **/.env

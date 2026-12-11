@@ -9,10 +9,16 @@ is configured (docs/ui/BUILD_PLAN.md §11).
   [tool.uv] exclude-newer is at least 14 days in the past, so uv resolves nothing newer.
 - The Postgres image (docs/PIPELINE.md v7): docker-compose.yml pins it by digest, and every CI
   service container runs that same image (scripts/test-pg.sh reads it from docker-compose.yml).
+- Every Dockerfile's FROM is a tag pinned by digest (`golang:1.26.12-bookworm@sha256:...`), unless
+  it names an earlier stage, and every Go builder is the same image (`make audit-go` runs
+  govulncheck with its Go).
+- Every workflow `uses:` is pinned to a full commit SHA, with its version in a comment
+  (`actions/checkout@<sha> # v4.4.0`).
 Lockfile freshness is checked by CI's `pnpm install --frozen-lockfile` and `uv sync --locked`.
 """
 
 import json
+import os
 import pathlib
 import re
 import sys
@@ -22,6 +28,89 @@ from datetime import UTC, datetime, timedelta
 REPO = pathlib.Path(__file__).resolve().parents[1]
 EXACT = re.compile(r"^\d+\.\d+\.\d+$")
 MIN_AGE = timedelta(days=14)
+DIGEST_REF = re.compile(r"^[a-z0-9][\w./-]*(?::\d+/[\w./-]+)?:[\w.-]+@sha256:[0-9a-f]{64}$")
+FROM = re.compile(r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$", re.I)
+USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?([^'\"\s#]+)['\"]?\s*(#.*)?$")
+SKIP_DIRS = {".git", "node_modules", ".venv", "data", ".cache", "dist", "storybook-static"}
+
+
+def dockerfile_lines(text: str) -> list[str]:
+    """The Dockerfile's instructions, with line continuations joined and comments dropped."""
+    lines, cur = [], ""
+    for raw in text.splitlines():
+        if not cur and raw.lstrip().startswith("#"):
+            continue
+        if raw.rstrip().endswith("\\"):
+            cur += raw.rstrip()[:-1] + " "
+            continue
+        lines.append(cur + raw)
+        cur = ""
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def froms(text: str) -> list[tuple[str, str | None]]:
+    """Each FROM's image and stage name."""
+    out = []
+    for line in dockerfile_lines(text):
+        m = FROM.match(line.strip())
+        if m:
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def dockerfile_errors(path: str, text: str) -> list[str]:
+    errors, stages = [], set()
+    for image, stage in froms(text):
+        if image.lower() in stages or image == "scratch":
+            pass
+        elif not DIGEST_REF.match(image):
+            errors.append(f"{path}: FROM {image}: pin a tag by digest (name:tag@sha256:...)")
+        if stage:
+            stages.add(stage.lower())
+    return errors
+
+
+def go_builder_errors(files: dict[str, str]) -> list[str]:
+    """Every Go builder is one image, so govulncheck checks the Go every image is built with."""
+    seen = {image: path for path, text in files.items() for image, _ in froms(text) if image.startswith("golang:")}
+    if len(seen) > 1:
+        return [f"Dockerfiles build with different Go images: {', '.join(f'{p} {i}' for i, p in sorted(seen.items()))}"]
+    return []
+
+
+def dockerfiles() -> dict[str, str]:
+    """Every Dockerfile in the repo, by path from the root."""
+    out = {}
+    for root, dirs, names in os.walk(REPO):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in names:
+            if name == "Dockerfile" or name.startswith("Dockerfile.") or name.endswith(".Dockerfile"):
+                p = pathlib.Path(root) / name
+                out[str(p.relative_to(REPO))] = p.read_text()
+    return out
+
+
+def workflow_errors(path: str, text: str) -> list[str]:
+    errors = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = USES.match(line)
+        if not m:
+            continue
+        ref, comment = m.group(1), m.group(2) or ""
+        if ref.startswith("./"):
+            continue
+        if ref.startswith("docker://"):
+            if not DIGEST_REF.match(ref.removeprefix("docker://")):
+                errors.append(f"{path}:{n}: uses {ref}: pin the image by digest")
+            continue
+        action, _, version = ref.partition("@")
+        if not re.fullmatch(r"[0-9a-f]{40}", version):
+            errors.append(f"{path}:{n}: uses {ref}: pin a full commit SHA (with the version in a comment)")
+        elif not re.match(r"#\s*v?\d+(\.\d+)*\b", comment):
+            errors.append(f"{path}:{n}: uses {action}@{version}: say its version in a comment (# vX.Y.Z)")
+    return errors
 
 
 def main() -> int:
@@ -62,6 +151,13 @@ def main() -> int:
             for image in postgres.findall(wf.read_text()):
                 if image != pinned[0]:
                     errors.append(f"{wf.relative_to(REPO)}: {image} isn't docker-compose.yml's {pinned[0]}")
+
+    files = dockerfiles()
+    for path, text in sorted(files.items()):
+        errors += dockerfile_errors(path, text)
+    errors += go_builder_errors(files)
+    for wf in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        errors += workflow_errors(str(wf.relative_to(REPO)), wf.read_text())
 
     for e in errors:
         print(e, file=sys.stderr)

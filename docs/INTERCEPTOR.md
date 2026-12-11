@@ -880,12 +880,16 @@ in observe mode look right.
   `OnToolCall`): its `OnReply` holds back a tail that could still become the
   phrase (`keep`).
 
-rabbit and redact are built into the `aintercept` image as
-`/rabbit-interceptor` and `/redact-interceptor`:
+rabbit and redact are their own image, `aintercept-examples`
+(`ghcr.io/blink-build-studios/aintercept-examples`, published with every
+release; `docker build --target examples aintercept/`), as
+`/redact-interceptor` (its default) and `/rabbit-interceptor`. The
+`aintercept` image holds only `/aintercept`.
 
 ```bash
 # Next to an observer: listens on :9100
-docker run --entrypoint /redact-interceptor <aintercept image>
+docker run ghcr.io/blink-build-studios/aintercept-examples:<tag>
+docker run --entrypoint /rabbit-interceptor ghcr.io/blink-build-studios/aintercept-examples:<tag>
 ```
 
 `make test-interceptor` runs redact through a real Envoy (prompts and replies
