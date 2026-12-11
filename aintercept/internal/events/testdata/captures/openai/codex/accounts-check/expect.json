@@ -83,6 +83,7 @@
   "row.auth.user_id": "user-0X0Xx0xXxXXxxx0xX0xxXx03",
   "row.client.chatgpt-account-id": "00000000-0000-4000-8000-000000000002",
   "row.client.user-agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color",
+  "row.end": "complete",
   "row.host": "chatgpt.com",
   "row.ip": "192.0.2.2",
   "row.key_hash": "c4dcea67cf6c8e5ec3b54cab516e72ec",

@@ -492,6 +492,9 @@ func observeRows(out map[string]any, rows []events.Event) {
 			evs = append(evs, ce)
 		case e.Phase == events.PhaseDisconnect:
 			out["disconnect.error"] = e.Error
+			if e.End != "" {
+				out["disconnect.end"] = e.End
+			}
 		}
 	}
 	for i, e := range turns {

@@ -41,6 +41,25 @@ const (
 	PhaseCredential Phase = "credential"
 )
 
+// How an HTTP call ended (Event.End), as the observer can tell from its
+// ext_proc stream and Envoy's response code details:
+//   - EndComplete: its response reached its end (Envoy's answer included, when
+//     it answered for another reason than below);
+//   - EndClientReset: its stream ended before its response did, or before any
+//     response, with no reason of Envoy's own: the client went away. Mid-body,
+//     an upstream that resets looks the same here; Envoy's access log line
+//     (its response flags) tells them apart;
+//   - EndUpstreamReset: Envoy answered because the upstream reset or refused
+//     the connection (upstream_reset_*);
+//   - EndTimeout: Envoy answered because a timeout ran out (response_timeout,
+//     stream_idle_timeout, …).
+const (
+	EndComplete      = "complete"
+	EndClientReset   = "client_reset"
+	EndUpstreamReset = "upstream_reset"
+	EndTimeout       = "timeout"
+)
+
 // Direction indicates which half of the transaction an event belongs to.
 type Direction string
 
@@ -244,6 +263,10 @@ type Event struct {
 
 	EndOfStream bool   `json:"end_of_stream,omitempty"`
 	Error       string `json:"error,omitempty"`
+	// End is how an HTTP call ended, on the row that ends it (its complete,
+	// else its disconnect): EndComplete, EndClientReset, EndUpstreamReset or
+	// EndTimeout (docs/PIPELINE.md §2.1, "How a call ended").
+	End string `json:"end,omitempty"`
 	// ObserverInstance identifies which replica produced the event (useful once
 	// many replicas fan into one S3 bucket).
 	ObserverInstance string `json:"observer_instance,omitempty"`

@@ -69,6 +69,7 @@
   "row.auth.user_id": "user_00Xxx0xxx0xXX0X0XxXxxXX8",
   "row.client.anthropic-client-platform": "xxxxxxx_xxx",
   "row.client.user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
+  "row.end": "complete",
   "row.host": "claude.ai",
   "row.ip": "192.0.2.2",
   "row.key_hash": "9390f04c14d7c9f596b6730bd9c2566a",

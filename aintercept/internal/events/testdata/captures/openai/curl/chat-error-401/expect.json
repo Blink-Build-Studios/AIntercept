@@ -77,6 +77,7 @@
   ],
   "on_request.total_messages": 1,
   "row.client.user-agent": "curl/8.7.1",
+  "row.end": "complete",
   "row.error": "invalid_request_error: Xxxxxxxxx XXX xxx xxxxxxxx: xx-xxxx-xxxx. Xxx xxx xxxx xxxx XXX xxx xx xxxxx:…(139 bytes)",
   "row.host": "api.openai.com",
   "row.ip": "192.0.2.2",

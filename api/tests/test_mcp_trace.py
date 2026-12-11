@@ -370,6 +370,8 @@ def test_trace_call_reads_are_bounded(pg, tmp_path, monkeypatch):  # noqa: F811
         ("b1/90@5", {"phase": "response_body", "chunks": 1, "bytes": 90, "at_ms": 5, "end_of_stream": False}),
         ("T3@1-9", {"phase": "websocket_turns", "turns": 3, "at_ms": 1, "last_ms": 9}),
         ("D@3000", {"phase": "disconnect", "at_ms": 3000}),
+        ("D:client_reset@40", {"phase": "disconnect", "end": "client_reset", "at_ms": 40}),
+        ("C:timeout@30001", {"phase": "complete", "end": "timeout", "at_ms": 30001}),
         ("W@7", {"phase": "websocket_closed", "at_ms": 7}),
         ("+4", {"more": 4}),
         ("?x", {"unparsed": "?x"}),
