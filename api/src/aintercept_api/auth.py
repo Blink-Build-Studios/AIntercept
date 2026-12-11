@@ -10,6 +10,12 @@ defense in depth: the API has no login of its own.
 
 Off unless AINTERCEPT_AUTH_JWT_HEADER is set. /api/v1/status stays open for
 probes.
+
+/mcp can have a proxy application of its own (docs/MCP.md), with its own
+audience: AINTERCEPT_MCP_AUDIENCE. Then the MCP handler accepts only that
+audience, and every other route only AINTERCEPT_AUTH_AUDIENCE's (app.py decides
+by the route the request is dispatched to, never by its path's spelling).
+Unset, every route accepts AINTERCEPT_AUTH_AUDIENCE's.
 """
 
 from __future__ import annotations
@@ -34,6 +40,18 @@ class AuthConfig:
     jwks_url: str
     audience: str
     issuer: str | None
+    # /mcp's own proxy application's audience(s), comma-separated; empty: /mcp takes `audience`'s.
+    mcp_audience: str = ""
+
+    @property
+    def audiences(self) -> list[str]:
+        """The audiences every route but /mcp accepts."""
+        return _split(self.audience)
+
+    @property
+    def mcp_audiences(self) -> list[str]:
+        """The audiences /mcp accepts: its own, or with none set, the other routes'."""
+        return _split(self.mcp_audience) or self.audiences
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> AuthConfig | None:
@@ -43,7 +61,10 @@ class AuthConfig:
         jwks_url = env.get("AINTERCEPT_AUTH_JWKS_URL", "").strip()
         audience = env.get("AINTERCEPT_AUTH_AUDIENCE", "").strip()
         issuer = env.get("AINTERCEPT_AUTH_ISSUER", "").strip() or None
+        mcp_audience = env.get("AINTERCEPT_MCP_AUDIENCE", "").strip()
         if not (header or jwks_url or audience or issuer):
+            if mcp_audience:
+                raise ValueError("AINTERCEPT_MCP_AUDIENCE is checked by the identity check: set AINTERCEPT_AUTH_* too")
             return None
         missing = [n for n, v in (("JWT_HEADER", header), ("JWKS_URL", jwks_url), ("AUDIENCE", audience)) if not v]
         if jwks_url and not jwks_url.lower().startswith("https://"):
@@ -53,7 +74,13 @@ class AuthConfig:
         if missing:
             names = ", ".join(f"AINTERCEPT_AUTH_{m}" for m in missing)
             raise ValueError(f"AINTERCEPT_AUTH_* is partly set; also set {names}")
-        return cls(header=header, jwks_url=jwks_url, audience=audience, issuer=issuer)
+        if shared := set(_split(audience)) & set(_split(mcp_audience)):
+            # The UI's token would then reach /mcp, and /mcp's the UI's routes: no separation at all.
+            raise ValueError(
+                f"AINTERCEPT_MCP_AUDIENCE and AINTERCEPT_AUTH_AUDIENCE share {', '.join(sorted(shared))}:"
+                " each lists only its own proxy application's"
+            )
+        return cls(header=header, jwks_url=jwks_url, audience=audience, issuer=issuer, mcp_audience=mcp_audience)
 
 
 class AuthError(Exception):
@@ -79,9 +106,10 @@ class Verifier:
         # timeout keeps an identity-provider outage from stalling requests.
         self.jwks: SigningKeys = jwks or jwt.PyJWKClient(config.jwks_url, cache_keys=True, lifespan=3600, timeout=3)
 
-    def verify(self, headers: Mapping[str, str]) -> dict[str, Any]:
-        """The verified claims of the request's assertion. Blocking (may fetch
-        the JWKS): call it off the event loop."""
+    def verify(self, headers: Mapping[str, str], *, mcp: bool = False) -> dict[str, Any]:
+        """The verified claims of the request's assertion, for the MCP handler
+        (mcp) or any other route: each accepts its own audiences. Blocking (may
+        fetch the JWKS): call it off the event loop."""
         token = headers.get(self.config.header.lower(), "")
         if token.lower().startswith("bearer "):
             token = token[7:]
@@ -98,9 +126,9 @@ class Verifier:
                 token,
                 key.key,
                 algorithms=ALGORITHMS,
-                # One audience, or several comma-separated: a proxy app per path (the UI's, and one
-                # for /mcp with the proxy's OAuth for MCP clients, docs/MCP.md) each has its own.
-                audience=[a.strip() for a in self.config.audience.split(",") if a.strip()],
+                # One audience, or several comma-separated. /mcp's own proxy application (with the
+                # proxy's OAuth for MCP clients, docs/MCP.md) has its own, when it's set.
+                audience=self.config.mcp_audiences if mcp else self.config.audiences,
                 issuer=self.config.issuer,
                 options={"require": ["exp", "aud"] + (["iss"] if self.config.issuer else [])},
                 leeway=30,
@@ -108,6 +136,10 @@ class Verifier:
         except jwt.PyJWTError as e:
             raise AuthError(str(e)) from e
         return claims
+
+
+def _split(audiences: str) -> list[str]:
+    return [a.strip() for a in audiences.split(",") if a.strip()]
 
 
 def identity(claims: Mapping[str, Any]) -> str:

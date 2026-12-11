@@ -5,6 +5,7 @@ import logging
 import os
 import pathlib
 import re
+import tempfile
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -16,8 +17,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.routing import Route
+from starlette.routing import BaseRoute, Match, Route
+from starlette.types import Scope
 
+from aintercept_api.audit import AuditSink, pod_name
 from aintercept_api.auth import OPEN_PATHS, AuthError, KeysUnavailable, Verifier, identity, verifier_from_env
 from aintercept_api.models.common import ErrorBody, ErrorResponse
 from aintercept_api.pages import PageStore
@@ -147,8 +150,13 @@ def create_app(
             if request.url.path in OPEN_PATHS:
                 return await call_next(request)
             qid = request.state.query_id
+            # The MCP handler takes /mcp's audience and every other route the UI's (#139): decided by
+            # the route the router will dispatch to, never the path's spelling, so /mcp/, //mcp, /%6dcp
+            # or /MCP reach MCP with its audience or not at all.
+            route = dispatched(request.app, request.scope)
+            for_mcp = route is not None and route is getattr(request.app.state, "mcp_route", None)
             try:
-                claims = await run_in_threadpool(auth.verify, request.headers)
+                claims = await run_in_threadpool(auth.verify, request.headers, mcp=for_mcp)
             except KeysUnavailable as e:
                 log.warning("identity keys unavailable", extra={"fields": {"queryId": qid, "error": str(e)}})
                 return error_response(503, "identity_unavailable", "The identity provider's keys can't be fetched", qid)
@@ -156,9 +164,12 @@ def create_app(
                 request.state.auth_error = str(e)
                 return error_response(401, "unauthenticated", "A valid identity assertion is required", qid)
             request.state.identity = identity(claims)
+            request.state.claims = claims  # the MCP handler's audience check and audit record read them
             return await call_next(request)
 
         fields = {"header": auth.config.header, "audience": auth.config.audience}
+        if auth.config.mcp_audience:
+            fields["mcpAudience"] = auth.config.mcp_audience
         log.info("identity verification on", extra={"fields": fields})
         if auth.config.issuer is None:
             log.warning("identity verification without an issuer check: set AINTERCEPT_AUTH_ISSUER")
@@ -224,19 +235,36 @@ def create_app(
     from aintercept_api import mcp_server
 
     if mcp_server.enabled(mcp_env):
-        mount_mcp(app, mcp_env, has_auth=auth is not None)
+        mount_mcp(app, mcp_env, auth=auth)
     if ui_dir is not None:
         mount_ui(app, ui_dir)
     return app
 
 
-def mount_mcp(app: FastAPI, env: Mapping[str, str], *, has_auth: bool) -> None:
+def dispatched(app: FastAPI, scope: Scope) -> BaseRoute | None:
+    """The route the router will dispatch a request to, by the router's own matching: the first full
+    match, else the first partial one (a method it doesn't allow: that route answers 405)."""
+    partial = None
+    for route in app.router.routes:
+        match, _ = route.matches(scope)
+        if match is Match.FULL:
+            return route
+        if match is Match.PARTIAL and partial is None:
+            partial = route
+    return partial
+
+
+def mount_mcp(app: FastAPI, env: Mapping[str, str], *, auth: Verifier | None) -> None:
     """The MCP server at /mcp (mcp_server.py, docs/MCP.md): read-only tools over the store's Postgres
-    and object store. It's behind the same identity check as every route (auth.py); with none, a
-    development token. Refuses to start with neither, or with both (one way in, not two)."""
+    and object store. It's behind the same identity check as every route (auth.py), with /mcp's own
+    audience when AINTERCEPT_MCP_AUDIENCE is set; with none, a development token. Refuses to start with
+    neither, or with both (one way in, not two). Every tool call is audited (audit.py) unless
+    AINTERCEPT_MCP_AUDIT_ENABLED=false, which needs AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT=true."""
     from mcp.server.transport_security import TransportSecuritySettings
 
     from aintercept_api import mcp_server
+
+    has_auth = auth is not None
 
     store = app.state.store
     dsn = getattr(store, "dsn", None)
@@ -253,32 +281,80 @@ def mount_mcp(app: FastAPI, env: Mapping[str, str], *, has_auth: bool) -> None:
     from aintercept_api.kube import Kube
 
     view = env.get("AINTERCEPT_CONFIG_VIEW", "").strip()
+    concurrency = env.get("AINTERCEPT_MCP_SQL_CONCURRENCY", "").strip() or str(mcp_server.SQL_CONCURRENCY)
+    if not concurrency.isdigit() or int(concurrency) < 1:
+        raise ValueError("AINTERCEPT_MCP_SQL_CONCURRENCY is a whole number, at least 1")
+    source, prefix = getattr(store, "source", None), getattr(store, "prefix", "")
     tools = mcp_server.Tools(
         dsn,
-        getattr(store, "source", None),
-        getattr(store, "prefix", ""),
+        source,
+        prefix,
         config_view=pathlib.Path(view) if view else None,
         kube=Kube.from_env(env),
+        sql_concurrency=int(concurrency),
     )
-    server = mcp_server.build_server(tools)
+    sink = app.state.mcp_audit = audit_sink(env, source, prefix)
+    audited = mcp_server.Audit(sink, fail_closed=_true(env.get("AINTERCEPT_MCP_AUDIT_FAIL_CLOSED")))
+    server = mcp_server.build_server(tools, audited)
     endpoint = server.streamable_http_app(
         streamable_http_path="/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
-    handler = mcp_server.DevToken(endpoint, dev) if dev else endpoint
-    app.router.routes.append(Route("/mcp", endpoint=handler, methods=["GET", "POST", "DELETE"]))
+    handler: Any
+    if auth is not None:
+        handler = mcp_server.McpAudience(endpoint, auth.config.mcp_audiences)
+    else:
+        handler = mcp_server.DevToken(endpoint, dev)
+    route = Route("/mcp", endpoint=handler, methods=["GET", "POST", "DELETE"])
+    app.router.routes.append(route)
+    app.state.mcp_route = route  # the identity check gives this route, and only it, /mcp's audience
 
     outer = app.router.lifespan_context
 
     @contextlib.asynccontextmanager
     async def lifespan(a: Any) -> AsyncIterator[Any]:
-        async with outer(a) as state, server.session_manager.run():
-            yield state
+        if sink is not None:
+            sink.start()
+        try:
+            async with outer(a) as state, server.session_manager.run():
+                yield state
+        finally:
+            if sink is not None:  # what's spooled goes to the store before the pod goes
+                await run_in_threadpool(sink.close)
 
     app.router.lifespan_context = lifespan
-    log.info("MCP server on /mcp", extra={"fields": {"auth": "identity" if has_auth else "dev token"}})
+    fields = {
+        "auth": "identity" if has_auth else "dev token",
+        "sqlConcurrency": tools.sql_concurrency,
+        "audit": "on" if sink is not None else "off",
+    }
+    log.info("MCP server on /mcp", extra={"fields": fields})
+
+
+def _true(v: str | None) -> bool:
+    return (v or "").strip().lower() in ("1", "true", "yes")
+
+
+def audit_sink(env: Mapping[str, str], source: Any, prefix: str) -> AuditSink | None:
+    """The MCP audit trail's sink (audit.py): the object store, under <prefix>audit/mcp/, through a
+    local spool (AINTERCEPT_MCP_AUDIT_SPOOL; default a new temporary directory). None when auditing is
+    off: AINTERCEPT_MCP_AUDIT_ENABLED=false, which a deployment has to acknowledge
+    (AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT=true)."""
+    if env.get("AINTERCEPT_MCP_AUDIT_ENABLED", "true").strip().lower() in ("0", "false", "no", "off"):
+        if not _true(env.get("AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT")):
+            raise ValueError(
+                "AINTERCEPT_MCP_AUDIT_ENABLED=false leaves no record of who ran what through MCP: set"
+                " AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT=true to run without it"
+            )
+        log.warning("MCP tool calls are NOT audited (AINTERCEPT_MCP_AUDIT_ENABLED=false, acknowledged)")
+        return None
+    if source is None:
+        raise ValueError("the MCP audit trail goes to the object store: the API has none configured")
+    spool = env.get("AINTERCEPT_MCP_AUDIT_SPOOL", "").strip()
+    where = pathlib.Path(spool) if spool else pathlib.Path(tempfile.mkdtemp(prefix="aintercept-mcp-audit-"))
+    return AuditSink(source, prefix, where, pod=pod_name(env if "HOSTNAME" in env else os.environ))
 
 
 def mount_ui(app: FastAPI, ui_dir: pathlib.Path) -> None:

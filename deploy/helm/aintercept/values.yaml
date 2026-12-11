@@ -406,7 +406,7 @@ api:
   auth:
     jwtHeader: ""         # Cf-Access-Jwt-Assertion, X-Goog-IAP-JWT-Assertion, …
     jwksUrl: ""           # https://<team>.cloudflareaccess.com/cdn-cgi/access/certs
-    audience: ""          # the application's AUD tag / audience; a list for several apps (the UI's and /mcp's)
+    audience: ""          # the application's AUD tag / audience; a list for several (/mcp's own: api.mcp.audience)
     issuer: ""            # optional: https://<team>.cloudflareaccess.com
     # Exposing the API (ingressFrom, a non-ClusterIP Service or an HTTPRoute)
     # requires the check above, because the UI shows per-person data. Set true
@@ -418,6 +418,26 @@ api:
   # clients reach it through the proxy (e.g. Cloudflare Access's managed OAuth).
   mcp:
     enabled: false
+    # The audience of /mcp's own proxy application (one, or a list). Set, /mcp
+    # accepts only it and every other route only api.auth.audience's; unset,
+    # every route accepts api.auth.audience's. Set it whenever /mcp has its own
+    # proxy application. Needs api.auth; shares no value with api.auth.audience.
+    audience: ""
+    # The MCP tools' Postgres connections one API pod runs at once. A call past
+    # them waits 2 s for one, then gets a "busy, retry" error.
+    sqlConcurrency: 4
+    # The audit trail (docs/MCP.md, "Audit"): a record of each tool call (who,
+    # which tool, its arguments, how much came back; never what) on stdout and in
+    # the object store under <prefix>/audit/mcp/, through a spool in the pod.
+    audit:
+      enabled: true
+      # Turning the trail off is a deployment's decision: say so here too.
+      acknowledgeNoAudit: false
+      # true: a call whose record can't be spooled returns an error, not its
+      # result. false: it succeeds, and the failure is counted and alarmed.
+      failClosed: false
+      # The spool's emptyDir: records wait here while the object store is down.
+      spoolSizeLimit: 256Mi
 
 # ── Observer ──────────────────────────────────────────────────────────────────
 observer:

@@ -362,6 +362,14 @@ raw file, so it keeps nothing, and an HPA on CPU sets its replica count
   Envoy's access-log lines (`<prefix>/envoy-log/`, MCP `envoy_log`) expire
   with them: the modules give the prefix its own rule with the same
   `raw_retention_days`. A bucket managed elsewhere needs that rule too.
+  Everything else under `<prefix>/` expires after the modules'
+  `retention_days` (30), by a rule per prefix (`schema-samples/`,
+  `observer-stats/`, and `raw/` and `envoy-log/` again: the shorter wins),
+  except the MCP audit trail (`<prefix>/audit/`), kept `audit_retention_days`
+  (365) by its own rule (docs/MCP.md, "Audit"). There's no catch-all rule,
+  because the shortest expiration that matches wins and one would cut the
+  trail; a prefix the system starts writing gets a rule in the modules
+  (`scripts/terraform_lifecycle_test.py` fails until it does).
 - **Raw files that won't load** (docs/PIPELINE.md §2.2): a raw file whose 5 attempts all failed, or whose
   workers died loading it, is quarantined: no worker tries it again and `/lag` leaves it out, so the
   workers scale back down. Watch `aintercept_ingest_quarantined_files` on the workers' `/metrics` (and
@@ -596,7 +604,7 @@ Nothing in the chart provisions AWS resources; it consumes them.
 | observer | `s3:PutObject` on `<prefix>/raw/*`, `<prefix>/schema-samples/*`, `<prefix>/observer-stats/*` and `<prefix>/envoy-log/*` (write-only); `secretsmanager:GetSecretValue` on the salt secret | `observer.serviceAccount`, `objectStore.*`, `observer.keyHashSaltSecretsManagerId` |
 | certsvc | `kms:GetPublicKey`, `kms:Sign` on the intermediate's key | `certsvc.serviceAccount`, `certsvc.kms.keyId` |
 | worker | `s3:ListBucket` on the bucket (prefix `<prefix>/raw/`), `s3:GetObject` on `<prefix>/raw/*`; Postgres through the Secret's `worker-url` | `worker.serviceAccount`, `postgres.*` |
-| api | `s3:GetObject` on `<prefix>/raw/*` (a call's raw member, one ranged GET); with `api.mcp.enabled`, also `s3:ListBucket` (prefixes `<prefix>/raw/`, `<prefix>/schema-samples/`, `<prefix>/observer-stats/`, `<prefix>/envoy-log/`) and `s3:GetObject` on `<prefix>/schema-samples/*`, `<prefix>/observer-stats/*` and `<prefix>/envoy-log/*` (docs/MCP.md); Postgres through the Secret's `api-url` | `api.serviceAccount`, `postgres.*` |
+| api | `s3:GetObject` on `<prefix>/raw/*` (a call's raw member, one ranged GET); with `api.mcp.enabled`, also `s3:ListBucket` (prefixes `<prefix>/raw/`, `<prefix>/schema-samples/`, `<prefix>/observer-stats/`, `<prefix>/envoy-log/`) and `s3:GetObject` on `<prefix>/schema-samples/*`, `<prefix>/observer-stats/*` and `<prefix>/envoy-log/*`, and `s3:PutObject` on `<prefix>/audit/mcp/*` (the MCP audit trail; docs/MCP.md, "Audit", has the policy); Postgres through the Secret's `api-url` | `api.serviceAccount`, `postgres.*` |
 
 - **EKS Pod Identity:** associate each role with its ServiceAccount
   (`aintercept-observer`, `aintercept-certsvc`, `aintercept-worker`,
