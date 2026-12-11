@@ -33,11 +33,58 @@ resource "digitalocean_spaces_bucket" "telemetry" {
   region = var.region
   acl    = "private"
 
+  # retention_days for each prefix the system writes under <prefix>/, one rule each (no catch-all: the
+  # shortest expiration that matches wins, and a catch-all would cut the audit trail's year to
+  # retention_days). A new prefix gets a rule here (scripts/terraform_lifecycle_test.py checks).
+
+  # The observers' raw files (also expire-raw-files, below: the shorter wins).
   lifecycle_rule {
-    id      = "expire-raw-telemetry"
+    id      = "expire-telemetry-raw"
     enabled = true
+    prefix  = "${var.prefix}/raw/"
     expiration {
       days = var.retention_days
+    }
+  }
+
+  # The observers' schema samples (docs/SCHEMA_REPORT.md).
+  lifecycle_rule {
+    id      = "expire-telemetry-schema-samples"
+    enabled = true
+    prefix  = "${var.prefix}/schema-samples/"
+    expiration {
+      days = var.retention_days
+    }
+  }
+
+  # Each observer's summary every 60 s (MCP observer_stats, envoy_stats).
+  lifecycle_rule {
+    id      = "expire-telemetry-observer-stats"
+    enabled = true
+    prefix  = "${var.prefix}/observer-stats/"
+    expiration {
+      days = var.retention_days
+    }
+  }
+
+  # Envoy's access-log lines (also expire-envoy-log, below).
+  lifecycle_rule {
+    id      = "expire-telemetry-envoy-log"
+    enabled = true
+    prefix  = "${var.prefix}/envoy-log/"
+    expiration {
+      days = var.retention_days
+    }
+  }
+
+  # The MCP audit trail (docs/MCP.md, "Audit"): who ran which tool, kept audit_retention_days. No other
+  # rule matches <prefix>/audit/.
+  lifecycle_rule {
+    id      = "expire-mcp-audit"
+    enabled = true
+    prefix  = "${var.prefix}/audit/"
+    expiration {
+      days = var.audit_retention_days
     }
   }
 

@@ -126,7 +126,13 @@
     "api": {
       "enabled": false,
       "mcp": {
-        "enabled": false
+        "audit": {
+          "enabled": true,
+          "failClosed": false
+        },
+        "enabled": false,
+        "ownAudience": false,
+        "sqlConcurrency": 4
       }
     },
     "pathProbe": {

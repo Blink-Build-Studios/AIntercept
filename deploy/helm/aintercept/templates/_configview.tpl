@@ -159,7 +159,13 @@ apply are filled in, and the allowlist is normalised as Envoy serves it.
       "lagTargetSeconds" ($wa.lagTargetSeconds | int64)))
   "api" (dict
     "enabled" (eq (toString $v.api.enabled) "true")
-    "mcp" (dict "enabled" (eq (toString $v.api.mcp.enabled) "true")))
+    "mcp" (dict
+      "enabled" (eq (toString $v.api.mcp.enabled) "true")
+      "ownAudience" (not (empty $v.api.mcp.audience))
+      "sqlConcurrency" ($v.api.mcp.sqlConcurrency | int64)
+      "audit" (dict
+        "enabled" (eq (toString $v.api.mcp.audit.enabled) "true")
+        "failClosed" (eq (toString $v.api.mcp.audit.failClosed) "true"))))
   "pathProbe" (dict
     "enabled" (eq (toString $probe.enabled) "true")
     "interval" ($probe.interval | default "15s")

@@ -400,6 +400,24 @@ runtime failure in-cluster.
 {{- if and .Values.api.enabled .Values.api.mcp.enabled (not .Values.api.auth.jwtHeader) -}}
 {{- fail "api.mcp.enabled serves every row and raw file: it needs api.auth (the identity-aware proxy's assertion check), whatever allowUnauthenticated says" -}}
 {{- end -}}
+{{- with .Values.api.mcp -}}
+{{- $mcpAud := ternary .audience (splitList "," (toString .audience)) (kindIs "slice" .audience) -}}
+{{- $uiAud := ternary $.Values.api.auth.audience (splitList "," (toString $.Values.api.auth.audience)) (kindIs "slice" $.Values.api.auth.audience) -}}
+{{- if and .audience (not $.Values.api.auth.jwtHeader) -}}
+{{- fail "api.mcp.audience is checked by the identity check: it needs api.auth (the same proxy, JWKS, header and issuer)" -}}
+{{- end -}}
+{{- range $mcpAud -}}
+{{- if and (trim .) (has (trim .) (without (splitList "," (join "," $uiAud | replace " " "")) "")) -}}
+{{- fail (printf "api.mcp.audience and api.auth.audience share %q: each lists only its own proxy application's audience (the UI's in api.auth, /mcp's in api.mcp)" (trim .)) -}}
+{{- end -}}
+{{- end -}}
+{{- if lt (int .sqlConcurrency) 1 -}}
+{{- fail "api.mcp.sqlConcurrency must be at least 1" -}}
+{{- end -}}
+{{- if and (not .audit.enabled) (not .audit.acknowledgeNoAudit) -}}
+{{- fail "api.mcp.audit.enabled=false leaves no record of who ran what through MCP: set api.mcp.audit.acknowledgeNoAudit=true to run without it" -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.api.enabled $exposed (not .Values.api.auth.jwtHeader) (not .Values.api.auth.allowUnauthenticated) -}}
 {{- fail "exposing the API (api.networkPolicy.ingressFrom, api.service.type or api.httpRoute) needs api.auth: the UI shows per-person data. Configure the identity-aware proxy's assertion check, or set api.auth.allowUnauthenticated=true deliberately" -}}
 {{- end -}}
