@@ -51,6 +51,7 @@
   "row.client.anthropic-client-platform": "xxxxxxx_xxx",
   "row.client.user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/6.2889…(155 bytes)",
   "row.client.x-organization-uuid": "00000000-0000-4000-8000-000000000005",
+  "row.end": "complete",
   "row.error": "Xxxx xxxxxxxxxxxx xx xxx xxxxx xx xxxx xxxxx xxx.",
   "row.host": "claude.ai",
   "row.ip": "192.0.2.2",

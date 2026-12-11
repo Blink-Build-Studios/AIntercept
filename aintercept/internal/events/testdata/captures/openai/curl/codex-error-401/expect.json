@@ -38,6 +38,7 @@
   "on_call_start.call.provider": "PROVIDER_OPENAI",
   "on_call_start.call.transport": "TRANSPORT_HTTP",
   "row.client.user-agent": "curl/8.5.0",
+  "row.end": "complete",
   "row.error": "Unauthorized",
   "row.host": "chatgpt.com",
   "row.ip": "192.0.2.2",

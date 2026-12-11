@@ -586,8 +586,9 @@ func (s statsSource) doc() any {
 		ovs = &st
 	}
 	var held, conflicts uint64
+	var ends map[string]uint64
 	if s.srv != nil {
-		held, conflicts = s.srv.HoldExpired(), s.srv.CredentialConflicts()
+		held, conflicts, ends = s.srv.HoldExpired(), s.srv.CredentialConflicts(), s.srv.Ends()
 	}
 	var els *EnvoyLogStats
 	if s.elog != nil {
@@ -607,9 +608,12 @@ func (s statsSource) doc() any {
 		// CredentialConflicts: requests that carried more than one credential
 		// (their rows' credential_conflict).
 		CredentialConflicts uint64 `json:"credential_conflicts"`
+		// CallEnds: HTTP calls ended, by how (events.End*): complete,
+		// client_reset, upstream_reset, timeout (docs/PIPELINE.md §2.1).
+		CallEnds map[string]uint64 `json:"call_ends,omitempty"`
 		// EnvoyLog: Envoy's access-log lines received and written (envoylog.go).
 		EnvoyLog *EnvoyLogStats `json:"envoy_log,omitempty"`
-	}{s.proc.Stats(), statsOf(s.budget), ics, ws, is, ovs, held, conflicts, els}
+	}{s.proc.Stats(), statsOf(s.budget), ics, ws, is, ovs, held, conflicts, ends, els}
 }
 
 func defaultInstanceID() string {

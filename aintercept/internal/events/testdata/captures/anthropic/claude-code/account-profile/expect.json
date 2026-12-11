@@ -71,6 +71,7 @@
   "row.auth.org": "person7@example.com'x Xxxxxxxxxxxx",
   "row.auth.org_id": "00000000-0000-4000-8000-000000000008",
   "row.client.user-agent": "claude-code/2.1.321",
+  "row.end": "complete",
   "row.host": "api.anthropic.com",
   "row.ip": "192.0.2.2",
   "row.key_hash": "532733f9c6a9498e19d283d2c20e7de2",

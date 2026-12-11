@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
+	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/canon"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/events"
 	"github.com/Blink-Build-Studios/aintercept/aintercept/internal/records"
 )
@@ -139,6 +140,17 @@ func completeOf(evs []events.Event, corr string) *events.Event {
 func rawCallEnds(t *testing.T, c *s3.Client) map[string]int64 {
 	t.Helper()
 	out := map[string]int64{}
+	for id, r := range rawCalls(t, c) {
+		out[id] = r.Status
+	}
+	return out
+}
+
+// rawCalls is the call_end record's call of each call with a member in the
+// raw files.
+func rawCalls(t *testing.T, c *s3.Client) map[string]canon.Request {
+	t.Helper()
+	out := map[string]canon.Request{}
 	p := s3.NewListObjectsV2Paginator(c, &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)})
 	for p.HasMorePages() {
 		page, err := p.NextPage(context.Background())
@@ -166,7 +178,7 @@ func rawCallEnds(t *testing.T, c *s3.Client) map[string]int64 {
 			}
 			for _, r := range recs {
 				if r.Kind == records.KindCallEnd && r.Call != nil && member[r.CallID] {
-					out[r.CallID] = r.Call.Status
+					out[r.CallID] = *r.Call
 				}
 			}
 		}

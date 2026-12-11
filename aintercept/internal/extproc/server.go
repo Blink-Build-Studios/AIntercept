@@ -80,6 +80,9 @@ type Server struct {
 	holdExpired atomic.Uint64
 	// credConflicts counts the requests that carried more than one credential.
 	credConflicts atomic.Uint64
+	// ends counts the HTTP calls ended, by how (events.End*, in endKinds'
+	// order).
+	ends [len(endKinds)]atomic.Uint64
 
 	streamCounter    atomic.Uint64
 	undecodableCount atomic.Uint64
@@ -134,6 +137,19 @@ func (srv *Server) HoldExpired() uint64 { return srv.holdExpired.Load() }
 // CredentialConflicts is how many requests carried more than one credential
 // (events.CredentialConflict), override or transparent.
 func (srv *Server) CredentialConflicts() uint64 { return srv.credConflicts.Load() }
+
+// endKinds are the ways an HTTP call ends (events.End*).
+var endKinds = [...]string{events.EndComplete, events.EndClientReset, events.EndUpstreamReset, events.EndTimeout}
+
+// Ends is how many HTTP calls ended each way (events.End*), every way
+// listed: /stats' call_ends.
+func (srv *Server) Ends() map[string]uint64 {
+	out := make(map[string]uint64, len(endKinds))
+	for i, k := range endKinds {
+		out[k] = srv.ends[i].Load()
+	}
+	return out
+}
 
 // New builds a Server.
 func New(cfg Config) *Server {
@@ -205,6 +221,9 @@ type streamState struct {
 	respTrunc       bool
 	respTail        *sseTail // a streamed response's final events, once respBuf is full
 	completeEmitted bool
+	// cut: the stream ended before the response reached its end (or before
+	// any response).
+	cut bool
 
 	// Pseudonymous caller identity, derived once from the request auth header and
 	// carried onto the complete event so usage rows and unrecognized-shape samples
@@ -361,19 +380,58 @@ const endedBeforeResponse = "ended before any response: the client went away or 
 //     headers-only answer (a 304) Envoy reset is that answer (#169).
 //   - A call with no response: a disconnect row, whose error ends the call.
 //
+// Either way the row that ends the call says it was cut off (its End, #136):
+// the response never reached its end.
+//
 // A reset stream's disconnect row is kept whatever came before it, as the
 // stream's own record; a call that already ended ignores it.
 func (srv *Server) streamEnded(st *streamState, err error) {
 	srv.wsClose(st)
-	if st.ws == nil && !st.completeEmitted && st.respStartNS != 0 {
-		srv.emitComplete(st)
+	if st.ws == nil && !st.completeEmitted {
+		st.cut = true
+		if st.respStartNS != 0 {
+			srv.emitComplete(st)
+		}
 	}
+	open := st.ws == nil && !st.completeEmitted && st.reqStartNS != 0
 	switch {
 	case err != nil:
-		srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: err.Error()})
-	case st.ws == nil && !st.completeEmitted && st.reqStartNS != 0:
-		srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: endedBeforeResponse})
+		e := events.Event{Phase: events.PhaseDisconnect, Error: err.Error()}
+		if open {
+			e.End = srv.ended(st)
+		}
+		srv.offer(st, e)
+	case open:
+		srv.offer(st, events.Event{Phase: events.PhaseDisconnect, Error: endedBeforeResponse, End: srv.ended(st)})
 	}
+}
+
+// ended is how the stream's call ended (events.End*), counted: called once
+// per call, by the row that ends it.
+func (srv *Server) ended(st *streamState) string {
+	end := st.end()
+	for i, k := range endKinds {
+		if k == end {
+			srv.ends[i].Add(1)
+		}
+	}
+	return end
+}
+
+// end is how the stream's call ended: Envoy's reason when it answered the
+// call itself because the upstream reset or a timeout ran out (its
+// response's code details), else cut off when the stream ended before the
+// response did, else complete.
+func (st *streamState) end() string {
+	switch d := st.codeDetails; {
+	case strings.HasPrefix(d, "upstream_reset"):
+		return events.EndUpstreamReset
+	case strings.Contains(d, "timeout") || strings.Contains(d, "max_stream_duration"):
+		return events.EndTimeout
+	case st.cut:
+		return events.EndClientReset
+	}
+	return events.EndComplete
 }
 
 // handle extracts an observation from req, offers it to the processor
@@ -686,6 +744,7 @@ func (srv *Server) emitComplete(st *streamState) {
 		ResponseBytes:   st.respBytes,
 		InterceptMode:   st.interceptMode(),
 		Error:           st.endError(),
+		End:             srv.ended(st),
 	}
 	// Attach the buffers for deferred parsing. A truncated request buffer yields
 	// invalid JSON downstream (no model/tools) rather than an error; pass it

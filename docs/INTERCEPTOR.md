@@ -245,6 +245,17 @@ service Interceptor {
 `Call.call_id` is the same on every callback for a call, and is the
 `correlation_id` on AIntercept's own records.
 
+**Order.** A call's callbacks reach the Interceptor in the order the call
+produced them: `OnCallStart` first; then `OnTurnStart`, `OnRequest`,
+`OnReply` and `OnToolCall` in the order their content came on the stream (a
+call's `OnRequest` before its reply's `OnReply` and `OnToolCall`); and each
+`CallRecord` after the callbacks for what it records, the final one last.
+In observe mode a call's callbacks are delivered one at a time, each after
+the previous one's answer (or its timeout), and a call held for its identity
+(below, "Identity") is released in the same order, whatever arrives while
+it's released. A callback dropped (a full queue) is missing, never moved.
+Callbacks of different calls aren't ordered relative to each other.
+
 `OnRequest`, `OnReply` and `OnToolCall` need Interceptor content on. In
 observe mode every callback is made the same way, queued off the stream;
 answers are recorded, never applied. An Interceptor that doesn't implement
@@ -712,7 +723,12 @@ call's callbacks wait, up to `observer.identityLookup.maxWaitMs` (300 ms),
 in a buffer of the call's own. In enforce mode the call's first request waits
 up to `enforceMaxWaitMs` (300 ms; 0: never). Every later call with the
 credential is a map read. A call's identity is resolved once, so every
-callback of the call carries the same one.
+callback of the call carries the same one: at its start, or, for a call that
+waited, when its lookup ended or the wait ran out, from what the observer
+knew then. An owner the call's own response names (an account endpoint's
+answer, read when the call completes) is in it only when that response was
+read before the wait ended, which is a race between the lookup and the
+response; the credential's later calls have it either way.
 
 | `email_source` | Where `email` and `name` come from | How to use it |
 |---|---|---|

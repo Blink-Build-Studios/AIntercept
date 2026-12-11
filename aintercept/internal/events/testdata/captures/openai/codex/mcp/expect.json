@@ -55,6 +55,7 @@
   "row.client.originator": "codex_exec",
   "row.client.user-agent": "codex-mcp-client/0.164.0",
   "row.client.x-openai-product-sku": "codex",
+  "row.end": "complete",
   "row.host": "chatgpt.com",
   "row.ip": "192.0.2.2",
   "row.key_hash": "74194ee90d45c71e9aafb0039526fb09",
