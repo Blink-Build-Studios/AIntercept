@@ -157,22 +157,8 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	// provider's account endpoint; only a case that is that endpoint's own
 	// call answers it (with its response, headers included), the rest are
 	// refused (403).
-	//
-	// The lookup is answered only once the call's complete row has been
-	// observed (or the replay has ended), so what a callback's identity says
-	// never depends on which finished first: an owner the call's own
-	// response names is known by then, and a refused lookup never replaces
-	// it (identity.Cache).
 	path, _, _ := strings.Cut(c.Request.Path, "?")
-	observed := make(chan struct{})
-	var observeOnce sync.Once
-	release := func() { observeOnce.Do(func() { close(observed) }) }
-	defer release()
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-observed:
-		case <-time.After(10 * time.Second):
-		}
 		if r.URL.Path != path || c.Response.Status == 0 {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -218,7 +204,6 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 			shapes = append(shapes, fp)
 		}
 		ids.Observe(e)
-		release()
 		rec, final := interceptor.Record(e, ids)
 		ic.Complete(rec, final)
 	}})
@@ -287,7 +272,6 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	srv.streamEnded(st, end)
 	ic.Ended(st.correlationID)
 	proc.Close()
-	release()
 	ic.Close()
 
 	// The rows, through the assembler the observer writes its raw files with.
