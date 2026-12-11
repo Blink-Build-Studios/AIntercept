@@ -77,6 +77,7 @@
   "row.client.x-stainless-package-version": "0.128.0",
   "row.client.x-stainless-runtime": "node",
   "row.client.x-stainless-runtime-version": "v26.12.1",
+  "row.end": "complete",
   "row.host": "api.anthropic.com",
   "row.ip": "192.0.2.2",
   "row.key_hash": "532733f9c6a9498e19d283d2c20e7de2",

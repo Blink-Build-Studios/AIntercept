@@ -247,6 +247,7 @@
   "row.client.x-stainless-runtime-version": "v26.3.0",
   "row.device_id": "000000000000000000000000000000000000000000000000000000000000000e",
   "row.effort": "medium",
+  "row.end": "complete",
   "row.host": "api.anthropic.com",
   "row.inference_geo": "global",
   "row.input_tokens": 2,

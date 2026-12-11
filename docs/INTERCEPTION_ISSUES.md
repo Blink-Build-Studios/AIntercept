@@ -438,8 +438,14 @@ something a deployment hits).
   a failure); a call with no response gets a `disconnect` row whose error
   ends it. `TestStreamEnd*` and `TestHeadersOnlyAnswersComplete`, and
   `TestClientGoneRecorded` end to end through Envoy, raw members included.
-- **Not covered here:** a marker on the call saying how it ended (client
-  reset, upstream reset, timeout) and an observer counter of such ends (#136).
+- **Since (#136):** the row that ends the call says how (`end`:
+  `complete`, `client_reset`, `upstream_reset`, `timeout`), its trail ends
+  with it (`C:client_reset@t`, `D:client_reset@t`), and `/stats` counts calls
+  by it (`call_ends`): docs/PIPELINE.md §2.1, "How a call ended".
+  `TestCutOffCallsKeepTheirRawRecordAndEnd` (a unary call cancelled before
+  the answer, a reply stream reset mid-body, a long poll closed, each closed
+  or reset, observed and enforced) and `TestClientGoneRecorded` through Envoy
+  check each call's raw member and its end.
 
 ### P3. Captures redact the `authorization` header, which hides browser identity. Status: fixed
 - ChatGPT web (and Codex) authenticate with a bearer JWT whose claims carry

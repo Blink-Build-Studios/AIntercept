@@ -123,6 +123,7 @@
   "row.client.x-stainless-runtime-version": "v26.12.1",
   "row.device_id": "000000000000000000000000000000000000000000000000000000000000000d",
   "row.effort": "high",
+  "row.end": "complete",
   "row.error": "invalid_request_error: Xx xxxxx `xxxxxxxx` xxxx xxxxxxx x xxxxxx xxxx, xxx xxx xxxxxxxxx `xxxxxxxx_x…(235 bytes)",
   "row.host": "api.anthropic.com",
   "row.ip": "192.0.2.2",

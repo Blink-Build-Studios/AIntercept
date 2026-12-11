@@ -16,6 +16,7 @@
   "call.session_id": "00000000-0000-4000-8000-00000000000a",
   "call.user_agent": "claude-cli/2.1.325 (external, claude-desktop, agent-sdk/0.3.325)",
   "convo.unreadable": "not JSON",
+  "disconnect.end": "client_reset",
   "disconnect.error": "rpc error: code = Canceled desc = context canceled",
   "interceptor.callbacks": [
     "start"
