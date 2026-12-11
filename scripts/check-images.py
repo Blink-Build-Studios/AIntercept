@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 # name: (Dockerfile, context, target; None is the default, the last stage)
@@ -90,9 +91,19 @@ def docker(*args: str, **kw) -> str:
     return subprocess.run(["docker", *args], check=True, text=True, stdout=subprocess.PIPE, **kw).stdout.strip()
 
 
+def pull(ref: str, attempts: int = 4) -> None:
+    """docker pull, retried: a registry's passing 5xx shouldn't fail the check."""
+    for n in range(attempts):
+        if subprocess.run(["docker", "pull", "-q", ref], stdout=subprocess.DEVNULL).returncode == 0:
+            return
+        if n < attempts - 1:
+            time.sleep(5 * 2**n)
+    sys.exit(f"check-images: couldn't pull {ref}")
+
+
 def added_files(image: str, base: str) -> list[str]:
     """Every file in the layers an image adds above its base."""
-    docker("pull", "-q", base)
+    pull(base)
     layers = json.loads(docker("image", "inspect", "-f", "{{json .RootFS.Layers}}", image))
     base_layers = json.loads(docker("image", "inspect", "-f", "{{json .RootFS.Layers}}", base))
     if layers[: len(base_layers)] != base_layers:
