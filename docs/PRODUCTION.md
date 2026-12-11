@@ -562,6 +562,9 @@ api:
   with `--set-authorization-header`, `Authorization`: the ID token, signed by
   your identity provider (use the provider's JWKS; a `Bearer ` prefix is
   accepted).
+- **Agents (MCP):** the API can also serve read-only tools at `/mcp`, off by
+  default. It needs its own Access application and audience:
+  [docs/MCP.md](MCP.md) has the steps.
 - **The image:** `ghcr.io/blink-build-studios/aintercept-api`, published with
   every release (§4). To build your own, build from the repository root, since
   the UI is part of it: `docker build -f api/Dockerfile -t <registry>/aintercept-api:<tag> .`
