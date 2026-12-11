@@ -179,8 +179,18 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 		Learned: func(l identity.Learned) { mu.Lock(); learned = append(learned, l); mu.Unlock() }})
 	defer ids.Close()
 	var starts []*pb2.CallStart
+	started := make(chan struct{}, 1)
 	fake := &interceptortest.Fake{
-		Start: func(s *pb2.CallStart) *pb2.CallVerdict { starts = append(starts, s); return &pb2.CallVerdict{} },
+		Start: func(s *pb2.CallStart) *pb2.CallVerdict {
+			mu.Lock()
+			starts = append(starts, s)
+			mu.Unlock()
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			return &pb2.CallVerdict{}
+		},
 		Reply: func(*pb2.ResponseMessage) *pb2.MessageVerdict { return &pb2.MessageVerdict{} },
 		Turn:  func(*pb2.TurnStart) *pb2.CallVerdict { return &pb2.CallVerdict{} },
 	}
@@ -227,6 +237,19 @@ func replayCase(t *testing.T, c *capture.Case) map[string]any {
 	if len(c.ReqBody) > 0 {
 		for _, ch := range chunks(t, c.ReqBody, c.Request.Encoding, c.Request.Chunks) {
 			srv.handle(st, &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_RequestBody{RequestBody: ch}})
+		}
+	}
+	// A call's identity is resolved once, when its hold for its credential's
+	// lookup ends, from what the observer knows then (docs/INTERCEPTOR.md,
+	// "Identity"): an owner the call's own response names (an account
+	// response, ids.Observe) is in it only when that response was observed
+	// first. The replay decides which, rather than leaving it to timing: the
+	// response comes once the Interceptor has the call's start, its hold over.
+	if st.ic != nil && st.ic.started {
+		select {
+		case <-started:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the Interceptor never got the call's start")
 		}
 	}
 	if c.Response.Headers != nil {
