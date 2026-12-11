@@ -576,6 +576,9 @@ var sensitiveHeaders = map[string]struct{}{
 	"openai-sentinel-proof-token":             {},
 	"openai-sentinel-turnstile-token":         {},
 	"x-conduit-token":                         {},
+	// A Claude Code cloud session worker's session ticket, sent beside its
+	// bearer token: replayable like one.
+	"x-ccr-ticket-session": {},
 }
 
 const redactedMarker = "<redacted>"

@@ -16,7 +16,7 @@
     "content-length": "147",
     "content-type": "application/json",
     "user-agent": "claude-code/2.1.335",
-    "x-ccr-ticket-session": "XXXX0XX-xXXxX000XxX0XxXxxx3-XXx_X0xXxxx0XXXX0x0XXXx-0XX_xXxxxx0XxxXxX0XxXXxX0XxXXXX0xXx_xXxXx000xX0XxXXX0xxxXxxxx-xxXXxXxX0xX0XXXxXXx0xx000x0x4-xxxXxXXxXXXxxxXX00XxxxXX0xxxxx00XXxxx5-XX0XXXX0-XxXXxxxXX0Xxx0XX00xxxXxXXxxxxX06-xXxXX0xXXxXxXxxx0xX00XxX00X0X0XxxXXx000xXXXxxxXXXXXX0xX00XxX_XxxxxXXX0xXXx00x00X0X_XxxXXxx0XXXx0xXXxXXxxX-X-XxxxX00XXXX0xXx0xxXXxxxXx0XXXXxXXXXX0xXXXxxXx7",
+    "x-ccr-ticket-session": "<redacted>",
     "x-forwarded-proto": "https"
   },
   "credential": {
