@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -47,7 +48,31 @@ func configView(t *testing.T, set ...string) (map[string]any, map[string]any) {
 		t.Errorf("rendered_at %q, want an RFC 3339 UTC time", view["rendered_at"])
 	}
 	delete(view, "rendered_at")
+	// release and chart are Chart.yaml's appVersion and version, which the
+	// release workflow bumps in a commit CI doesn't run on. They're checked
+	// here and stand as placeholders in the goldens, or every release would
+	// ship goldens naming the version before it.
+	for key, field := range map[string]string{"release": "appVersion", "chart": "version"} {
+		if want := chartField(t, field); view[key] != want {
+			t.Errorf("%s %v, want Chart.yaml's %s %s", key, view[key], field, want)
+		}
+		view[key] = "Chart.yaml " + field
+	}
 	return view, coverage
+}
+
+// chartField is a top-level field of Chart.yaml (version, appVersion).
+func chartField(t *testing.T, field string) string {
+	t.Helper()
+	chart, err := os.ReadFile(filepath.Join(chartDir, "Chart.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^` + field + `: "?([^"\n]+)"?$`).FindSubmatch(chart)
+	if m == nil {
+		t.Fatalf("Chart.yaml has no %s", field)
+	}
+	return string(m[1])
 }
 
 // The golden views: default values, new hosts on the catch-all, a removed
