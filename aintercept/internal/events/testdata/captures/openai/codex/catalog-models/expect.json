@@ -76,6 +76,7 @@
   "row.client.originator": "codex-tui",
   "row.client.user-agent": "codex-tui/0.166.0 (Ubuntu 24.4.0; x86_64) tmux-256color (codex-tui; 0.166.0)",
   "row.client.version": "0.166.0",
+  "row.end": "complete",
   "row.host": "chatgpt.com",
   "row.ip": "192.0.2.2",
   "row.key_hash": "f85efd483de51a76bcc7ba17669acd71",

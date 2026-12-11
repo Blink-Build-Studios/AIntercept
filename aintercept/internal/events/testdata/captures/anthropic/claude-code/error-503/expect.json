@@ -146,6 +146,7 @@
   "row.client.x-stainless-runtime-version": "v26.12.1",
   "row.device_id": "0000000000000000000000000000000000000000000000000000000000000006",
   "row.effort": "low",
+  "row.end": "complete",
   "row.host": "api.anthropic.com",
   "row.ip": "192.0.2.2",
   "row.key_hash": "532733f9c6a9498e19d283d2c20e7de2",

@@ -81,6 +81,7 @@
   "row.client.anthropic-client-platform": "xxx_xxxxxx_xx",
   "row.client.user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:160.0) Gecko/20100101 Firefox/160.0",
   "row.client.x-organization-uuid": "00000000-0000-4000-8000-000000000009",
+  "row.end": "complete",
   "row.host": "claude.ai",
   "row.ip": "192.0.2.2",
   "row.key_hash": "9390f04c14d7c9f596b6730bd9c2566a",

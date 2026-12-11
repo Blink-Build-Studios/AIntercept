@@ -96,6 +96,37 @@ func TestTrailOfADisconnect(t *testing.T) {
 	}
 }
 
+// How a call that didn't complete ended (events.End*, #136) is on its last
+// token; one that completed, or a row from before the observer said, has
+// none.
+func TestTrailSaysHowACallEnded(t *testing.T) {
+	cut := trow("c", events.PhaseComplete, 2410*time.Millisecond)
+	cut.Status, cut.End = 200, events.EndClientReset
+	h := trow("c", events.PhaseRequestHeaders, 0)
+	h.EndOfStream = true
+	recs := applyTrail(t, h, trespHeaders("c", 30*time.Millisecond, 200, false),
+		tchunk("c", events.PhaseResponseBodyChunk, 31*time.Millisecond, 912, false), cut)
+	if got, want := recs[KindCallEnd].Call.Trail, "H!@0 h200@30 b1/912@31 C:client_reset@2410"; got != want {
+		t.Errorf("trail %q, want %q", got, want)
+	}
+	for _, c := range []struct{ end, want string }{
+		{events.EndClientReset, "H@0 D:client_reset@40"},
+		{events.EndTimeout, "H@0 D:timeout@40"},
+		{"", "H@0 D@40"},
+	} {
+		d := trow("d", events.PhaseDisconnect, 40*time.Millisecond)
+		d.Error, d.End = "context canceled", c.end
+		if got := applyTrail(t, trow("d", events.PhaseRequestHeaders, 0), d)[KindCallEnd].Call.Trail; got != c.want {
+			t.Errorf("end %q: trail %q, want %q", c.end, got, c.want)
+		}
+	}
+	done := trow("e", events.PhaseComplete, time.Second)
+	done.Status, done.End = 200, events.EndComplete
+	if got := applyTrail(t, trow("e", events.PhaseRequestHeaders, 0), done)[KindCallEnd].Call.Trail; got != "H@0 C@1000" {
+		t.Errorf("a completed call's trail %q", got)
+	}
+}
+
 // A disconnect that arrives before its headers (held for them): the trail
 // is in the order the rows came.
 func TestTrailOfAnEarlyDisconnect(t *testing.T) {

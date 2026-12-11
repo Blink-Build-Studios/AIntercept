@@ -20,9 +20,13 @@ import (
 //	bn/b@t0-t1  response body, as B
 //	Tn@t0-t1    WebSocket turns started on the connection
 //	C@t         complete    D@t  disconnect    W@t  WebSocket closed
+//	C:e@t, D:e@t  the same, for a call that didn't complete: how it ended
+//	            (events.End*: client_reset, upstream_reset, timeout)
 //	+k          k more tokens, past maxTrailTokens
 //
-// For example "H@0 B2/4120!@12-40 h200@812 b57/80211!@815-5200 C@5210".
+// For example "H@0 B2/4120!@12-40 h200@812 b57/80211!@815-5200 C@5210", or
+// "H!@0 h200@30 b3/912@31-2400 C:client_reset@2410" for a stream the client
+// cut off.
 // Never a body or a header value: phases, flags, statuses, sizes and times.
 
 const (
@@ -32,6 +36,7 @@ const (
 
 type trailToken struct {
 	kind   byte
+	end    string // C, D: how the call ended, when it didn't complete
 	eos    bool
 	status int
 	n      int64
@@ -67,10 +72,10 @@ func (t *trail) add(e *events.Event) {
 		t.agg(&t.turns, 'T', e, ms)
 	case events.PhaseComplete:
 		if e.Transport != events.TransportWebSocket { // a turn's end: counted by its start
-			t.push(trailToken{kind: 'C', t0: ms})
+			t.push(trailToken{kind: 'C', end: e.End, t0: ms})
 		}
 	case events.PhaseDisconnect:
-		t.push(trailToken{kind: 'D', t0: ms})
+		t.push(trailToken{kind: 'D', end: e.End, t0: ms})
 	case events.PhaseWSConnection:
 		t.push(trailToken{kind: 'W', t0: ms})
 	}
@@ -118,6 +123,11 @@ func (t *trail) String() string {
 			b.WriteString(strconv.FormatInt(tok.bytes, 10))
 		case 'T':
 			b.WriteString(strconv.FormatInt(tok.n, 10))
+		case 'C', 'D':
+			if tok.end != "" && tok.end != events.EndComplete {
+				b.WriteByte(':')
+				b.WriteString(tok.end)
+			}
 		}
 		if tok.eos {
 			b.WriteByte('!')

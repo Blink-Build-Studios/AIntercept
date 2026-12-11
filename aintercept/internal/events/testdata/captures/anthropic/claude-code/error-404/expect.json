@@ -120,6 +120,7 @@
   "row.client.x-stainless-runtime-version": "v26.12.1",
   "row.device_id": "000000000000000000000000000000000000000000000000000000000000000d",
   "row.effort": "xhigh",
+  "row.end": "complete",
   "row.error": "not_found_error: Xx xxxxxx xxxxx xxx xxxxx xxx xxx xxxxxxxxx `xxxxxxxx_xxxxxxx_xx`. Xxxxxx xxx xxxx …(169 bytes)",
   "row.host": "api.anthropic.com",
   "row.ip": "192.0.2.2",

@@ -1359,7 +1359,7 @@ CALL_FIELDS = (
 )
 
 # The trail's tokens (docs/PIPELINE.md §2.1, records/trail.go).
-TRAIL_TOKEN = re.compile(r"([HBhbTCDW])(\d+)?(?:/(\d+))?(!)?@(\d+)(?:-(\d+))?")
+TRAIL_TOKEN = re.compile(r"([HBhbTCDW])(?::([a-z_]+))?(\d+)?(?:/(\d+))?(!)?@(\d+)(?:-(\d+))?")
 TRAIL_PHASES = {
     "H": "request_headers",
     "B": "request_body",
@@ -1374,7 +1374,7 @@ TRAIL_PHASES = {
 
 def decode_trail(trail: str) -> list[dict[str, Any]]:
     """A trail as phases: each one's name, time (ms since the call's first row), end-of-stream flag,
-    status, chunks and bytes."""
+    status, chunks and bytes, and how a call that didn't complete ended (C or D's end)."""
     out: list[dict[str, Any]] = []
     for tok in trail.split():
         if m := re.fullmatch(r"\+(\d+)", tok):
@@ -1384,8 +1384,10 @@ def decode_trail(trail: str) -> list[dict[str, Any]]:
         if not m:
             out.append({"unparsed": tok[:64]})
             continue
-        kind, n, size, eos, t0, t1 = m.groups()
+        kind, end, n, size, eos, t0, t1 = m.groups()
         p: dict[str, Any] = {"phase": TRAIL_PHASES[kind]}
+        if end is not None:
+            p["end"] = end
         if kind == "h":
             p["status"] = int(n or 0)
         elif kind in "Bb":

@@ -789,6 +789,7 @@
   },
   "row.device_id": "00000000-0000-4000-8000-000000000004",
   "row.effort": "xhigh",
+  "row.end": "complete",
   "row.host": "chatgpt.com",
   "row.input_tokens": 15781,
   "row.ip": "192.0.2.2",
