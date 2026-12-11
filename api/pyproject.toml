@@ -37,7 +37,7 @@ dev = [
 [tool.uv]
 # Supply-chain rule: nothing released in the last two weeks. Move this date
 # forward deliberately (scripts/check-pins.py fails if it is less than 14 days old).
-exclude-newer = "2026-10-22T00:00:00Z"
+exclude-newer = "2026-11-01T00:00:00Z"
 
 [tool.ruff]
 line-length = 120
