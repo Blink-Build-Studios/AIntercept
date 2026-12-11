@@ -290,8 +290,10 @@ claude mcp get aintercept  # on a failure, an Issue: line says why
 
 In Codex, `codex mcp list`. In Claude's apps, the connector shows as connected.
 
-**It lists seven tools:** `sql`, `schema`, `raw_list`, `raw_read`,
-`schema_samples`, `shape` and `catalog`.
+**It lists sixteen tools** ([the tools](#the-tools)): `sql`, `schema`,
+`raw_list`, `raw_read`, `schema_samples`, `shape`, `catalog`, `config`,
+`config_history`, `pipeline_status`, `open_calls`, `observer_stats`,
+`envoy_stats`, `envoy_log`, `trace_call` and `workloads`.
 
 **A first call.** Ask the agent to call `schema`, then to run this with `sql`
 (calls in the last hour; `NOT synthetic` is what makes it use an index):
