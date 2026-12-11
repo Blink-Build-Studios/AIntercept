@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -386,6 +387,10 @@ func credential(a *Anonymizer, req, complete *events.Event, turns []events.Event
 		if auth != nil {
 			c.Claims = claims(a, auth)
 		}
+	case strings.HasPrefix(hint, "sk-ant") && header == "authorization" && workerPath.MatchString(req.Path):
+		// Its hint can't tell it from an OAuth token's (both sk-ant…), but
+		// only a worker's token reaches its session's worker paths.
+		c.Kind = CredAnthropicWorker
 	case strings.HasPrefix(hint, "sk-ant") && header == "authorization":
 		c.Kind = CredAnthropicOAuth
 	case strings.HasPrefix(hint, "sk-ant"):
@@ -397,6 +402,10 @@ func credential(a *Anonymizer, req, complete *events.Event, turns []events.Event
 	}
 	return c
 }
+
+// workerPath is a cloud session's worker path, where the bearer token is the
+// session worker's (sk-ant-si-…).
+var workerPath = regexp.MustCompile(`^/v1/code/sessions/cse_[A-Za-z0-9]+/worker(/|$|\?)`)
 
 func authOf(e *events.Event) *events.AuthIdentity {
 	if e == nil {

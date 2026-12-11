@@ -171,6 +171,18 @@ func TestRedactHeaders(t *testing.T) {
 	}
 }
 
+// A Claude Code cloud session worker's session ticket rides beside its bearer
+// token: a replayable credential of its own.
+func TestRedactHeadersCoversWorkerSessionTicket(t *testing.T) {
+	out := RedactHeaders(map[string]string{"X-Ccr-Ticket-Session": "ticket-not-real-0123456789"})
+	if out["X-Ccr-Ticket-Session"] != redactedMarker {
+		t.Fatalf("x-ccr-ticket-session not redacted: %q", out["X-Ccr-Ticket-Session"])
+	}
+	if !IsSensitiveHeader("x-ccr-ticket-session") {
+		t.Fatal("x-ccr-ticket-session must be a sensitive header")
+	}
+}
+
 func TestStatsLoggerStops(t *testing.T) {
 	p := NewProcessor(NewStdoutSink(discard{}), ProcessorConfig{})
 	stop := p.StartStatsLogger(10 * time.Millisecond)

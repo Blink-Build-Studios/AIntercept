@@ -1,0 +1,8 @@
+{
+  "provider": "anthropic",
+  "client": "claude-code",
+  "client_version": "2.1.335",
+  "shape": "worker-heartbeat",
+  "captured": "2026-12-11",
+  "notes": "A cloud session worker's heartbeat: every worker call's 200 names the organization in its anthropic-organization-id header (issue #135)."
+}

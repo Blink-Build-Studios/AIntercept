@@ -20,17 +20,33 @@ import (
 //	  without the profile scope        GET api.anthropic.com/api/claude_code/policy_limits  org (its header)
 //	Anthropic API key (sk-ant-api…)    GET api.anthropic.com/v1/organizations/me       org; person from the Directory
 //	any other sk-ant- kind             GET api.anthropic.com/v1/organizations/me       org, when it answers
+//	cloud-session worker (sk-ant-si…)  GET api.anthropic.com/v1/code/sessions/{cse_id}/worker  org (its header)
 //	OpenAI API key (sk-…)              GET api.openai.com/v1/me                        person, default org
 //	ChatGPT / Codex (JWT bearer)       GET chatgpt.com/backend-api/wham/accounts/check the claims' account, confirmed
 //	claude.ai session (sessionKey)     GET claude.ai/api/account                       person; org when it has one
 //	Gemini API key                     none (a key belongs to a project, not a person)
 //
 // Each URL is fixed here: a request's Host never chooses where its token goes.
+// One takes a single id from the request (Scoped): the worker's session, which
+// every address its token reaches names. The id is validated strictly, and is
+// the only part of any lookup's URL a request supplies.
 
 // Resolvers are the providers' resolvers, in the order they're tried. dir is
 // the Anthropic admin directory (nil: off).
 func Resolvers(dir *Directory) []Resolver {
-	return []Resolver{anthropicOAuth{}, anthropicKey{dir: dir}, anthropicOther{}, openAIKey{}, chatGPT{}, claudeSession{}}
+	return []Resolver{anthropicOAuth{}, anthropicKey{dir: dir}, anthropicOther{}, anthropicWorker{}, openAIKey{}, chatGPT{}, claudeSession{}}
+}
+
+// Scoped is a resolver whose lookup's address names one id from the request
+// (anthropicWorker's session). The cache asks it with Scope's id, never
+// Lookup.
+type Scoped interface {
+	// Scope is the request's id, from its (raw) headers, validated; ok false
+	// when there's none, or it isn't valid: then the resolver doesn't take
+	// the credential, and no lookup is made.
+	Scope(hdrs map[string]string) (id string, ok bool)
+	// LookupScoped is Lookup at the address id names (id as Scope returned it).
+	LookupScoped(ctx context.Context, c *http.Client, origin, token, id string) (*Owner, error)
 }
 
 const userAgent = "aintercept-identity"
@@ -143,7 +159,7 @@ func (anthropicOAuth) Name() string     { return "anthropic-oauth" }
 func (anthropicOAuth) Origin() string   { return "https://" + anthropicHost }
 
 func (anthropicOAuth) Credential(host string, hdrs map[string]string) (string, bool) {
-	tok := events.APIKey(hdrs)
+	tok := events.APIKeyAt(host, hdrs)
 	return tok, hostOf(host) == anthropicHost && strings.HasPrefix(tok, "sk-ant-oat")
 }
 
@@ -207,7 +223,7 @@ func (anthropicKey) Name() string     { return "anthropic-key" }
 func (anthropicKey) Origin() string   { return "https://" + anthropicHost }
 
 func (anthropicKey) Credential(host string, hdrs map[string]string) (string, bool) {
-	tok := events.APIKey(hdrs)
+	tok := events.APIKeyAt(host, hdrs)
 	return tok, hostOf(host) == anthropicHost && strings.HasPrefix(tok, "sk-ant-api")
 }
 
@@ -251,8 +267,8 @@ func orgOfKey(ctx context.Context, c *http.Client, origin, token string) (*Owner
 // takes (issue #159; an Admin API key, a kind that's new), sent to the API as
 // a key (x-api-key or a bearer token, never a cookie). It's asked
 // /v1/organizations/me like an API key, and names the organization when the
-// provider answers. A cloud-session worker's token (sk-ant-si) is left out
-// (issue #135). Its type stays other, its token kind says which kind it is;
+// provider answers. A cloud-session worker's token (sk-ant-si) is left out:
+// anthropicWorker's (issue #135). Its type stays other, its token kind says which kind it is;
 // one whose lookup fails is recorded exactly as before it was looked up
 // (Cache.lookup: no_lookup, other).
 type anthropicOther struct{}
@@ -262,7 +278,7 @@ func (anthropicOther) Name() string     { return "anthropic-other" }
 func (anthropicOther) Origin() string   { return "https://" + anthropicHost }
 
 func (anthropicOther) Credential(host string, hdrs map[string]string) (string, bool) {
-	tok := events.APIKey(hdrs)
+	tok := events.APIKeyAt(host, hdrs)
 	return tok, hostOf(host) == anthropicHost && strings.HasPrefix(tok, "sk-ant-") && tokenKind(tok) != "sk-ant-si" &&
 		sentAsKey(hdrs, tok)
 }
@@ -292,6 +308,89 @@ func sentAsKey(hdrs map[string]string, tok string) bool {
 	return false
 }
 
+// anthropicWorker: a Claude Code cloud session's worker token (sk-ant-si…,
+// issue #135). No fixed endpoint answers it: every address it reaches names
+// its session (/v1/code/sessions/{cse_id}/worker…). The lookup is the
+// worker's own GET of its session's worker, with the id from the request's
+// own path (Scope), and names the organization in its
+// anthropic-organization-id header; nothing names a person. Only a bearer
+// token sent to api.anthropic.com on a worker path is taken.
+type anthropicWorker struct{}
+
+func (anthropicWorker) Provider() string { return "anthropic" }
+func (anthropicWorker) Name() string     { return "anthropic-worker" }
+func (anthropicWorker) Origin() string   { return "https://" + anthropicHost }
+
+func (w anthropicWorker) Credential(host string, hdrs map[string]string) (string, bool) {
+	tok := events.APIKeyAt(host, hdrs)
+	_, scoped := w.Scope(hdrs)
+	return tok, hostOf(host) == anthropicHost && tokenKind(tok) == "sk-ant-si" && scoped && sentAsBearer(hdrs, tok)
+}
+
+// sessionID is a cloud session's id, as the worker's paths carry it: cse_
+// and 24 letters and digits (every one seen; a longer or shorter one isn't
+// looked up).
+var sessionID = regexp.MustCompile(`^cse_[A-Za-z0-9]{24}$`)
+
+// workerPath is the prefix of every path a worker's token reaches.
+const workerPath = "/v1/code/sessions/"
+
+// Scope is the session id in the request's path, /v1/code/sessions/{id}/worker
+// or a path under it, when it's a valid one (sessionID).
+func (anthropicWorker) Scope(hdrs map[string]string) (string, bool) {
+	var path string
+	for k, v := range hdrs {
+		if strings.EqualFold(k, ":path") {
+			path = v
+		}
+	}
+	path, _, _ = strings.Cut(path, "?")
+	rest, ok := strings.CutPrefix(path, workerPath)
+	if !ok {
+		return "", false
+	}
+	id, tail, _ := strings.Cut(rest, "/")
+	if !sessionID.MatchString(id) || tail != "worker" && !strings.HasPrefix(tail, "worker/") {
+		return "", false
+	}
+	return id, true
+}
+
+// Lookup: a worker's token is looked up only at its session (LookupScoped).
+func (anthropicWorker) Lookup(context.Context, *http.Client, string, string) (*Owner, error) {
+	return nil, errors.New("a worker's lookup needs its session")
+}
+
+func (anthropicWorker) LookupScoped(ctx context.Context, c *http.Client, origin, token, id string) (*Owner, error) {
+	if !sessionID.MatchString(id) {
+		return nil, errors.New("not a session id")
+	}
+	var body json.RawMessage
+	h, err := getJSONHeader(ctx, c, origin+workerPath+id+"/worker", map[string]string{
+		"Authorization": "Bearer " + token, "anthropic-version": "2023-06-01",
+	}, &body)
+	if err != nil {
+		return nil, err
+	}
+	org := strings.TrimSpace(h.Get("anthropic-organization-id"))
+	if org == "" {
+		return nil, nil
+	}
+	return &Owner{OrgID: org}, nil
+}
+
+// sentAsBearer reports whether tok is the request's bearer token.
+func sentAsBearer(hdrs map[string]string, tok string) bool {
+	for k, v := range hdrs {
+		if strings.EqualFold(k, "authorization") {
+			if _, t, ok := strings.Cut(v, " "); ok && strings.TrimSpace(t) == tok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ── OpenAI ───────────────────────────────────────────────────────────────────
 
 // openAIKey: an OpenAI API key. /v1/me names the key's user and their
@@ -303,7 +402,7 @@ func (openAIKey) Name() string     { return "openai-key" }
 func (openAIKey) Origin() string   { return "https://api.openai.com" }
 
 func (openAIKey) Credential(host string, hdrs map[string]string) (string, bool) {
-	tok := events.APIKey(hdrs)
+	tok := events.APIKeyAt(host, hdrs)
 	return tok, hostOf(host) == "api.openai.com" && strings.HasPrefix(tok, "sk-") && !isJWT(tok)
 }
 
@@ -361,7 +460,7 @@ func (chatGPT) Name() string     { return "chatgpt" }
 func (chatGPT) Origin() string   { return "https://chatgpt.com" }
 
 func (chatGPT) Credential(host string, hdrs map[string]string) (string, bool) {
-	tok := events.APIKey(hdrs)
+	tok := events.APIKeyAt(host, hdrs)
 	return tok, hostOf(host) == "chatgpt.com" && isJWT(tok)
 }
 
@@ -378,15 +477,19 @@ func (chatGPT) Lookup(ctx context.Context, c *http.Client, origin, token string)
 	}, &check); err != nil {
 		return nil, err
 	}
+	// A workspace is named by its id: the id the request's
+	// chatgpt-account-id header and the token's chatgpt_account_id claim
+	// carry (confirmed on real captures, issue #150; the corpus's
+	// openai/codex/accounts-check*). An account's other ids (its user's,
+	// account_user_id) never name the workspace.
 	type account struct {
 		ID            string `json:"id"`
-		AccountID     string `json:"account_id"`
 		Name          string `json:"name"`
 		IsDeactivated bool   `json:"is_deactivated"`
 	}
 	var list []account
 	if json.Unmarshal(check.Accounts, &list) != nil {
-		// The other shape: a map of id to {account: {account_id, ...}}.
+		// The other shape: a map of workspace id to {account: {...}}.
 		var m map[string]struct {
 			Account account `json:"account"`
 		}
@@ -395,26 +498,20 @@ func (chatGPT) Lookup(ctx context.Context, c *http.Client, origin, token string)
 		}
 		for id, e := range m {
 			a := e.Account
-			if a.AccountID == "" {
-				a.AccountID = id
-			}
+			a.ID = id
 			list = append(list, a)
 		}
 	}
 	var owner *Owner
 	var member []string
 	for _, a := range list {
-		if a.IsDeactivated {
+		if a.IsDeactivated || a.ID == "" {
 			continue
 		}
-		id := a.ID
-		if id == "" {
-			id = a.AccountID
+		if !slices.Contains(member, a.ID) {
+			member = append(member, a.ID)
 		}
-		if id != "" && !slices.Contains(member, id) {
-			member = append(member, id)
-		}
-		if owner == nil && (a.ID == claims.AccountID || a.AccountID == claims.AccountID) {
+		if owner == nil && a.ID == claims.AccountID {
 			owner = &Owner{AccountID: claims.AccountID, Email: claims.Email, Name: claims.Name, Org: a.Name}
 		}
 	}
@@ -443,7 +540,7 @@ func (claudeSession) Name() string     { return "claude-ai-session" }
 func (claudeSession) Origin() string   { return "https://" + claudeAIHost }
 
 func (claudeSession) Credential(host string, hdrs map[string]string) (string, bool) {
-	tok := events.APIKey(hdrs)
+	tok := events.APIKeyAt(host, hdrs)
 	return tok, hostOf(host) == claudeAIHost && strings.HasPrefix(tok, "sk-ant-")
 }
 

@@ -198,14 +198,27 @@ type Stats struct {
 	LookupMS        map[string]uint64            `json:"lookup_ms"`
 	WaitMS          map[string]map[string]uint64 `json:"wait_ms"`
 	AccountMismatch uint64                       `json:"account_mismatch"`
+	// Override is the override partition's (Cache.BeginOverride): its
+	// entries, its lookups in flight, and the lookups it couldn't start
+	// (lookups' ratelimited counts them too). Entries and InFlight above are
+	// transparent traffic's.
+	Override OverrideStats `json:"override"`
+}
+
+// OverrideStats are the override partition's counters.
+type OverrideStats struct {
+	Entries     int    `json:"entries"`
+	InFlight    int    `json:"in_flight"`
+	RateLimited uint64 `json:"ratelimited"`
 }
 
 // Stats returns the counters.
 func (c *Cache) Stats() Stats {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	s := Stats{Lookup: c.cfg.Lookup, Entries: c.creds.len(), Accounts: c.accounts.len(), InFlight: len(c.inflight),
-		Hits: map[string]uint64{}, Misses: c.stats.misses, Lookups: map[string]uint64{}, LookupMS: c.stats.lookupMS.out(),
+	s := Stats{Lookup: c.cfg.Lookup, Entries: c.main.creds.len(), Accounts: c.accounts.len(), InFlight: len(c.main.inflight),
+		Override: OverrideStats{Entries: c.over.creds.len(), InFlight: len(c.over.inflight), RateLimited: c.over.ratelimited},
+		Hits:     map[string]uint64{}, Misses: c.stats.misses, Lookups: map[string]uint64{}, LookupMS: c.stats.lookupMS.out(),
 		WaitMS: map[string]map[string]uint64{}, AccountMismatch: c.stats.mismatch}
 	for k, v := range c.stats.hits {
 		s.Hits[k] = v

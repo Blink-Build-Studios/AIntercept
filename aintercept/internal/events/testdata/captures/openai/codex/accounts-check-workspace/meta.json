@@ -1,0 +1,9 @@
+{
+  "provider": "openai",
+  "client": "codex",
+  "api": "chatgpt_backend",
+  "client_version": "0.177.1",
+  "shape": "accounts-check-workspace",
+  "captured": "2026-12-11",
+  "notes": "Codex's accounts/check, gzip-encoded: each workspace is named by its entry's id, the id the request's chatgpt-account-id header and the token's chatgpt_account_id claim carry (issue #150)."
+}

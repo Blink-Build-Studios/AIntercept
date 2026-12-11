@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "host": "api.anthropic.com",
+  "path": "/v1/code/sessions/cse_00X0xxXXXxxxXX0x0X0XXXx1/worker",
+  "ip": "192.0.2.3",
+  "headers": {
+    ":authority": "api.anthropic.com",
+    ":method": "GET",
+    ":path": "/v1/code/sessions/cse_00X0xxXXXxxxXX0x0X0XXXx1/worker",
+    ":scheme": "https",
+    "accept": "*/*",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "anthropic-client-platform": "xxxxxx_xxxx_xxx",
+    "anthropic-version": "2023-06-01",
+    "authorization": "<redacted>",
+    "user-agent": "claude-code/2.1.335",
+    "x-forwarded-proto": "https"
+  },
+  "credential": {
+    "header": "authorization",
+    "scheme": "Bearer",
+    "kind": "anthropic_worker"
+  }
+}
