@@ -31,11 +31,69 @@ resource "aws_s3_bucket" "telemetry" {
 
 resource "aws_s3_bucket_lifecycle_configuration" "telemetry" {
   bucket = aws_s3_bucket.telemetry.id
+
+  # retention_days for each prefix the system writes under <prefix>/, one rule each (no catch-all: S3
+  # applies the shortest expiration that matches, and a catch-all would cut the audit trail's year to
+  # retention_days). A new prefix gets a rule here (scripts/terraform_lifecycle_test.py checks).
+
+  # The observers' raw files (also expire-raw-files, below: the shorter wins).
   rule {
-    id     = "expire-raw-telemetry"
+    id     = "expire-telemetry-raw"
     status = "Enabled"
+    filter {
+      prefix = "${var.prefix}/raw/"
+    }
     expiration {
       days = var.retention_days
+    }
+  }
+
+  # The observers' schema samples (docs/SCHEMA_REPORT.md).
+  rule {
+    id     = "expire-telemetry-schema-samples"
+    status = "Enabled"
+    filter {
+      prefix = "${var.prefix}/schema-samples/"
+    }
+    expiration {
+      days = var.retention_days
+    }
+  }
+
+  # Each observer's summary every 60 s (MCP observer_stats, envoy_stats).
+  rule {
+    id     = "expire-telemetry-observer-stats"
+    status = "Enabled"
+    filter {
+      prefix = "${var.prefix}/observer-stats/"
+    }
+    expiration {
+      days = var.retention_days
+    }
+  }
+
+  # Envoy's access-log lines (also expire-envoy-log, below).
+  rule {
+    id     = "expire-telemetry-envoy-log"
+    status = "Enabled"
+    filter {
+      prefix = "${var.prefix}/envoy-log/"
+    }
+    expiration {
+      days = var.retention_days
+    }
+  }
+
+  # The MCP audit trail (docs/MCP.md, "Audit"): who ran which tool, kept audit_retention_days. No other
+  # rule matches <prefix>/audit/.
+  rule {
+    id     = "expire-mcp-audit"
+    status = "Enabled"
+    filter {
+      prefix = "${var.prefix}/audit/"
+    }
+    expiration {
+      days = var.audit_retention_days
     }
   }
 

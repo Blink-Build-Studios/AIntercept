@@ -32,6 +32,18 @@ the identity-aware proxy's signed assertion on every request (signature,
 audience, issuer, expiry), the same check every route has. There are no MCP
 tokens of AIntercept's own.
 
+`/mcp` has an audience of its own (`api.mcp.audience`, step 3c): the MCP handler
+accepts only assertions for it, and every other route (the UI, `/api/v1`) only
+`api.auth.audience`'s. A UI session's assertion can't reach `/mcp`, and one
+issued for `/mcp` can't read the UI's routes, even for a request that reaches
+the API without passing the proxy. The API decides by the route the request is
+dispatched to, not by how its path is spelled: `/mcp/`, `//mcp`, `/%6dcp` or
+`/MCP` reach the MCP handler with `/mcp`'s audience or not at all, and the
+handler checks the audience itself too. Clients use `/mcp` exactly: `/mcp/`
+isn't the MCP handler but another route (a redirect, or the UI), which refuses
+`/mcp`'s assertion. Without `api.mcp.audience`, every route accepts every
+`api.auth.audience`.
+
 An MCP client can't do a browser login, so the proxy has to act as an OAuth
 server for it. Cloudflare Access does this with
 [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/):
@@ -84,10 +96,15 @@ api:
   auth:                        # required: the chart refuses mcp without it
     jwtHeader: Cf-Access-Jwt-Assertion
     jwksUrl: https://<team>.cloudflareaccess.com/cdn-cgi/access/certs
-    audience: <the UI app's AUD tag>   # step 3 adds the /mcp app's
+    audience: <the UI app's AUD tag>
     issuer: https://<team>.cloudflareaccess.com
   mcp:
     enabled: true
+    # audience: <the /mcp app's AUD tag>   # step 3c
+    sqlConcurrency: 4    # the tools' Postgres connections per API pod
+    audit:               # the audit trail (Audit, below): on by default
+      enabled: true
+      failClosed: false
 ```
 
 The chart refuses `api.mcp.enabled` without `api.auth`, even with
@@ -98,17 +115,20 @@ api.mcp.enabled serves every row and raw file: it needs api.auth (the identity-a
 ```
 
 **Outside the chart,** set `AINTERCEPT_MCP_ENABLED=true` on the API, with
-`AINTERCEPT_AUTH_*` set. The API refuses to start with MCP on and neither the
-identity check nor [the development token](#a-stack-with-no-proxy-the-development-token).
-It also needs the Postgres store (`AINTERCEPT_PG_DSN`).
+`AINTERCEPT_AUTH_*` set (and `AINTERCEPT_MCP_AUDIENCE`,
+`AINTERCEPT_MCP_SQL_CONCURRENCY` and `AINTERCEPT_MCP_AUDIT_*` for the rest). The
+API refuses to start with MCP on and neither the identity check nor
+[the development token](#a-stack-with-no-proxy-the-development-token). It also
+needs the Postgres store (`AINTERCEPT_PG_DSN`), and for the audit trail, the
+object store.
 
 **Confirm it's on.** At startup the API logs one line for it, and one for the
 identity check with the audiences it accepts:
 
 ```sh
 kubectl -n <namespace> logs deploy/api | grep -E 'MCP server on /mcp|identity verification on'
-# {"time": "…", "level": "INFO", "msg": "identity verification on", …, "header": "Cf-Access-Jwt-Assertion", "audience": "<aud>"}
-# {"time": "…", "level": "INFO", "msg": "MCP server on /mcp", …, "auth": "identity"}
+# {"time": "…", "level": "INFO", "msg": "identity verification on", …, "header": "Cf-Access-Jwt-Assertion", "audience": "<aud>", "mcpAudience": "<mcp aud>"}
+# {"time": "…", "level": "INFO", "msg": "MCP server on /mcp", …, "auth": "identity", "sqlConcurrency": 4, "audit": "on"}
 ```
 
 Without the `MCP server on /mcp` line, MCP is off. A request to `/mcp` can't
@@ -163,28 +183,34 @@ writing. If one has moved, the linked pages have the current one.
    to 2 weeks for CLIs and agents.
 5. Select **Save**.
 
-**c. Add its audience to `api.auth.audience`.** Each Access application signs
-its assertions for its own audience (AUD) tag. The API must accept both the
-UI's and the `/mcp` application's:
+**c. Give its audience to `api.mcp.audience`.** Each Access application signs
+its assertions for its own audience (AUD) tag. The API accepts the `/mcp`
+application's on `/mcp` only, and the UI's everywhere else:
 
 1. Copy the `/mcp` application's **Application Audience (AUD) Tag**: **Edit**
    on the application, then its settings (Cloudflare's
    [docs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
    place it under **Additional settings**).
-2. List both in the chart and upgrade:
+2. Set it in the chart and upgrade. `api.auth.audience` stays the UI's
+   alone; the same JWKS, header and issuer serve both:
 
    ```yaml
    api:
      auth:
-       audience: [<the UI app's AUD tag>, <the /mcp app's AUD tag>]
+       audience: <the UI app's AUD tag>
+     mcp:
+       audience: <the /mcp app's AUD tag>
    ```
 
-   Outside the chart: `AINTERCEPT_AUTH_AUDIENCE=<ui aud>,<mcp aud>`.
-3. Check the startup line from step 2 lists both.
+   Outside the chart: `AINTERCEPT_MCP_AUDIENCE=<mcp aud>`. The chart and the
+   API refuse an audience in both lists.
+3. Check the startup line from step 2 shows it (`mcpAudience`).
 
-The API accepts either audience on every path. What limits `/mcp` to the
-smaller group is the `/mcp` application's policy, so keep the API reachable only
-through Access (PRODUCTION.md §5d).
+The `/mcp` application's policy decides who gets in at the edge, and the API
+enforces the split behind it (How a request is checked, above). Listing both
+tags in `api.auth.audience` instead still works, but then each application's
+tokens are accepted on the other's routes, and the narrower policy isn't
+enforced by the API.
 
 ## 4. Connect a client
 
@@ -286,10 +312,21 @@ kubectl -n <namespace> logs deploy/api | grep '"path": "/mcp"'
 # {…, "msg": "request", …, "method": "POST", "path": "/mcp", "status": 200, …, "identity": "<email>"}
 ```
 
+**And audited it** ([Audit](#audit)): one line per tool call on the API's
+stdout, and the same record under `<prefix>/audit/mcp/` within seconds:
+
+```sh
+kubectl -n <namespace> logs deploy/api | grep '"msg": "mcp tool call"'
+# {…, "msg": "mcp tool call", "identity": "<email>", "tool": "sql", …, "outcome": {"status": "ok"}, …, "spooled": true}
+```
+
 ## 6. Troubleshooting
 
 **The chart won't render: "api.mcp.enabled serves every row and raw file: it
-needs api.auth …".** Set `api.auth` (step 2).
+needs api.auth …".** Set `api.auth` (step 2). The chart also refuses
+`api.mcp.audience` without `api.auth`, an audience in both `api.auth.audience`
+and `api.mcp.audience`, and `api.mcp.audit.enabled: false` without
+`api.mcp.audit.acknowledgeNoAudit: true`.
 
 **The API won't start.** Outside the chart, it says why:
 
@@ -300,6 +337,10 @@ needs api.auth …".** Set `api.auth` (step 2).
   it`: both are set; there's one way in, never two.
 - `AINTERCEPT_MCP_DEV_TOKEN must be at least 32 characters`.
 - `AINTERCEPT_MCP_ENABLED needs the Postgres store (AINTERCEPT_PG_DSN)`.
+- `the MCP audit trail goes to the object store: the API has none configured`:
+  set the object store, or turn the trail off (Audit, below).
+- `AINTERCEPT_MCP_AUDIENCE and AINTERCEPT_AUTH_AUDIENCE share …`: each lists
+  only its own application's audience.
 
 **The client never gets to a sign-in page, or reports a redirect or HTML where
 it expected a `401`.** The request reached an Access application without
@@ -332,7 +373,7 @@ kubectl -n <namespace> logs deploy/api | grep '"path": "/mcp"' | grep authError
 
 | `authError` | Cause | Fix |
 |---|---|---|
-| `Audience doesn't match` | The `/mcp` application's AUD tag isn't in `api.auth.audience` | Add it (step 3c) |
+| `Audience doesn't match` | The `/mcp` application's AUD tag isn't `api.mcp.audience` (or, without it, in `api.auth.audience`), or the client calls `/mcp/` rather than `/mcp` | Set it (step 3c); use `/mcp` exactly |
 | `Invalid issuer` | `api.auth.issuer` isn't the team domain the assertion names | `https://<team>.cloudflareaccess.com` |
 | `Unable to find a signing key that matches: …` | `api.auth.jwksUrl` is another team's | `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` |
 | `missing Cf-Access-Jwt-Assertion` | The request didn't come through Access | Route the client through `<host>`, not the Service |
@@ -351,6 +392,9 @@ starting `Error executing tool <name>:`):
 | `this deployment's API has no object store configured` | Set the API's object store (`AINTERCEPT_S3_BUCKET` or the chart's object store values) |
 | `query canceled after 15000 ms: …` | Narrow the query: on `calls`, add `NOT synthetic` to a `start_ns` range |
 | `postgres <SQLSTATE>: …` | Postgres's own error, e.g. `25006: cannot execute DELETE` (the tools only read) |
+| `busy: this API pod is already running 4 MCP queries; …` | Every Postgres slot of the pod is taken (`api.mcp.sqlConcurrency`): retry in a few seconds |
+| `object over 67108864 bytes: …` | `raw_read` of a whole object over 64 MB: read a call's range (`offset`, `length`) |
+| `the call's audit record couldn't be written, …` | `api.mcp.audit.failClosed` is on and the spool refused the record: the API's log has an `ALARM mcp audit` line saying why |
 
 ## 7. Revoking access
 
@@ -372,7 +416,7 @@ with `claude mcp remove` deletes them too. That's tidiness, not revocation: the
 policy is what decides.
 
 **To turn MCP off,** set `api.mcp.enabled: false` and upgrade, then delete the
-`/mcp` application and drop its AUD tag from `api.auth.audience`.
+`/mcp` application and unset `api.mcp.audience`.
 
 ## A stack with no proxy: the development token
 
@@ -418,9 +462,9 @@ Every tool only reads.
 | Tool | What it reads | Limits |
 |---|---|---|
 | `schema` | The tables, their comments, and their columns (type, nullable, comment) | |
-| `sql` | One SQL statement | 500 rows, then `truncated`; 15 s |
+| `sql` | One SQL statement | 500 rows, then `truncated`; 15 s; per API pod, 4 at once (`api.mcp.sqlConcurrency`, with every other tool's Postgres connection): a call waits 2 s for one, then gets `busy`, retry |
 | `raw_list` | The raw files of a UTC day (`YYYY-MM-DD`), or one hour (`HH`), paged by `after` | 1,000 keys a call |
-| `raw_read` | One raw file's records. Optionally only a call's member (`offset`, `length`: `calls.raw_offset`, `raw_len`) or one `correlation_id`'s lines, paged by `skip`. A recorded body (`body_b64`) is decoded beside it (`body_text`) when it's text, plain or gzip/deflate; others stay encoded | 200 records; 64 KB a value; 64 MB an object |
+| `raw_read` | One raw file's records. Optionally only a call's member (`offset`, `length`: `calls.raw_offset`, `raw_len`) or one `correlation_id`'s lines, paged by `skip`. A recorded body (`body_b64`) is decoded beside it (`body_text`) when it's text, plain or gzip/deflate; others stay encoded | 200 records; 64 KB a value; 64 MB an object or a range, refused by its size before it's read, and read through a bounded stream |
 | `schema_samples` | The observers' structure-only samples (keys and types, no values: `docs/SCHEMA_REPORT.md`) from a UTC hour `since` (`YYYY-MM-DDTHH`) to `until`, by `host`, a `path_contains` substring and a `reason` substring | 500 samples; 8 days a call |
 | `shape` | One endpoint's schema samples (`host`, `method`, a `path_template`: `*` or `{name}` one segment, a final `**` the rest) from a UTC hour `since` to `until`, merged into a schema definition. JSON bodies: a JSON Schema (2020-12), each property's types with counts (`x-types`), presence (`x-presence`: seen in n of m; `required` when n = m) and string length buckets (`x-length`). Protobuf: the field tree by number, with the same counts and wire-type unions. SSE events, WebSocket messages and gRPC/Connect stream messages: a schema per type, and how many samples carried it. Also the samples read, their statuses, reasons and shape hashes, how many bodies were cut, and the endpoint's catalog entry. Structure only | 8 days (a longer window is cut to its last 8, with a note); 5,000 samples read, then `truncated` and a note |
 | `catalog` | The endpoint catalog this build runs (`aintercept/internal/events/endpoints.json`): each endpoint's channel and status | |
@@ -547,6 +591,171 @@ API.
   on; every other pod has `automountServiceAccountToken: false`. The tool
   reads pods' status only. Secrets only ever live in Secrets, which the Role
   can't read: no secret's value is ever in a pod spec (`TestNoSecretInAPodSpec`).
+
+## Audit
+
+Every tool call is recorded, success or failure: who ran which tool, with
+which arguments, when, and how much came back. Never what came back: a record
+holds no result rows, record contents, bodies or sample skeletons
+(`api/src/aintercept_api/audit.py`; `api/tests/test_mcp_audit.py` puts a
+sentinel in each and checks no record holds it).
+
+### The record
+
+One JSON object per call, written when the call ends (a call whose client
+went away is recorded too, as `cancelled`):
+
+| Field | |
+|---|---|
+| `at`, `duration_ms` | When the call started (UTC); how long it took |
+| `identity` | The verified assertion's `email`, else its `sub` (the request log's `identity`). With the development token, `dev-token`: such a stack can't tell people apart |
+| `identity_claims` | The assertion's `iss`, `aud`, and its `sub` and `identity_nonce` when present, for joining the proxy's own logs |
+| `session` | `mcp_session_id` (the `Mcp-Session-Id` header, if any), `request_id` (the JSON-RPC id) and `query_id`: the API's query id, the request log's `queryId` and the `X-Query-Id` header |
+| `client` | The MCP client's `name` and `version` when it sends them, and its `user_agent` |
+| `tool` | The tool's name, as called (an unknown one too) |
+| `arguments`, `arguments_truncated` | The arguments as given. A string longer than 16 KB (`sql`'s statement, say) is cut there, and its name listed in `arguments_truncated` |
+| `outcome` | `status`: `ok`, `error`, `refused` (a limit: the `busy` cap, an object's size, a window; a key outside `raw/`), `timeout` (the statement timeout) or `cancelled`; and for a failure, `error` (its class) and either `sqlstate` (Postgres', never its message, which can quote a row's value) or `message` (the error's first line) |
+| `result_size` | `bytes` returned, each list's length (`rows`, `records`, `files`, `samples`, `lines`, …), `truncated` / `more`, and counts such as `files_read` |
+| `objects_read`, `objects_read_count` | The object keys the call read (the first 100), and how many. A raw file's key names its observer pod and hour, so this says whose data was read |
+
+### Where it goes
+
+- **The object store:** `<prefix>/audit/mcp/<YYYY-MM-DD>/<HH>/<pod>-<seq>.ndjson.gz`,
+  one gzip'd NDJSON object per batch (`<seq>` is the batch's first record's
+  Unix nanoseconds and a counter; the hour is that record's). Each record is
+  appended to a spool in the pod first (an `emptyDir`,
+  `api.mcp.audit.spoolSizeLimit`), and the spool is uploaded every 5 seconds
+  and when the API stops. While the store refuses it, the batches wait in the
+  spool and go up once it takes them again; a container restart uploads what
+  the last one left.
+- **Stdout:** one structured line per call, `"msg": "mcp tool call"`, with the
+  same fields and `spooled` (whether the spool took it), for log pipelines.
+- **Failures:** a record that can't be spooled, and an upload that fails, are
+  counted and logged as `ALARM mcp audit: …` (an upload failure once a minute
+  while it lasts). By default the call still succeeds: the trail never takes
+  the tools down. With `api.mcp.audit.failClosed: true`, a call whose record
+  can't be spooled returns an error instead of its result.
+- **No MCP tool reads `audit/`.** `raw_read` takes keys under `raw/` only (a
+  key with `..` in it is refused), and the tools' view of the object store
+  refuses to read, size or list anything under `<prefix>/audit/`.
+
+### Turning it off
+
+`api.mcp.audit.enabled` is `true` whenever MCP is on. Setting it `false` needs
+`api.mcp.audit.acknowledgeNoAudit: true` (outside the chart,
+`AINTERCEPT_MCP_AUDIT_ENABLED=false` needs
+`AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT=true`), and the API logs a warning
+at start. A caller can't turn it off.
+
+### The API's role, and keeping the trail
+
+The API's role may add objects under `<prefix>/audit/mcp/`, and never read,
+delete or overwrite them. With MCP on, its object-store access is exactly
+this (`<bucket>` and `<prefix>` are yours):
+
+<!-- audit-role -->
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadTelemetry",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::<bucket>/<prefix>/raw/*",
+        "arn:aws:s3:::<bucket>/<prefix>/schema-samples/*",
+        "arn:aws:s3:::<bucket>/<prefix>/observer-stats/*",
+        "arn:aws:s3:::<bucket>/<prefix>/envoy-log/*"
+      ]
+    },
+    {
+      "Sid": "ListTelemetry",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<bucket>",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "<prefix>/raw/*",
+            "<prefix>/schema-samples/*",
+            "<prefix>/observer-stats/*",
+            "<prefix>/envoy-log/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AppendTheMcpAuditTrail",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::<bucket>/<prefix>/audit/mcp/*"
+    }
+  ]
+}
+```
+<!-- audit-role -->
+
+`s3:GetObject` also allows the `HEAD` that `raw_read` checks an object's size
+with. The API writes each key once (the pod and the batch name it), so
+`s3:PutObject` never overwrites in practice; to make an overwrite or a
+deletion by anyone visible, keep the trail in versioned, locked storage:
+
+- **Versioning and a lifecycle rule:** turn on the bucket's versioning (an
+  overwrite or a delete then keeps the old version) and expire the trail on
+  its own schedule, for example a year:
+
+  ```json
+  {
+    "ID": "keep-mcp-audit",
+    "Status": "Enabled",
+    "Filter": { "Prefix": "<prefix>/audit/mcp/" },
+    "Expiration": { "Days": 365 },
+    "NoncurrentVersionExpiration": { "NoncurrentDays": 365 }
+  }
+  ```
+
+  The reference Terraform modules (`deploy/terraform/aws`, `digitalocean`)
+  have this rule, without the versioning: `expire-mcp-audit` on
+  `<prefix>/audit/`, `audit_retention_days` (365 by default). S3 and Spaces
+  apply the shortest expiration that matches an object, so the modules have
+  no catch-all rule: each prefix the system writes (`raw/`,
+  `schema-samples/`, `observer-stats/`, `envoy-log/`) has its own rule with
+  `retention_days`, and no rule but `expire-mcp-audit` matches `audit/`
+  (`scripts/terraform_lifecycle_test.py` checks both). A bucket managed
+  elsewhere needs the same: a rule that expires the whole bucket, or the
+  whole `<prefix>/`, cuts the trail to its days.
+- **Tamper-evident: Object Lock.** Its default retention covers a whole
+  bucket, and the raw files must expire on time, so lock the trail in a
+  bucket of its own: replicate `<prefix>/audit/mcp/` (S3 Replication, a
+  prefix filter) to an audit bucket with Object Lock in compliance mode and a
+  default retention of, say, 365 days. Nobody, the account's root included,
+  can delete or overwrite a locked version before then.
+
+### Reading it
+
+The trail is NDJSON, so anything that reads JSON lines reads it. With DuckDB
+(its `httpfs` extension and your credentials):
+
+```sql
+SELECT at, identity, tool, outcome.status, result_size, arguments
+FROM read_json_auto('s3://<bucket>/<prefix>/audit/mcp/2026-12-*/*/*.ndjson.gz')
+WHERE identity = '<email>'
+ORDER BY at;
+```
+
+Athena reads it with a JSON SerDe table over `<prefix>/audit/mcp/`,
+partitioned by the date and hour in the key.
+
+- **To the request log:** a record's `session.query_id` is the request log's
+  `queryId` for the same request (`"msg": "request"`, `path` `/mcp`).
+- **To Postgres' log:** each Postgres connection a call opens is named for it:
+  `application_name = 'aintercept-mcp:<query id>'`. With the API login's
+  statements logged (`ALTER ROLE <api login> SET log_statement = 'all'`) and
+  `%a` in `log_line_prefix` (RDS's default has it), every statement an MCP
+  call ran carries its query id, so it joins the audit record, and through it
+  the identity, without matching timestamps. The UI's own queries never have
+  the prefix.
 
 ## Notes
 
