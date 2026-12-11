@@ -593,7 +593,7 @@ Nothing in the chart provisions AWS resources; it consumes them.
 | observer | `s3:PutObject` on `<prefix>/raw/*`, `<prefix>/schema-samples/*`, `<prefix>/observer-stats/*` and `<prefix>/envoy-log/*` (write-only); `secretsmanager:GetSecretValue` on the salt secret | `observer.serviceAccount`, `objectStore.*`, `observer.keyHashSaltSecretsManagerId` |
 | certsvc | `kms:GetPublicKey`, `kms:Sign` on the intermediate's key | `certsvc.serviceAccount`, `certsvc.kms.keyId` |
 | worker | `s3:ListBucket` on the bucket (prefix `<prefix>/raw/`), `s3:GetObject` on `<prefix>/raw/*`; Postgres through the Secret's `worker-url` | `worker.serviceAccount`, `postgres.*` |
-| api | `s3:GetObject` on `<prefix>/raw/*` (a call's raw member, one ranged GET); with `api.mcp.enabled`, also `s3:ListBucket` (prefixes `<prefix>/raw/`, `<prefix>/schema-samples/`, `<prefix>/observer-stats/`, `<prefix>/envoy-log/`) and `s3:GetObject` on `<prefix>/schema-samples/*`, `<prefix>/observer-stats/*` and `<prefix>/envoy-log/*` (docs/MCP.md); Postgres through the Secret's `api-url` | `api.serviceAccount`, `postgres.*` |
+| api | `s3:GetObject` on `<prefix>/raw/*` (a call's raw member, one ranged GET); with `api.mcp.enabled`, also `s3:ListBucket` (prefixes `<prefix>/raw/`, `<prefix>/schema-samples/`, `<prefix>/observer-stats/`, `<prefix>/envoy-log/`) and `s3:GetObject` on `<prefix>/schema-samples/*`, `<prefix>/observer-stats/*` and `<prefix>/envoy-log/*`, and `s3:PutObject` on `<prefix>/audit/mcp/*` (the MCP audit trail; docs/MCP.md, "Audit", has the policy); Postgres through the Secret's `api-url` | `api.serviceAccount`, `postgres.*` |
 
 - **EKS Pod Identity:** associate each role with its ServiceAccount
   (`aintercept-observer`, `aintercept-certsvc`, `aintercept-worker`,

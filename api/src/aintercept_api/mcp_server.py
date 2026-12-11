@@ -6,32 +6,44 @@ Every tool reads; none writes. Who may call them is the API's own check, the ide
 signed assertion on every request (auth.py). A deployment behind Cloudflare Access serves MCP clients
 through Access's managed OAuth, which forwards the same assertion. With no proxy, a development token
 (AINTERCEPT_MCP_DEV_TOKEN) stands in for it; the app refuses to serve MCP with neither.
+
+Every tool call is audited (audit.py): who ran which tool with what, and how much came back, never what.
+A pod runs at most AINTERCEPT_MCP_SQL_CONCURRENCY of the tools' Postgres connections at once.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import contextlib
 import datetime as dt
 import functools
 import gzip
 import hmac
 import json
+import logging
 import pathlib
+import posixpath
 import re
+import threading
+import time
 import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 import botocore.exceptions
 import psycopg
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
 from psycopg import sql as pgsql
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from aintercept_api import person, shapes
+from aintercept_api import audit, person, shapes
 from aintercept_api.kube import Kube, KubeError
-from aintercept_api.objects import Source
+from aintercept_api.objects import Source, TooLarge
+
+log = logging.getLogger("aintercept_api.audit")
 
 # Limits on what one tool call can take and return.
 ROW_CAP = 500  # rows a sql call returns (more: truncated, and it says so)
@@ -65,6 +77,8 @@ LOG_BYTES = 64 * 1024 * 1024  # what one call decompresses from them
 START_FILES = 3  # raw files trace_call reads looking for a call's call_start
 START_AFTER_S = 60  # how long after a call's start its call_start's file can begin
 TURN_CAP = 200  # a WebSocket connection's turns trace_call lists
+SQL_CONCURRENCY = 4  # the tools' Postgres connections one API pod runs at once (AINTERCEPT_MCP_SQL_CONCURRENCY)
+SQL_WAIT_S = 2.0  # how long a call waits for one of them before it's refused as busy
 COMPONENTS = ("envoy", "worker", "api", "certsvc", "postgres")
 
 CATALOG = pathlib.Path(__file__).with_name("endpoints.json")
@@ -87,8 +101,18 @@ lines (`calls.raw_key`, `raw_offset`, `raw_len`; `raw_read` with `correlation_id
 the B-tree indexes on start_ns alone are partial, and without it the query scans the table and times
 out. Bound it with bigints (`(extract(epoch FROM now() - interval '1 hour') * 1e9)::bigint`): a
 numeric or float bound uses no index. For totals over a long window, read the rollups (`cred_days`,
-`cred_hours`, `account_days`, `sessions`) rather than `calls`. Results can include identifiers and,
-where the deployment records bodies, conversation content: keep them out of anything you publish."""
+`cred_hours`, `account_days`, `sessions`) rather than `calls`. A `busy` error means this API pod is
+running all the queries it allows at once: retry in a few seconds. Every call is audited (who, which
+tool, its arguments, how much came back). Results can include identifiers and, where the deployment
+records bodies, conversation content: keep them out of anything you publish."""
+
+
+class Refused(ValueError):
+    """A call the tools refuse by rule (a limit, a key outside raw/): the audit's `refused` outcome."""
+
+
+class Busy(Refused):
+    """Every Postgres slot of this pod's stayed taken while the call waited (SQL_CONCURRENCY)."""
 
 
 class Tools:
@@ -103,10 +127,33 @@ class Tools:
         config_view: pathlib.Path | None = None,
         kube: Kube | None = None,
         clock: Callable[[], dt.datetime] | None = None,
+        sql_concurrency: int = SQL_CONCURRENCY,
     ) -> None:
-        self.dsn, self.source, self.prefix = dsn, source, prefix
+        self.dsn, self.prefix = dsn, prefix
+        # The tools never see the audit trail, and every object they read is noted on the call's record.
+        self.source: Source | None = Guarded(source, prefix) if source is not None else None
         self.config_view, self.kube = config_view, kube
         self.clock = clock or (lambda: dt.datetime.now(dt.UTC))
+        self.sql_concurrency = max(int(sql_concurrency), 1)
+        self._slots = threading.BoundedSemaphore(self.sql_concurrency)
+
+    @contextlib.contextmanager
+    def _connect(self) -> Iterator[psycopg.Connection[Any]]:
+        """A connection of the call's own, named for it (application_name aintercept-mcp:<query id>, so
+        Postgres' log joins the audit record), once one of the pod's SQL_CONCURRENCY slots is free. A
+        call that waits SQL_WAIT_S for one is refused (Busy): a client looping calls can't take every
+        connection the database has from the API's pool and the workers."""
+        if not self._slots.acquire(timeout=SQL_WAIT_S):
+            raise Busy(
+                f"busy: this API pod is already running {self.sql_concurrency} MCP queries; retry in a few seconds"
+            )
+        try:
+            call = audit.CALL.get()
+            name = f"aintercept-mcp:{call.query_id}" if call and call.query_id else "aintercept-mcp"
+            with psycopg.connect(self.dsn, autocommit=True, application_name=name) as conn:
+                yield conn
+        finally:
+            self._slots.release()
 
     # --- Postgres ------------------------------------------------------------------------------
 
@@ -121,7 +168,7 @@ class Tools:
 
     def _query(self, query: str, cap: int) -> dict[str, Any]:
         """sql's run, at most cap rows."""
-        with psycopg.connect(self.dsn, autocommit=True) as conn:
+        with self._connect() as conn:
             conn.execute("BEGIN TRANSACTION READ ONLY ISOLATION LEVEL REPEATABLE READ")
             try:
                 conn.execute(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}")
@@ -191,10 +238,18 @@ class Tools:
         takes (offset, length: calls.raw_offset, raw_len), optionally only one correlation id's lines.
         A recorded body (body_b64) is decoded beside it (body_text) when it's text: as sent, or
         gzip/deflate-decoded when the line says so."""
-        if not key.startswith(f"{self.prefix}raw/"):
-            raise ValueError(f"key must be a raw file (under {self.prefix}raw/)")
+        if not key.startswith(f"{self.prefix}raw/") or posixpath.normpath(key) != key:
+            raise Refused(f"key must be a raw file (under {self.prefix}raw/)")
         src = self._need_source()
-        data = src.get_range(key, int(offset), int(length)) if length else src.get(key)
+        if length:
+            if int(length) > OBJECT_BYTES:
+                raise Refused(f"length over {OBJECT_BYTES} bytes: read a call's range (calls.raw_len)")
+            data = src.get_range(key, int(offset), int(length))
+        else:
+            # Its size first (nothing read), then a bounded read: an object that grows meanwhile can't overrun it.
+            if src.size(key) > OBJECT_BYTES:
+                raise Refused(f"object over {OBJECT_BYTES} bytes: read a call's range (offset, length) instead")
+            data = src.get(key, OBJECT_BYTES)
         lines: list[Any] = []
         skipped, more = 0, False
         for line in _ndjson(data):
@@ -224,7 +279,7 @@ class Tools:
         keys and types only."""
         start, end = _window(since, until)
         if end - start > dt.timedelta(days=WINDOW_DAYS):
-            raise ValueError(f"at most {WINDOW_DAYS} days per call: split the window")
+            raise Refused(f"at most {WINDOW_DAYS} days per call: split the window")
         cap = min(max(int(limit), 1), SAMPLE_CAP)
         out: list[dict[str, Any]] = []
         reads = self._samples(start, end)
@@ -311,7 +366,7 @@ class Tools:
     ) -> list[list[tuple[Any, ...]]]:
         """Each query's rows, in one READ ONLY transaction that's rolled back, with sql's statement
         timeout, on a connection of its own (closed after)."""
-        with psycopg.connect(self.dsn, autocommit=True) as conn:
+        with self._connect() as conn:
             conn.execute("BEGIN TRANSACTION READ ONLY ISOLATION LEVEL REPEATABLE READ")
             try:
                 conn.execute(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}")
@@ -527,7 +582,7 @@ class Tools:
         if hi <= lo:
             raise ValueError("until is before since")
         if hi - lo > dt.timedelta(hours=OPEN_WINDOW_HOURS):
-            raise ValueError(f"at most {OPEN_WINDOW_HOURS} hours per call: split the window")
+            raise Refused(f"at most {OPEN_WINDOW_HOURS} hours per call: split the window")
         dims = [d.strip() for d in group_by.split(",") if d.strip()]
         if not dims or len(set(dims)) != len(dims) or not set(dims) <= OPEN_DIMS.keys():
             raise ValueError(f"group_by is a comma-separated list of {', '.join(OPEN_DIMS)}")
@@ -679,9 +734,7 @@ class Tools:
             t, key = newest[name]
             entry: dict[str, Any] = {"pod": name, "at": t.isoformat(), "age_seconds": (when - t).total_seconds()}
             try:
-                data = src.get(key)
-                if len(data) > SUMMARY_BYTES:
-                    raise ValueError(f"over {SUMMARY_BYTES} bytes")
+                data = src.get(key, SUMMARY_BYTES)
                 doc = json.loads(data)
                 if not isinstance(doc, dict):
                     raise ValueError("not a JSON object")
@@ -823,7 +876,7 @@ class Tools:
         if hi <= lo:
             raise ValueError("until is before since")
         if hi - lo > dt.timedelta(hours=LOG_WINDOW_HOURS):
-            raise ValueError(f"at most {LOG_WINDOW_HOURS} hours per call: split the window")
+            raise Refused(f"at most {LOG_WINDOW_HOURS} hours per call: split the window")
         statuses = _status_filter(status)
         flags = {f.strip().upper() for f in response_flags.split(",") if f.strip()}
         cap = min(max(int(limit), 1), ROW_CAP)
@@ -920,7 +973,7 @@ class Tools:
                 notes.append(f"stopped at {LOG_BYTES} bytes read: name a pod or narrow the window")
                 break
             try:
-                data = src.get(key)
+                data = src.get(key, OBJECT_BYTES)
                 text = _ndjson(data)
             except ValueError as e:
                 notes.append(f"{key}: unreadable ({e})")
@@ -1117,7 +1170,7 @@ class Tools:
         candidates = (before[-1:] + after_)[:START_FILES]
         needle = json.dumps(call_id)
         for _ns, key in candidates:
-            for off, length, lines in _members(src.get(key)):
+            for off, length, lines in _members(src.get(key, OBJECT_BYTES)):
                 for line in lines:
                     if not (line.startswith('{"record"') and "call_start" in line and needle in line):
                         continue  # a row, or another call's record: never parsed
@@ -1572,7 +1625,7 @@ class _SampleReader:
                     if size > OBJECT_BYTES:
                         continue
                     self.files += 1
-                    for line in _ndjson(self.src.get(k)):
+                    for line in _ndjson(self.src.get(k, OBJECT_BYTES)):
                         try:
                             s = json.loads(line)
                         except ValueError:
@@ -1728,10 +1781,182 @@ def _explained(f: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]
     return run
 
 
-def build_server(tools: Tools) -> MCPServer[Any]:
-    """The MCP server and its tools (each read-only). An expected failure reaches the caller as a
-    readable error (explain)."""
-    server: MCPServer[Any] = MCPServer(name="aintercept", instructions=INSTRUCTIONS)
+class Guarded:
+    """The object store as the tools see it: never the audit trail (<prefix>audit/: not read, listed or
+    sized), never a write, and each object read noted on the running call's audit record."""
+
+    def __init__(self, src: Source, prefix: str) -> None:
+        self.src, self.hidden = src, f"{prefix}audit/"
+
+    def _hidden(self, key: str) -> bool:
+        # As a path, so raw/../audit/… (which a local directory would resolve) is the audit trail too.
+        return posixpath.normpath("/" + key).lstrip("/").startswith(self.hidden) or key.startswith(self.hidden)
+
+    def _check(self, key: str) -> None:
+        if self._hidden(key):
+            raise Refused("the audit trail isn't readable through MCP")
+
+    def _note(self, key: str) -> None:
+        if call := audit.CALL.get():
+            call.read(key)
+
+    def get_range(self, key: str, offset: int, length: int) -> bytes:
+        self._check(key)
+        self._note(key)
+        return self.src.get_range(key, offset, length)
+
+    def list_keys(self, prefix: str, after: str = "", limit: int = 1000) -> list[tuple[str, int]]:
+        self._check(prefix)
+        return [(k, n) for k, n in self.src.list_keys(prefix, after, limit) if not self._hidden(k)]
+
+    def get(self, key: str, max_bytes: int | None = None) -> bytes:
+        self._check(key)
+        self._note(key)
+        return self.src.get(key, max_bytes)
+
+    def size(self, key: str) -> int:
+        self._check(key)
+        return self.src.size(key)
+
+    def put(self, key: str, data: bytes) -> None:
+        raise Refused("the MCP tools only read")
+
+
+class Audit:
+    """Where tool calls are audited (audit.py): the sink (None: auditing is off, a deployment's
+    acknowledged choice), and whether a call whose record can't be spooled fails (fail_closed)."""
+
+    def __init__(self, sink: audit.AuditSink | None, *, fail_closed: bool = False) -> None:
+        self.sink, self.fail_closed = sink, fail_closed
+
+
+class AuditedServer(MCPServer[Any]):
+    """The MCP server, auditing every tool call (audit.py): one record when the call ends, whatever its
+    outcome, an unknown tool or arguments that don't validate included. The record says who called,
+    with what, and how much came back; never what."""
+
+    def __init__(self, audited: Audit, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.audited = audited
+
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None) -> Any:
+        if self.audited.sink is None:
+            return await super().call_tool(name, arguments, context)
+        request = _request_of(context)
+        state = getattr(request, "state", None)
+        call = audit.Call(query_id=str(getattr(state, "query_id", "") or ""))
+        at, start = dt.datetime.now(dt.UTC), time.perf_counter()
+        token = audit.CALL.set(call)
+        try:
+            result = await super().call_tool(name, arguments, context)
+        except BaseException as e:
+            self._record(name, arguments, context, request, call, at, start, error=e)
+            raise
+        finally:
+            audit.CALL.reset(token)
+        if not self._record(name, arguments, context, request, call, at, start, result=result):
+            if self.audited.fail_closed:
+                raise ToolError("the call's audit record couldn't be written, and this deployment fails closed")
+        return result
+
+    def _record(
+        self,
+        name: str,
+        arguments: Mapping[str, Any],
+        context: Context[Any, Any] | None,
+        request: Any,
+        call: audit.Call,
+        at: dt.datetime,
+        start: float,
+        *,
+        result: Any = None,
+        error: BaseException | None = None,
+    ) -> bool:
+        """Writes the call's record (the stdout line, and the spool); False when the spool refused it."""
+        args, cut = audit.arguments(arguments)
+        state = getattr(request, "state", None)
+        claims = getattr(state, "claims", None) or {}
+        headers = getattr(request, "headers", None) or {}
+        rc = _request_context(context)
+        info = getattr(getattr(getattr(rc, "session", None), "client_params", None), "client_info", None)
+        structured = getattr(result, "structured_content", None) if isinstance(result, CallToolResult) else None
+        record: dict[str, Any] = {
+            "at": at.isoformat(timespec="milliseconds"),
+            "duration_ms": round((time.perf_counter() - start) * 1000, 1),
+            "identity": str(getattr(state, "identity", "") or ""),
+            "identity_claims": {k: claims[k] for k in ("iss", "aud", "sub", "identity_nonce") if k in claims},
+            "session": {
+                "mcp_session_id": headers.get("mcp-session-id"),
+                "request_id": rc.request_id if rc is not None else None,
+                "query_id": call.query_id,
+            },
+            "client": {
+                "name": getattr(info, "name", None),
+                "version": getattr(info, "version", None),
+                "user_agent": headers.get("user-agent"),
+            },
+            "tool": name,
+            "arguments": args,
+            "arguments_truncated": cut,
+            "outcome": _outcome(error),
+            "result_size": audit.result_size(structured, _content_bytes(result)) if error is None else None,
+            "objects_read": call.objects,
+            "objects_read_count": call.objects_count,
+        }
+        sink = self.audited.sink
+        spooled = sink.write(record) if sink is not None else False
+        log.info("mcp tool call", extra={"fields": {**record, "spooled": spooled}})
+        return spooled
+
+
+def _request_context(context: Context[Any, Any] | None) -> Any:
+    """The SDK's context of the request a tool call came in, or None (a call made outside a request)."""
+    try:
+        return context.request_context if context is not None else None
+    except ValueError:
+        return None
+
+
+def _request_of(context: Context[Any, Any] | None) -> Any:
+    """The HTTP request a tool call came in (its state: the query id, the verified identity and claims)."""
+    return getattr(_request_context(context), "request", None)
+
+
+def _content_bytes(result: Any) -> int:
+    """The bytes a result sends back: its text content's (the structured content's JSON)."""
+    if not isinstance(result, CallToolResult):
+        return 0
+    return sum(len(getattr(c, "text", "") or "") for c in result.content)
+
+
+def _outcome(error: BaseException | None) -> dict[str, Any]:
+    """ok, timeout (Postgres' statement timeout), refused (a limit, the busy cap, a key outside raw/),
+    cancelled (the client went, or the API stopped) or error: the error's class and its first line.
+    Never result data: Postgres's errors are their SQLSTATE and condition (their messages can quote a
+    row's value), an unexpected error its class alone."""
+    if error is None:
+        return {"status": "ok"}
+    root = error
+    while isinstance(root, ToolError) and root.__cause__ is not None:
+        root = root.__cause__
+    if isinstance(root, asyncio.CancelledError):
+        return {"status": "cancelled", "error": type(root).__name__}
+    if isinstance(root, psycopg.errors.QueryCanceled):
+        return {"status": "timeout", "error": type(root).__name__, "sqlstate": root.sqlstate}
+    if isinstance(root, psycopg.Error):
+        return {"status": "error", "error": type(root).__name__, "sqlstate": root.sqlstate}
+    status = "refused" if isinstance(root, (Refused, TooLarge)) else "error"
+    msg = str(root) if isinstance(root, ToolError) else explain(root)
+    out: dict[str, Any] = {"status": status, "error": type(root).__name__}
+    if msg:
+        out["message"] = msg.splitlines()[0][:300]
+    return out
+
+
+def build_server(tools: Tools, audited: Audit | None = None) -> MCPServer[Any]:
+    """The MCP server and its tools (each read-only), every call audited. An expected failure reaches
+    the caller as a readable error (explain)."""
+    server = AuditedServer(audited or Audit(None), name="aintercept", instructions=INSTRUCTIONS)
 
     @server.tool(description=Tools.sql.__doc__)
     @_explained
@@ -1833,9 +2058,22 @@ def build_server(tools: Tools) -> MCPServer[Any]:
     return server
 
 
+async def _unauthenticated(send: Send, message: bytes) -> None:
+    body = b'{"error":{"code":"unauthenticated","message":"' + message + b'"}}'
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 401,
+            "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
 class DevToken:
     """With no identity-aware proxy (a laptop, a test stack): MCP requests carry
-    `Authorization: Bearer <AINTERCEPT_MCP_DEV_TOKEN>`, compared in constant time."""
+    `Authorization: Bearer <AINTERCEPT_MCP_DEV_TOKEN>`, compared in constant time. The audit trail's
+    identity is then `dev-token`: it can't tell people apart."""
 
     def __init__(self, app: ASGIApp, token: str) -> None:
         if len(token) < 32:
@@ -1846,15 +2084,26 @@ class DevToken:
         if scope["type"] == "http":
             got = dict(scope.get("headers") or []).get(b"authorization", b"")
             if not hmac.compare_digest(got, self.expected):
-                body = b'{"error":{"code":"unauthenticated","message":"A valid MCP token is required"}}'
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": 401,
-                        "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")],
-                    }
-                )
-                await send({"type": "http.response.body", "body": body})
+                await _unauthenticated(send, b"A valid MCP token is required")
+                return
+            scope.setdefault("state", {})["identity"] = "dev-token"
+        await self.app(scope, receive, send)
+
+
+class McpAudience:
+    """The MCP handler's own audience check (#139): the request's verified assertion (app.py's identity
+    check, which verifies it for whichever route the request is dispatched to) must name one of /mcp's
+    audiences. It's on the handler, so whatever reaches it, by any spelling of its path, is checked."""
+
+    def __init__(self, app: ASGIApp, audiences: Sequence[str]) -> None:
+        self.app, self.audiences = app, frozenset(audiences)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            aud = ((scope.get("state") or {}).get("claims") or {}).get("aud")
+            auds = {aud} if isinstance(aud, str) else set(aud) if isinstance(aud, list) else set()
+            if not auds & self.audiences:
+                await _unauthenticated(send, b"A valid identity assertion for /mcp is required")
                 return
         await self.app(scope, receive, send)
 

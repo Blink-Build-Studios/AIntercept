@@ -1,5 +1,5 @@
 {
-  "chart": "0.6.10",
+  "chart": "0.6.11",
   "identity": {
     "cache": {
       "errorTtl": "60s",
@@ -141,7 +141,13 @@
     "api": {
       "enabled": false,
       "mcp": {
-        "enabled": false
+        "audit": {
+          "enabled": true,
+          "failClosed": false
+        },
+        "enabled": false,
+        "ownAudience": false,
+        "sqlConcurrency": 4
       }
     },
     "pathProbe": {
@@ -204,6 +210,6 @@
     },
     "spoolMaxBytes": 9663676416
   },
-  "release": "0.6.10",
+  "release": "0.6.11",
   "revision": 1
 }

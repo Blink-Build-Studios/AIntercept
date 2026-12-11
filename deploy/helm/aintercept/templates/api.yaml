@@ -46,6 +46,12 @@ spec:
         # The configuration view (configview.yaml): the MCP config tool's.
         - name: config-view
           configMap: { name: aintercept-config-view }
+        {{- if and .Values.api.mcp.enabled .Values.api.mcp.audit.enabled }}
+        # The MCP audit trail's spool (docs/MCP.md, "Audit"): records wait here while
+        # the object store is down, and survive a container restart.
+        - name: mcp-audit-spool
+          emptyDir: { sizeLimit: {{ .Values.api.mcp.audit.spoolSizeLimit | quote }} }
+        {{- end }}
         {{- if .Values.postgres.caConfigMap }}
         # The RDS CA bundle the DSN's sslrootcert names (docs/PRODUCTION.md).
         - name: postgres-ca
@@ -91,9 +97,24 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
-            {{- if .Values.api.mcp.enabled }}
+            {{- with .Values.api.mcp }}
+            {{- if .enabled }}
             # The MCP server at /mcp (docs/MCP.md), behind the check above.
             - { name: AINTERCEPT_MCP_ENABLED, value: "true" }
+            {{- if .audience }}
+            # /mcp accepts only its own proxy application's audience, the other routes never.
+            - { name: AINTERCEPT_MCP_AUDIENCE, value: {{ (kindIs "slice" .audience | ternary (join "," .audience) .audience) | quote }} }
+            {{- end }}
+            - { name: AINTERCEPT_MCP_SQL_CONCURRENCY, value: {{ .sqlConcurrency | int | toString | quote }} }
+            # The audit trail: a record per tool call, spooled, then under <prefix>/audit/mcp/.
+            - { name: AINTERCEPT_MCP_AUDIT_ENABLED, value: {{ .audit.enabled | toString | quote }} }
+            {{- if not .audit.enabled }}
+            - { name: AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT, value: "true" }
+            {{- else }}
+            - { name: AINTERCEPT_MCP_AUDIT_FAIL_CLOSED, value: {{ .audit.failClosed | toString | quote }} }
+            - { name: AINTERCEPT_MCP_AUDIT_SPOOL, value: /var/spool/aintercept/mcp-audit }
+            {{- end }}
+            {{- end }}
             {{- end }}
             - { name: AINTERCEPT_CONFIG_VIEW, value: /etc/aintercept/config-view/config.json }
           ports:
@@ -111,6 +132,9 @@ spec:
             timeoutSeconds: 10
           volumeMounts:
             - { name: config-view, mountPath: /etc/aintercept/config-view, readOnly: true }
+            {{- if and .Values.api.mcp.enabled .Values.api.mcp.audit.enabled }}
+            - { name: mcp-audit-spool, mountPath: /var/spool/aintercept/mcp-audit }
+            {{- end }}
             {{- if .Values.postgres.caConfigMap }}
             - { name: postgres-ca, mountPath: /etc/aintercept/postgres-ca, readOnly: true }
             {{- end }}

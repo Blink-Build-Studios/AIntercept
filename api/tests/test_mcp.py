@@ -240,20 +240,52 @@ def test_raw_read_decodes_recorded_bodies(tmp_path):
 
 
 class FakeS3(http.server.BaseHTTPRequestHandler):
-    """ListObjectsV2 and GetObject, as S3 answers them (the namespace, a page of keys), and at /creds
-    a container credentials endpoint (EKS Pod Identity's answer). Records each request's headers."""
+    """ListObjectsV2, HeadObject, GetObject and PutObject, as S3 answers them (the namespace, a page of
+    keys), and at /creds a container credentials endpoint (EKS Pod Identity's answer). Records each
+    request: its headers, and its method and path as ":method" and ":path". head_sizes overrides the
+    size a HEAD reports (an object that changes between the HEAD and the GET); put_status fails PUTs."""
 
     objects = {
         "p/raw/2026-11-04/09/a.ndjson.gz": b"A",
         "p/raw/2026-11-04/09/b.ndjson.gz": b"BB",
         "p/raw/2026-11-05/00/c.ndjson.gz": b"C",
     }
+    head_sizes: dict[str, int] = {}
+    put_status = 200
     seen: list[dict[str, str]] = []
+
+    def _seen(self):
+        FakeS3.seen.append(
+            {":method": self.command, ":path": self.path} | {k.lower(): v for k, v in self.headers.items()}
+        )
+
+    def _key(self):
+        return urllib.parse.unquote(urllib.parse.urlparse(self.path).path.split("/", 2)[2])
+
+    def do_HEAD(self):  # noqa: N802
+        self._seen()
+        key = self._key()
+        if key not in self.objects:
+            self.send_response(404)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(self.head_sizes.get(key, len(self.objects[key]))))
+        self.end_headers()
+
+    def do_PUT(self):  # noqa: N802
+        self._seen()
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.put_status == 200:
+            self.objects[self._key()] = body
+        self.send_response(self.put_status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_GET(self):  # noqa: N802
         url = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
-        FakeS3.seen.append({k.lower(): v for k, v in self.headers.items()})
+        self._seen()
         if url.path == "/creds":
             body = json.dumps(
                 {
@@ -469,7 +501,14 @@ INIT = {
 ACCEPT = {"Accept": "application/json, text/event-stream"}
 
 
+# Auditing is on unless a deployment acknowledges it off. These tests' stores are the shared datasets' raw
+# files (conftest's templates), which a trail mustn't be written into: test_mcp_audit.py audits, on copies.
+NO_AUDIT = {"AINTERCEPT_MCP_AUDIT_ENABLED": "false", "AINTERCEPT_MCP_AUDIT_ACKNOWLEDGE_NO_AUDIT": "true"}
+
+
 def mcp_app(store, env, **kwargs):
+    if "AINTERCEPT_MCP_AUDIT_ENABLED" not in env:
+        env = NO_AUDIT | env
     return create_app(store=store, clock=lambda: FROZEN_NOW, query_id=lambda: FROZEN_QUERY_ID, mcp_env=env, **kwargs)
 
 
@@ -651,3 +690,155 @@ def test_the_skill_checks_the_pipeline_and_the_config_first():
     for tool in ("`pipeline_status`", "`config_history`", "`config`"):
         assert tool in before, tool
     assert "configuration" in before and "deploy" in before
+
+
+# ── limits: concurrent Postgres connections, an object's size (#141) ─────────
+
+
+def wait_for(cond, timeout=10.0):
+    import time
+
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def sleeping(dsn):
+    """How many MCP connections are running pg_sleep now."""
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        return conn.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name LIKE 'aintercept-mcp%'"
+            " AND query LIKE '%pg_sleep%' AND state = 'active'"
+        ).fetchall()[0][0]
+
+
+def test_sql_is_capped_per_pod(pg, monkeypatch):
+    """N calls run at once; the N+1th waits briefly for a slot, then is refused as busy. Once a slot is
+    free, calls run again."""
+    monkeypatch.setattr(mcp_server, "SQL_WAIT_S", 0.3)
+    t = Tools(pg.dsn, LocalSource(pg.raw), "", sql_concurrency=2)
+    errors = []
+
+    def slow():
+        try:
+            t.sql("SELECT pg_sleep(2)")
+        except Exception as e:  # noqa: BLE001 (reported below)
+            errors.append(e)
+
+    runs = [threading.Thread(target=slow) for _ in range(2)]
+    for r in runs:
+        r.start()
+    assert wait_for(lambda: sleeping(pg.dsn) == 2)
+    with pytest.raises(mcp_server.Busy, match="busy: this API pod is already running 2 MCP queries"):
+        t.sql("SELECT 1")
+    with pytest.raises(mcp_server.Busy):  # every tool's Postgres connection takes a slot
+        t.schema()
+    for r in runs:
+        r.join()
+    assert errors == []
+    assert t.sql("SELECT 1")["rows"] == [[1]]
+
+
+def test_a_busy_sql_call_over_mcp_and_the_api_still_answers(pg, monkeypatch, tmp_path):
+    """Over /mcp with a cap of 1: while one call runs, the next is refused with a readable "busy" error,
+    and the API's own routes still answer."""
+    monkeypatch.setattr(mcp_server, "SQL_WAIT_S", 0.3)
+    store = pg.store()
+    env = {
+        "AINTERCEPT_MCP_ENABLED": "true",
+        "AINTERCEPT_MCP_DEV_TOKEN": DEV,
+        "AINTERCEPT_MCP_SQL_CONCURRENCY": "1",
+        "AINTERCEPT_MCP_AUDIT_SPOOL": str(tmp_path / "spool"),
+    }
+    auth = {"Authorization": "Bearer " + DEV}
+    try:
+        with TestClient(mcp_app(store, env)) as c:
+            first = threading.Thread(
+                target=call, args=(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT pg_sleep(2)"}})
+            )
+            first.start()
+            assert wait_for(lambda: sleeping(pg.dsn) == 1)
+            out = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT 1"}}).json()["result"]
+            assert (
+                out["isError"] is True
+                and "busy: this API pod is already running 1 MCP queries" in (out["content"][0]["text"])
+            )
+            assert c.get("/api/v1/people").status_code == 200
+            first.join()
+            out = call(c, auth, "tools/call", {"name": "sql", "arguments": {"query": "SELECT 1"}}).json()["result"]
+            assert not out.get("isError") and out["structuredContent"]["rows"] == [[1]]
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "four", "1.5"])
+def test_the_sql_cap_is_a_whole_number(pg, bad, tmp_path):
+    store = pg.store()
+    env = {"AINTERCEPT_MCP_ENABLED": "1", "AINTERCEPT_MCP_DEV_TOKEN": DEV, "AINTERCEPT_MCP_SQL_CONCURRENCY": bad}
+    try:
+        with pytest.raises(ValueError, match="AINTERCEPT_MCP_SQL_CONCURRENCY"):
+            mcp_app(store, env | {"AINTERCEPT_MCP_AUDIT_SPOOL": str(tmp_path)})
+    finally:
+        store.close()
+
+
+BIG = "p/raw/2026-11-04/09/big.ndjson.gz"
+
+
+def requests_for(key):
+    """The fake S3's requests for one object: their methods, in order."""
+    return [h[":method"] for h in FakeS3.seen if urllib.parse.unquote(h[":path"]).split("?")[0].endswith("/" + key)]
+
+
+def test_raw_read_refuses_a_large_object_without_reading_it(fake_s3, monkeypatch):
+    """Over the limit: refused after a HEAD, before any GET."""
+    monkeypatch.setattr(FakeS3, "objects", {BIG: gzip.compress(b'{"a":1}\n' * 50)})
+    monkeypatch.setattr(mcp_server, "OBJECT_BYTES", 20)
+    s3 = S3Source("bkt", "us-east-1", endpoint=fake_s3, access_key="ak", secret_key="sk")  # noqa: S106 (fake)
+    with pytest.raises(mcp_server.Refused, match="object over 20 bytes"):
+        Tools("unused", s3, "p/").raw_read(BIG)
+    assert requests_for(BIG) == ["HEAD"]
+
+
+def test_raw_read_reads_through_a_bounded_stream(fake_s3, monkeypatch):
+    """An object that grows between its HEAD and its GET can't overrun the limit: the read stops past it."""
+    monkeypatch.setattr(FakeS3, "objects", {BIG: b"x" * 500})
+    monkeypatch.setattr(FakeS3, "head_sizes", {BIG: 10})
+    monkeypatch.setattr(mcp_server, "OBJECT_BYTES", 20)
+    s3 = S3Source("bkt", "us-east-1", endpoint=fake_s3, access_key="ak", secret_key="sk")  # noqa: S106 (fake)
+    with pytest.raises(ValueError, match="over 20 bytes"):
+        Tools("unused", s3, "p/").raw_read(BIG)
+    assert requests_for(BIG) == ["HEAD", "GET"]
+
+
+def test_raw_read_refuses_a_long_range_without_reading_it(fake_s3, monkeypatch):
+    monkeypatch.setattr(FakeS3, "objects", {BIG: b"x" * 500})
+    monkeypatch.setattr(mcp_server, "OBJECT_BYTES", 20)
+    s3 = S3Source("bkt", "us-east-1", endpoint=fake_s3, access_key="ak", secret_key="sk")  # noqa: S106 (fake)
+    with pytest.raises(mcp_server.Refused, match="length over 20 bytes"):
+        Tools("unused", s3, "p/").raw_read(BIG, offset=0, length=21)
+    assert requests_for(BIG) == []
+
+
+def test_a_bounded_read_asks_for_one_byte_past_the_limit(tmp_path):
+    """LocalSource and S3Source read max_bytes + 1 at most: enough to tell an object of exactly the limit
+    from a larger one."""
+    from aintercept_api import objects
+
+    asked = []
+
+    def read(n):
+        asked.append(n)
+        return b"y" * min(n if n is not None else 100, 100)
+
+    assert objects._bounded(read, "k", 100) == b"y" * 100
+    with pytest.raises(objects.TooLarge):
+        objects._bounded(read, "k", 99)
+    assert asked == [101, 100]
+    (tmp_path / "f").write_bytes(b"z" * 30)
+    assert LocalSource(tmp_path).get("f", 30) == b"z" * 30 and LocalSource(tmp_path).size("f") == 30
+    with pytest.raises(objects.TooLarge):
+        LocalSource(tmp_path).get("f", 29)
