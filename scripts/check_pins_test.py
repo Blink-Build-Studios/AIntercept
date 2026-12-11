@@ -30,6 +30,22 @@ class DockerfileFroms(unittest.TestCase):
             text = f"# digest published {day}\nFROM golang:1.26.12-bookworm{DIGEST}\n"
             self.assertEqual(len(pins.dockerfile_errors("Dockerfile", text, NOW)), n, day)
 
+    def test_a_security_exception_allows_an_under_age_digest(self):
+        # The owner's rule: a security fix may override the age rule, recorded with its advisories.
+        text = f"# digest published 2026-12-08; security exception: GO-2026-7037, CVE-2026-1234\nFROM golang:1.26.12-bookworm{DIGEST}\n"
+        self.assertEqual(pins.dockerfile_errors("Dockerfile", text, NOW), [])
+
+    def test_an_exception_without_an_advisory_fails(self):
+        for tail in ("; security exception:", "; security exception: urgent", "; security exception: GO-2026", "; because"):
+            text = f"# digest published 2026-12-08{tail}\nFROM golang:1.26.12-bookworm{DIGEST}\n"
+            self.assertEqual(len(pins.dockerfile_errors("Dockerfile", text, NOW)), 1, tail)
+
+    def test_advisories(self):
+        self.assertEqual(pins.advisories(" GO-2026-7037, GHSA-abcd-1234-wxyz ,CVE-2026-97048"),
+                         ["GO-2026-7037", "GHSA-abcd-1234-wxyz", "CVE-2026-97048"])
+        for bad in ("", "GO-2026-7037,", "GO-2026-7037 GO-2026-7039", "soon"):
+            self.assertIsNone(pins.advisories(bad), bad)
+
     def test_a_floating_tag_fails(self):
         for ref in ("golang:1.26-bookworm", "python:3.13-slim", "node", "gcr.io/distroless/static-debian12:nonroot"):
             errs = pins.dockerfile_errors("Dockerfile", f"FROM {ref} AS build\n")
@@ -65,6 +81,36 @@ class DockerfileFroms(unittest.TestCase):
         self.assertFalse([f for f in files if "node_modules" in f])
         for path, text in files.items():
             self.assertEqual(pins.dockerfile_errors(path, text), [], path)
+
+
+class GoModExceptions(unittest.TestCase):
+    GOMOD = """module example.com/m
+
+go 1.26.0
+
+require github.com/a/b v1.2.3 // security exception: GO-2026-0001
+
+require (
+	github.com/c/d v1.0.0
+	golang.org/x/net v0.64.0 // indirect; security exception: GO-2026-7051, GO-2026-7052
+	golang.org/x/text v0.44.0 // indirect
+)
+"""
+
+    def test_exceptions_by_module(self):
+        self.assertEqual(pins.gomod_exceptions(self.GOMOD),
+                         {"github.com/a/b": ["GO-2026-0001"], "golang.org/x/net": ["GO-2026-7051", "GO-2026-7052"]})
+        self.assertEqual(pins.gomod_errors("go.mod", self.GOMOD), [])
+
+    def test_an_exception_without_an_advisory_fails(self):
+        for tail in ("// indirect; security exception:", "// security exception: urgent"):
+            text = f"require golang.org/x/net v0.64.0 {tail}\n"
+            self.assertIsNone(pins.gomod_exceptions(text)["golang.org/x/net"], tail)
+            self.assertEqual(len(pins.gomod_errors("go.mod", text)), 1, tail)
+
+    def test_the_repo_s_go_mods_pass(self):
+        for m in ("aintercept", "fixture"):
+            self.assertEqual(pins.gomod_errors(f"{m}/go.mod", (pins.REPO / m / "go.mod").read_text()), [], m)
 
 
 class WorkflowUses(unittest.TestCase):

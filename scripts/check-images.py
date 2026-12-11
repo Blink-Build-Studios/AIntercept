@@ -73,7 +73,7 @@ def problems(kind: str, files: list[str], public: set[str]) -> list[str]:
 
 def recorded_date(dockerfile: str, base: str) -> str | None:
     """The `# digest published` date check-pins.py holds above the base's FROM."""
-    m = re.search(r"^#\s*digest published (\d{4}-\d{2}-\d{2})\nFROM\s+(?:--\S+\s+)*" + re.escape(base) + r"\b",
+    m = re.search(r"^#\s*digest published (\d{4}-\d{2}-\d{2})[^\n]*\nFROM\s+(?:--\S+\s+)*" + re.escape(base) + r"\b",
                   dockerfile, re.M)
     return m.group(1) if m else None
 

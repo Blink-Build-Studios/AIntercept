@@ -194,7 +194,7 @@ PIP_AUDIT := pip-audit==2.10.1
 audit: audit-go audit-api audit-ui ## Vulnerability scans: govulncheck, pip-audit, pnpm audit (needs the network)
 
 .PHONY: audit-go
-audit-go: ## govulncheck on every Go module, with the images' Go: fails on a vulnerability the code calls
+audit-go: ## govulncheck on every Go module, with the images' Go (fails on a vulnerability the code calls), and the Go modules' 14-day release age
 	python3 scripts/audit-go.py
 
 .PHONY: audit-api

@@ -9,13 +9,18 @@ is configured (docs/ui/BUILD_PLAN.md §11).
   [tool.uv] exclude-newer is at least 14 days in the past, so uv resolves nothing newer.
 - The Postgres image (docs/PIPELINE.md v7): docker-compose.yml pins it by digest, and every CI
   service container runs that same image (scripts/test-pg.sh reads it from docker-compose.yml).
-- Every Dockerfile's FROM is a tag pinned by digest (`golang:1.26.11-bookworm@sha256:...`), unless
+- Every Dockerfile's FROM is a tag pinned by digest (`golang:1.26.12-bookworm@sha256:...`), unless
   it names an earlier stage, under a `# digest published YYYY-MM-DD` line at least 14 days old (the
   release-age rule, read from the registry when pinning: the image config's `created`, or the tag's
   history), and every Go builder is the same image (`make audit-go` runs
   govulncheck with its Go).
 - Every workflow `uses:` is pinned to a full commit SHA, with its version in a comment
   (`actions/checkout@<sha> # v4.4.0`).
+The owner's exception to the release-age rule: a security fix may override it, recorded with the
+advisory IDs it fixes, and only that way. A FROM's line reads `# digest published 2026-12-08;
+security exception: GO-2026-7037, ...`; a Go module's require line carries `// security exception:
+GO-...` (scripts/audit-go.py checks Go modules' release dates, from the module proxy). Under age
+without an advisory still fails.
 Lockfile freshness is checked by CI's `pnpm install --frozen-lockfile` and `uv sync --locked`.
 """
 
@@ -33,7 +38,14 @@ MIN_AGE = timedelta(days=14)
 DIGEST_REF = re.compile(r"^[a-z0-9][\w./-]*(?::\d+/[\w./-]+)?:[\w.-]+@sha256:[0-9a-f]{64}$")
 FROM = re.compile(r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$", re.I)
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?([^'\"\s#]+)['\"]?\s*(#.*)?$")
-PUBLISHED = re.compile(r"^#\s*digest published (\d{4}-\d{2}-\d{2})\b")
+PUBLISHED = re.compile(r"^#\s*digest published (\d{4}-\d{2}-\d{2})(?:;\s*security exception:(.*))?$")
+ADVISORY = re.compile(r"^(GO-\d{4}-\d+|CVE-\d{4}-\d+|GHSA(-[0-9a-z]{4}){3})$")
+
+
+def advisories(text: str) -> list[str] | None:
+    """A security exception's advisory IDs (GO-, CVE- or GHSA-), comma-separated; None unless all are."""
+    ids = [i.strip() for i in text.split(",")]
+    return ids if all(ADVISORY.match(i) for i in ids) else None
 SKIP_DIRS = {".git", "node_modules", ".venv", "data", ".cache", "dist", "storybook-static"}
 
 
@@ -78,8 +90,12 @@ def dockerfile_errors(path: str, text: str, now: datetime | None = None) -> list
         elif not (m := PUBLISHED.match(above)):
             errors.append(f"{path}: FROM {image}: say when the digest was published, on the line above "
                           "(# digest published YYYY-MM-DD)")
-        elif now - datetime.fromisoformat(m.group(1)).replace(tzinfo=UTC) < MIN_AGE:
-            errors.append(f"{path}: FROM {image}: its digest, published {m.group(1)}, is less than 14 days old")
+        elif m.group(2) is not None and advisories(m.group(2)) is None:
+            errors.append(f"{path}: FROM {image}: a security exception names the advisories it fixes "
+                          "(; security exception: GO-..., CVE-...)")
+        elif m.group(2) is None and now - datetime.fromisoformat(m.group(1)).replace(tzinfo=UTC) < MIN_AGE:
+            errors.append(f"{path}: FROM {image}: its digest, published {m.group(1)}, is less than 14 days old "
+                          "(a security fix may override this: add `; security exception: <advisory IDs>`)")
         if stage:
             stages.add(stage.lower())
     return errors
@@ -103,6 +119,26 @@ def dockerfiles() -> dict[str, str]:
                 p = pathlib.Path(root) / name
                 out[str(p.relative_to(REPO))] = p.read_text()
     return out
+
+
+GO_REQUIRE = re.compile(r"^\s*(?:require\s+)?([\w.~/-]+\.[\w.~/-]+)\s+(v\S+)\s*//(.*)$")
+SECURITY_EXCEPTION = re.compile(r"security exception:(.*)$")
+
+
+def gomod_exceptions(text: str) -> dict[str, list[str] | None]:
+    """The go.mod requirements under a security exception (`// [indirect; ]security exception:
+    GO-...`): module path to its advisories, or None when they aren't advisory IDs."""
+    out = {}
+    for line in text.splitlines():
+        m = GO_REQUIRE.match(line)
+        if m and (e := SECURITY_EXCEPTION.search(m.group(3))):
+            out[m.group(1)] = advisories(e.group(1))
+    return out
+
+
+def gomod_errors(path: str, text: str) -> list[str]:
+    return [f"{path}: {mod}: a security exception names the advisories it fixes (// security exception: GO-...)"
+            for mod, ids in gomod_exceptions(text).items() if ids is None]
 
 
 def workflow_errors(path: str, text: str) -> list[str]:
@@ -169,6 +205,8 @@ def main() -> int:
     for path, text in sorted(files.items()):
         errors += dockerfile_errors(path, text)
     errors += go_builder_errors(files)
+    for m in ("aintercept", "fixture"):
+        errors += gomod_errors(f"{m}/go.mod", (REPO / m / "go.mod").read_text())
     for wf in sorted((REPO / ".github" / "workflows").glob("*.yml")):
         errors += workflow_errors(str(wf.relative_to(REPO)), wf.read_text())
 

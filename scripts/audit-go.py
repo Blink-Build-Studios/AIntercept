@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
-"""govulncheck on every Go module, with the Go the images build with (`make audit-go`).
+"""govulncheck on every Go module, with the Go the images build with, and the Go modules' release
+age (`make audit-go`, CI's audit-go job; both need the network).
 
-Fails on a vulnerability the code calls (govulncheck's own rule: symbol-level findings), unless
-EXCEPTIONS lists it until a date. An exception is only for a fix too new for the 14-day
-release-age rule: it names the day the fix passes, and fails from that day, and as soon as the
-finding is gone, so it's removed with the bump.
+- govulncheck: fails on any vulnerability the code calls (govulncheck's own rule: symbol-level
+  findings).
+- Release age: every module in each build list (`go list -m all`) was released at least 14 days
+  ago, by the module proxy's time, unless its go.mod require line carries a security exception
+  naming the advisories the version fixes (`// security exception: GO-...`; the owner's rule, and
+  scripts/check-pins.py's format). Under age without one fails.
 """
 
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime, timedelta
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 MODULES = ["aintercept", "fixture"]
 GOVULNCHECK = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
+MIN_AGE = timedelta(days=14)
+REQUIRE = re.compile(r"^\s*(?:require\s+)?([\w.~/-]+\.[\w.~/-]+)\s+v\S+")
 
-# osv id: (the day the fix passes the release-age rule, why)
-GO_1_26_12 = "fixed in Go 1.26.12; golang:1.26.12-bookworm was first published 2026-12-08"
-EXCEPTIONS = {
-    "GO-2026-7037": ("2026-12-22", GO_1_26_12),
-    "GO-2026-7039": ("2026-12-22", GO_1_26_12),
-    "GO-2026-7049": ("2026-12-22", GO_1_26_12),
-    "GO-2026-7051": ("2026-12-22", GO_1_26_12),
-    "GO-2026-7052": ("2026-12-22", GO_1_26_12 + ", and in golang.org/x/net v0.64.0, released 2026-12-08"),
-}
+_spec = importlib.util.spec_from_file_location("check_pins", REPO / "scripts" / "check-pins.py")
+pins = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pins)
 
 
 def go_version() -> str:
@@ -67,37 +67,47 @@ def called(out: str) -> dict[str, str]:
     return {osv: "; ".join(w) for osv, w in found.items()}
 
 
-def failures(found: dict[str, str], exceptions: dict[str, tuple[str, str]], today: date) -> list[str]:
+def requires(gomod: str) -> set[str]:
+    """The modules a go.mod requires: tidy, every module the build uses."""
+    return {m.group(1) for line in gomod.splitlines() if (m := REQUIRE.match(line))}
+
+
+def module_age_errors(mods: list[dict], exceptions: dict[str, list[str] | None], now: datetime,
+                      required: set[str] | None = None) -> list[str]:
+    """`go list -m -json all`'s modules (those go.mod requires) released less than 14 days ago
+    without a security exception."""
     out = []
-    for osv, where in sorted(found.items()):
-        until = exceptions.get(osv, (None,))[0]
-        if until is None:
-            out.append(f"{osv}: {where} (https://pkg.go.dev/vuln/{osv})")
-        elif today >= date.fromisoformat(until):
-            out.append(f"{osv}: {where}; its exception ended {until}: the fix passes the release-age rule, bump it")
-    for osv in sorted(set(exceptions) - set(found)):
-        out.append(f"{osv}: no longer found; remove its exception from scripts/audit-go.py")
+    for m in mods:
+        if m.get("Main") or "Time" not in m or (required is not None and m["Path"] not in required):
+            continue
+        released = datetime.fromisoformat(m["Time"].replace("Z", "+00:00"))
+        if now - released < MIN_AGE and not exceptions.get(m["Path"]):
+            out.append(f"{m['Path']}@{m['Version']}: released {released.date()}, less than 14 days ago "
+                       "(a security fix may override this: `// security exception: <advisory IDs>` on its require line)")
     return out
 
 
 def main() -> int:
     toolchain = f"go{go_version()}"
-    found = {}
+    env = {**os.environ, "GOTOOLCHAIN": toolchain}
+    found, errors = {}, []
     for m in MODULES:
         print(f"govulncheck {m} ({toolchain})", flush=True)
         run = subprocess.run(["go", "run", GOVULNCHECK, "-format", "json", "./..."], cwd=REPO / m, text=True,
-                             stdout=subprocess.PIPE, env={**os.environ, "GOTOOLCHAIN": toolchain})
+                             stdout=subprocess.PIPE, env=env)
         if run.returncode != 0:
             print(f"audit-go: govulncheck failed in {m}", file=sys.stderr)
             return 1
         for osv, where in called(run.stdout).items():
             found[osv] = f"{found[osv]}; {where}" if osv in found else where
-    today = datetime.now(UTC).date()
-    for osv in sorted(set(found) & set(EXCEPTIONS)):
-        until, why = EXCEPTIONS[osv]
-        if today < date.fromisoformat(until):
-            print(f"{osv}: excepted until {until} ({why}): {found[osv]}")
-    errors = failures(found, EXCEPTIONS, today)
+        # The module's own build list (GOWORK=off: go.work would merge the modules'), its release times
+        # from the module proxy.
+        listed = subprocess.run(["go", "list", "-m", "-json", "all"], cwd=REPO / m, text=True,
+                                stdout=subprocess.PIPE, env={**env, "GOWORK": "off"}, check=True)
+        gomod = (REPO / m / "go.mod").read_text()
+        errors += [f"{m}: {e}" for e in module_age_errors(list(objects(listed.stdout)), pins.gomod_exceptions(gomod),
+                                                          datetime.now(UTC), requires(gomod))]
+    errors = [f"{osv}: {where} (https://pkg.go.dev/vuln/{osv})" for osv, where in sorted(found.items())] + errors
     for e in errors:
         print(e, file=sys.stderr)
     if errors:

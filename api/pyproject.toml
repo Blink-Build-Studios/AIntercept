@@ -37,6 +37,8 @@ dev = [
 [tool.uv]
 # Supply-chain rule: nothing released in the last two weeks. Move this date
 # forward deliberately (scripts/check-pins.py fails if it is less than 14 days old).
+# A security fix may override it, recorded with the advisory IDs it fixes
+# (docs/ui/BUILD_PLAN.md §11).
 exclude-newer = "2026-10-30T00:00:00Z"
 
 [tool.ruff]

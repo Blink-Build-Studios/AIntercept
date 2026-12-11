@@ -170,7 +170,7 @@ jobs:
 
   # The vulnerability scans (make audit): exact tool versions; a finding fails the check.
   audit-go:
-    name: Audit Go (govulncheck, with the images' Go)
+    name: Audit Go (govulncheck with the images' Go, and Go modules' release age)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
