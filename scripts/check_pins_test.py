@@ -2,6 +2,7 @@
 import importlib.util
 import pathlib
 import unittest
+from datetime import UTC, datetime
 
 spec = importlib.util.spec_from_file_location("check_pins", pathlib.Path(__file__).with_name("check-pins.py"))
 pins = importlib.util.module_from_spec(spec)
@@ -9,12 +10,25 @@ spec.loader.exec_module(pins)
 
 DIGEST = "@sha256:" + "a" * 64
 SHA = "b" * 40
+NOW = datetime(2026, 12, 11, tzinfo=UTC)
+OLD = "# digest published 2026-11-24\n"  # 17 days before NOW
 
 
 class DockerfileFroms(unittest.TestCase):
     def test_pinned_by_digest(self):
-        text = f"FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm{DIGEST} AS build\nFROM gcr.io/distroless/static-debian12:nonroot{DIGEST}\n"
-        self.assertEqual(pins.dockerfile_errors("Dockerfile", text), [])
+        text = f"{OLD}FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm{DIGEST} AS build\nRUN x\n\n{OLD}FROM gcr.io/distroless/static-debian12:nonroot{DIGEST}\n"
+        self.assertEqual(pins.dockerfile_errors("Dockerfile", text, NOW), [])
+
+    def test_a_digest_needs_its_published_date(self):
+        # The release-age rule, offline: the date is recorded beside the digest.
+        errs = pins.dockerfile_errors("Dockerfile", f"# a builder\nFROM golang:1.26.12-bookworm{DIGEST}\n", NOW)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("digest published", errs[0])
+
+    def test_a_digest_under_14_days_old_fails(self):
+        for day, n in (("2026-11-27", 0), ("2026-11-28", 1), ("2026-12-08", 1)):
+            text = f"# digest published {day}\nFROM golang:1.26.12-bookworm{DIGEST}\n"
+            self.assertEqual(len(pins.dockerfile_errors("Dockerfile", text, NOW)), n, day)
 
     def test_a_floating_tag_fails(self):
         for ref in ("golang:1.26-bookworm", "python:3.13-slim", "node", "gcr.io/distroless/static-debian12:nonroot"):
@@ -24,11 +38,11 @@ class DockerfileFroms(unittest.TestCase):
 
     def test_a_digest_without_a_tag_fails(self):
         # The tag says what it is; the digest is what it's pinned to.
-        self.assertEqual(len(pins.dockerfile_errors("Dockerfile", f"FROM golang{DIGEST}\n")), 1)
+        self.assertEqual(len(pins.dockerfile_errors("Dockerfile", f"{OLD}FROM golang{DIGEST}\n", NOW)), 1)
 
     def test_earlier_stages_and_scratch_need_no_pin(self):
-        text = f"FROM golang:1.26.12-bookworm{DIGEST} AS Build\nFROM build AS examples\nFROM BUILD\nFROM scratch\n"
-        self.assertEqual(pins.dockerfile_errors("Dockerfile", text), [])
+        text = f"{OLD}FROM golang:1.26.12-bookworm{DIGEST} AS Build\nFROM build AS examples\nFROM BUILD\nFROM scratch\n"
+        self.assertEqual(pins.dockerfile_errors("Dockerfile", text, NOW), [])
 
     def test_a_variable_image_fails(self):
         self.assertEqual(len(pins.dockerfile_errors("Dockerfile", "ARG BASE\nFROM $BASE\n")), 1)

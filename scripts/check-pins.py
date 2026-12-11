@@ -9,8 +9,10 @@ is configured (docs/ui/BUILD_PLAN.md §11).
   [tool.uv] exclude-newer is at least 14 days in the past, so uv resolves nothing newer.
 - The Postgres image (docs/PIPELINE.md v7): docker-compose.yml pins it by digest, and every CI
   service container runs that same image (scripts/test-pg.sh reads it from docker-compose.yml).
-- Every Dockerfile's FROM is a tag pinned by digest (`golang:1.26.12-bookworm@sha256:...`), unless
-  it names an earlier stage, and every Go builder is the same image (`make audit-go` runs
+- Every Dockerfile's FROM is a tag pinned by digest (`golang:1.26.11-bookworm@sha256:...`), unless
+  it names an earlier stage, under a `# digest published YYYY-MM-DD` line at least 14 days old (the
+  release-age rule, read from the registry when pinning: the image config's `created`, or the tag's
+  history), and every Go builder is the same image (`make audit-go` runs
   govulncheck with its Go).
 - Every workflow `uses:` is pinned to a full commit SHA, with its version in a comment
   (`actions/checkout@<sha> # v4.4.0`).
@@ -31,42 +33,53 @@ MIN_AGE = timedelta(days=14)
 DIGEST_REF = re.compile(r"^[a-z0-9][\w./-]*(?::\d+/[\w./-]+)?:[\w.-]+@sha256:[0-9a-f]{64}$")
 FROM = re.compile(r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$", re.I)
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?([^'\"\s#]+)['\"]?\s*(#.*)?$")
+PUBLISHED = re.compile(r"^#\s*digest published (\d{4}-\d{2}-\d{2})\b")
 SKIP_DIRS = {".git", "node_modules", ".venv", "data", ".cache", "dist", "storybook-static"}
 
 
-def dockerfile_lines(text: str) -> list[str]:
-    """The Dockerfile's instructions, with line continuations joined and comments dropped."""
-    lines, cur = [], ""
+def dockerfile_lines(text: str) -> list[tuple[str, str]]:
+    """The Dockerfile's instructions, with line continuations joined, each with the comment line
+    right above it ("" if none)."""
+    lines, cur, above, prev = [], "", "", ""
     for raw in text.splitlines():
         if not cur and raw.lstrip().startswith("#"):
+            prev = raw.strip()
             continue
+        if not cur:
+            above, prev = prev, ""
         if raw.rstrip().endswith("\\"):
             cur += raw.rstrip()[:-1] + " "
             continue
-        lines.append(cur + raw)
+        lines.append((cur + raw, above))
         cur = ""
     if cur:
-        lines.append(cur)
+        lines.append((cur, above))
     return lines
 
 
-def froms(text: str) -> list[tuple[str, str | None]]:
-    """Each FROM's image and stage name."""
+def froms(text: str) -> list[tuple[str, str | None, str]]:
+    """Each FROM's image, stage name, and the comment line above it."""
     out = []
-    for line in dockerfile_lines(text):
+    for line, above in dockerfile_lines(text):
         m = FROM.match(line.strip())
         if m:
-            out.append((m.group(1), m.group(2)))
+            out.append((m.group(1), m.group(2), above))
     return out
 
 
-def dockerfile_errors(path: str, text: str) -> list[str]:
+def dockerfile_errors(path: str, text: str, now: datetime | None = None) -> list[str]:
+    now = now or datetime.now(UTC)
     errors, stages = [], set()
-    for image, stage in froms(text):
+    for image, stage, above in froms(text):
         if image.lower() in stages or image == "scratch":
             pass
         elif not DIGEST_REF.match(image):
             errors.append(f"{path}: FROM {image}: pin a tag by digest (name:tag@sha256:...)")
+        elif not (m := PUBLISHED.match(above)):
+            errors.append(f"{path}: FROM {image}: say when the digest was published, on the line above "
+                          "(# digest published YYYY-MM-DD)")
+        elif now - datetime.fromisoformat(m.group(1)).replace(tzinfo=UTC) < MIN_AGE:
+            errors.append(f"{path}: FROM {image}: its digest, published {m.group(1)}, is less than 14 days old")
         if stage:
             stages.add(stage.lower())
     return errors
@@ -74,7 +87,7 @@ def dockerfile_errors(path: str, text: str) -> list[str]:
 
 def go_builder_errors(files: dict[str, str]) -> list[str]:
     """Every Go builder is one image, so govulncheck checks the Go every image is built with."""
-    seen = {image: path for path, text in files.items() for image, _ in froms(text) if image.startswith("golang:")}
+    seen = {image: path for path, text in files.items() for image, _, _ in froms(text) if image.startswith("golang:")}
     if len(seen) > 1:
         return [f"Dockerfiles build with different Go images: {', '.join(f'{p} {i}' for i, p in sorted(seen.items()))}"]
     return []

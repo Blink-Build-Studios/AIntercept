@@ -65,5 +65,19 @@ class FinalBase(unittest.TestCase):
             self.assertIn("@sha256:", images.stage_base(text, target), kind)
 
 
+class PublishedDate(unittest.TestCase):
+    TEXT = "# digest published 2026-11-24\nFROM python:3.13.18-slim@sha256:abc AS build\nFROM build\n"
+
+    def test_the_recorded_date(self):
+        self.assertEqual(images.recorded_date(self.TEXT, "python:3.13.18-slim@sha256:abc"), "2026-11-24")
+        self.assertIsNone(images.recorded_date(self.TEXT, "other:1@sha256:def"))
+
+    def test_the_image_is_no_newer_than_recorded(self):
+        self.assertEqual(images.date_problems("2026-11-24T05:03:50.2Z", "2026-11-24"), [])
+        self.assertEqual(images.date_problems("1970-01-01T00:00:00Z", "2026-08-21"), [])  # distroless: no date
+        self.assertEqual(len(images.date_problems("2026-12-08T19:24:11Z", "2026-11-24")), 1)
+        self.assertEqual(len(images.date_problems("2026-11-24T05:03:50Z", None)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

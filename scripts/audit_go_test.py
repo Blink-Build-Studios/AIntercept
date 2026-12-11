@@ -33,6 +33,11 @@ class Called(unittest.TestCase):
                      finding("GO-3", CALLED, CALLER))
         self.assertEqual(audit.called(out), {"GO-3": "golang.org/x/net@v0.61.0 (fixed in v9.9.9), called from internal/events/filesink.go:47"})
 
+    def test_every_place_it_is_called_is_kept(self):
+        other = {**CALLER, "position": {"filename": "internal/probe/probe.go", "line": 193}}
+        got = audit.called(stream(finding("GO-3", CALLED, CALLER), finding("GO-3", CALLED, other), finding("GO-3", CALLED, CALLER)))
+        self.assertEqual(got["GO-3"].count("called from"), 2)
+
     def test_nothing_called(self):
         self.assertEqual(audit.called(stream({"config": {}}, finding("GO-1", MODULE))), {})
 

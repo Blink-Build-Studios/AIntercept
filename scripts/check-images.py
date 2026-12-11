@@ -9,6 +9,8 @@ files its final stage adds: the layers above its base image, which is pinned by 
 - aintercept-examples: the two example Interceptors.
 - aintercept-api: the venv and the built UI. No MSW service worker, no tests, no samples, no
   source tree beside the installed package.
+And each base, pulled here anyway, is no newer than the `# digest published` date recorded above
+its FROM (the date check-pins.py holds to the 14-day release-age rule offline).
 
 Needs Docker; `make check-images`, and CI's `images` job.
 """
@@ -68,6 +70,22 @@ def problems(kind: str, files: list[str], public: set[str]) -> list[str]:
     return out
 
 
+def recorded_date(dockerfile: str, base: str) -> str | None:
+    """The `# digest published` date check-pins.py holds above the base's FROM."""
+    m = re.search(r"^#\s*digest published (\d{4}-\d{2}-\d{2})\nFROM\s+(?:--\S+\s+)*" + re.escape(base) + r"\b",
+                  dockerfile, re.M)
+    return m.group(1) if m else None
+
+
+def date_problems(created: str, recorded: str | None) -> list[str]:
+    """The base image can't be newer than the date recorded for it (check-pins.py's age rule)."""
+    if recorded is None:
+        return ["no `# digest published` date above its FROM"]
+    if created[:10] > recorded:
+        return [f"created {created[:10]}, after its recorded date {recorded}"]
+    return []
+
+
 def docker(*args: str, **kw) -> str:
     return subprocess.run(["docker", *args], check=True, text=True, stdout=subprocess.PIPE, **kw).stdout.strip()
 
@@ -97,8 +115,11 @@ def main() -> int:
     for kind, (dockerfile, context, target) in IMAGES.items():
         args = ["build", "-q", "-f", str(REPO / dockerfile)] + (["--target", target] if target else [])
         image = docker(*args, str(REPO / context))
-        files = added_files(image, stage_base((REPO / dockerfile).read_text(), target))
-        found = problems(kind, files, public)
+        text = (REPO / dockerfile).read_text()
+        base = stage_base(text, target)
+        files = added_files(image, base)
+        created = docker("image", "inspect", "-f", "{{.Created}}", base)
+        found = problems(kind, files, public) + [f"base {base}: {p}" for p in date_problems(created, recorded_date(text, base))]
         errors += [f"{kind}: {p}" for p in found]
         print(f"{kind}: {len(files)} files over its base" + ("" if found else ", ok"))
     for e in errors:

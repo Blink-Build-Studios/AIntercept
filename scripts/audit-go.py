@@ -20,8 +20,13 @@ MODULES = ["aintercept", "fixture"]
 GOVULNCHECK = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
 
 # osv id: (the day the fix passes the release-age rule, why)
+GO_1_26_12 = "fixed in Go 1.26.12; golang:1.26.12-bookworm was first published 2026-12-08"
 EXCEPTIONS = {
-    "GO-2026-7052": ("2026-12-22", "fixed in golang.org/x/net v0.64.0, released 2026-12-08"),
+    "GO-2026-7037": ("2026-12-22", GO_1_26_12),
+    "GO-2026-7039": ("2026-12-22", GO_1_26_12),
+    "GO-2026-7049": ("2026-12-22", GO_1_26_12),
+    "GO-2026-7051": ("2026-12-22", GO_1_26_12),
+    "GO-2026-7052": ("2026-12-22", GO_1_26_12 + ", and in golang.org/x/net v0.64.0, released 2026-12-08"),
 }
 
 
@@ -47,16 +52,19 @@ def objects(out: str):
 
 def called(out: str) -> dict[str, str]:
     """The vulnerabilities the code calls, by osv id: where, and the fix."""
-    found = {}
+    found: dict[str, list[str]] = {}
     for obj in objects(out):
         f = obj.get("finding")
         if not f or "function" not in f["trace"][0]:
             continue
         vuln, entry = f["trace"][0], f["trace"][-1]
         pos = entry.get("position", {})
-        found[f["osv"]] = (f"{vuln['module']}@{vuln['version']} (fixed in {f.get('fixed_version', 'no release')}), "
-                           f"called from {pos.get('filename', entry.get('function'))}:{pos.get('line', '?')}")
-    return found
+        where = (f"{vuln['module']}@{vuln['version']} (fixed in {f.get('fixed_version', 'no release')}), "
+                 f"called from {pos.get('filename', entry.get('function'))}:{pos.get('line', '?')}")
+        found.setdefault(f["osv"], [])
+        if where not in found[f["osv"]]:
+            found[f["osv"]].append(where)
+    return {osv: "; ".join(w) for osv, w in found.items()}
 
 
 def failures(found: dict[str, str], exceptions: dict[str, tuple[str, str]], today: date) -> list[str]:
@@ -82,7 +90,8 @@ def main() -> int:
         if run.returncode != 0:
             print(f"audit-go: govulncheck failed in {m}", file=sys.stderr)
             return 1
-        found |= called(run.stdout)
+        for osv, where in called(run.stdout).items():
+            found[osv] = f"{found[osv]}; {where}" if osv in found else where
     today = datetime.now(UTC).date()
     for osv in sorted(set(found) & set(EXCEPTIONS)):
         until, why = EXCEPTIONS[osv]
