@@ -519,6 +519,39 @@ def test_attribution_class(dataset, pg_client_for):
     assert rows["kh-org"]["org"] is None  # an org with no name: none to show
 
 
+def test_attribution_worker_org_only(dataset, pg_client_for):
+    """A cloud-session worker's token is looked up at its session (issue #135): once a lookup names its
+    organization, its calls move from unresolved (no lookup) to org only, still a worker's, and its reason line's
+    inputs are the org-only worker's (no lookup names a person for it)."""
+    calls(dataset, 3, "kh-wrk", "sk-ant…wrk1", ["2026-11-01"], user_agent="claude-code/2.1.335")
+    dataset.credential(
+        at("2026-11-01", 0),
+        "kh-wrk",
+        "sk-ant…wrk1",
+        "no_lookup",
+        credential_type="anthropic-worker",
+        client="claude-code/2.1.335",
+    )
+    dataset.credential(
+        at("2026-11-02", 0),
+        "kh-wrk",
+        "sk-ant…wrk1",
+        "org_only",
+        credential_type="anthropic-worker",
+        client="claude-code/2.1.335",
+        org_id=ORG,
+    )
+    client = pg_client_for(dataset)
+    d = get(client).json()["data"]
+    assert d["headline"] == {"modelCalls": 3, "attributedToPerson": 0, "attributedToOrgOnly": 3, "unattributed": 0}
+    row = {x["credentialId"]: x for x in d["unresolved"]["rows"]}["kh-wrk"]
+    assert (row["attribution"], row["reason"], row["credentialType"]) == (
+        "org_only",
+        "no_lookup",
+        "cloud_session_worker",
+    )
+
+
 def test_attribution_reason_inputs(dataset, pg_client_for):
     """Every row carries what its reason line needs (handoff §11U Reason lines; a missing variable drops its
     clause, so none is ever printed empty): a provider and type the UI names, a hint, a client, and per

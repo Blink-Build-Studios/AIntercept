@@ -46,7 +46,9 @@ var corpusShapes = []string{
 	"anthropic/claude-code/account-profile", // the identity lookup's own endpoint
 	"anthropic/claude-code/account-bootstrap",
 	"anthropic/claude-code/account-usage",
-	"anthropic/claude-code/account-plugins", // a control-plane call naming the organization
+	"anthropic/claude-code/account-plugins",  // a control-plane call naming the organization
+	"anthropic/claude-code/worker",           // a cloud-session worker's GET of its session: its token's identity lookup (#135)
+	"anthropic/claude-code/worker-heartbeat", // a worker's heartbeat, naming the org in its header
 	"anthropic/claude-code/analytics",
 	"anthropic/claude-code/flags",
 	"anthropic/claude-code/ws-close",  // a WebSocket closed with a close frame
@@ -82,7 +84,8 @@ var corpusShapes = []string{
 	"openai/codex/analytics",
 	"openai/codex/metrics",
 	"openai/codex/usage",
-	"openai/codex/accounts-check", // the identity lookup's own endpoint
+	"openai/codex/accounts-check",           // the identity lookup's own endpoint
+	"openai/codex/accounts-check-workspace", // the same, gzip-encoded: a workspace is its entry's id (#150)
 	"openai/codex/catalog-models",
 	"openai/codex/catalog-plugins",
 	"openai/codex/mcp",

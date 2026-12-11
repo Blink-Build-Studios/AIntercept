@@ -1,0 +1,32 @@
+{
+  "method": "POST",
+  "host": "api.anthropic.com",
+  "path": "/v1/code/sessions/cse_00X0xxXXXxxxXX0x0X0XXXx1/worker/heartbeat",
+  "ip": "192.0.2.3",
+  "headers": {
+    ":authority": "api.anthropic.com",
+    ":method": "POST",
+    ":path": "/v1/code/sessions/cse_00X0xxXXXxxxXX0x0X0XXXx1/worker/heartbeat",
+    ":scheme": "https",
+    "accept": "*/*",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "anthropic-client-platform": "xxxxxx_xxxx_xxx",
+    "anthropic-version": "2023-06-01",
+    "authorization": "<redacted>",
+    "content-length": "147",
+    "content-type": "application/json",
+    "user-agent": "claude-code/2.1.335",
+    "x-ccr-ticket-session": "XXXX0XX-xXXxX000XxX0XxXxxx3-XXx_X0xXxxx0XXXX0x0XXXx-0XX_xXxxxx0XxxXxX0XxXXxX0XxXXXX0xXx_xXxXx000xX0XxXXX0xxxXxxxx-xxXXxXxX0xX0XXXxXXx0xx000x0x4-xxxXxXXxXXXxxxXX00XxxxXX0xxxxx00XXxxx5-XX0XXXX0-XxXXxxxXX0Xxx0XX00xxxXxXXxxxxX06-xXxXX0xXXxXxXxxx0xX00XxX00X0X0XxxXXx000xXXXxxxXXXXXX0xX00XxX_XxxxxXXX0xXXx00x00X0X_XxxXXxx0XXXx0xXXxXXxxX-X-XxxxX00XXXX0xXx0xxXXxxxXx0XXXXxXXXXX0xXXXxxXx7",
+    "x-forwarded-proto": "https"
+  },
+  "credential": {
+    "header": "authorization",
+    "scheme": "Bearer",
+    "kind": "anthropic_worker"
+  },
+  "body": "request-body.json",
+  "chunks": [
+    147,
+    0
+  ]
+}

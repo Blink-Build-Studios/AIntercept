@@ -78,3 +78,9 @@ field on_turn_start.request.mcp_tools_available: no captured response.create dec
 # TestRefusedUpgradeRecorded cover them meanwhile, on synthetic answers.
 shape anthropic/claude-desktop/error-401-empty: no 401 with no body in any capture
 shape anthropic/claude-desktop/ws-refused: no refused upgrade in any capture (claude.ai's dictation answered an empty 400, #156, before such calls were recorded)
+
+# A request with more than one credential (#150): recorded as such, keyed by
+# the one its provider authenticates with. TestCredentialPrecedence
+# (internal/events) and TestTransparentCredentialConflictRecorded
+# (internal/extproc) cover it on synthetic headers.
+field row.credential_conflict: no captured request carried two credentials

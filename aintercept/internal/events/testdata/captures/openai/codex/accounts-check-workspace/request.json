@@ -1,0 +1,39 @@
+{
+  "method": "GET",
+  "host": "chatgpt.com",
+  "path": "/backend-api/wham/accounts/check",
+  "ip": "192.0.2.2",
+  "headers": {
+    ":authority": "chatgpt.com",
+    ":method": "GET",
+    ":path": "/backend-api/wham/accounts/check",
+    ":scheme": "https",
+    "accept": "*/*",
+    "accept-encoding": "zstd,gzip",
+    "authorization": "<redacted>",
+    "chatgpt-account-id": "00000000-0000-4000-8000-000000000002",
+    "user-agent": "codex_cli_rs/0.177.1 (Ubuntu 24.4.0; x86_64) tmux-256color",
+    "x-forwarded-proto": "https"
+  },
+  "credential": {
+    "header": "authorization",
+    "scheme": "Bearer",
+    "kind": "chatgpt_jwt",
+    "claims": {
+      "client_id": "app_XXxxxXXX00x0XxXxXx0xxxx6",
+      "exp": 1797088555,
+      "https://api.openai.com/auth": {
+        "chatgpt_account_id": "00000000-0000-4000-8000-000000000002",
+        "chatgpt_plan_type": "value_1",
+        "chatgpt_user_id": "user-0XX0xXXxXXXXx0xXXXXXXxx3"
+      },
+      "https://api.openai.com/profile": {
+        "email": "person4@example.com"
+      },
+      "iss": "https://auth.openai.com",
+      "name": "Xxxxx Xxxx",
+      "session_id": "authsess_Xx0XXXX0X0XX0xXX0XXxXXx7",
+      "sub": "xxxxxx-xxxxx0|000000000000000000005"
+    }
+  }
+}

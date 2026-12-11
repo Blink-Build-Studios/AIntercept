@@ -307,7 +307,9 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // The lookup's target is fixed in the resolver: Host, :authority and
-// X-Forwarded-Host don't move it.
+// X-Forwarded-Host don't move it. The one template that takes an id from the
+// request, the cloud-session worker's, has its own test
+// (TestWorkerLookupTargetIsFixed); every other resolver's is a constant.
 func TestLookupTargetIsFixed(t *testing.T) {
 	rec := &recorder{}
 	c := New(Config{Lookup: true, Client: &http.Client{Transport: rec}})

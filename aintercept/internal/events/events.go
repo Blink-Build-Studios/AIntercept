@@ -11,6 +11,7 @@
 package events
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"net"
@@ -242,6 +243,12 @@ type Event struct {
 	// envoy_log, trace_call). Set on request-header, complete, WebSocket and
 	// disconnect rows.
 	EnvoyID string `json:"envoy_id,omitempty"`
+	// CredentialConflict is "multiple_credentials" when the request carried
+	// more than one credential (two sources, or one repeated with different
+	// values; CredentialConflict): its key hash names the one its provider
+	// authenticates with, which the provider may not. Set on request-header,
+	// complete, WebSocket and disconnect rows.
+	CredentialConflict string `json:"credential_conflict,omitempty"`
 	// clientEvents are parsed from an analytics request during deferred
 	// extraction; the processor fans each out as its own row.
 	clientEvents []ClientEvent
@@ -641,35 +648,6 @@ func RedactPath(p string) string {
 	return base + "?" + strings.Join(parts, "&") + frag
 }
 
-// queryAPIKey returns the value of the first credential-bearing query
-// parameter in p, or "".
-func queryAPIKey(p string) string {
-	q := strings.IndexByte(p, '?')
-	if q < 0 {
-		return ""
-	}
-	query := p[q+1:]
-	if h := strings.IndexByte(query, '#'); h >= 0 {
-		query = query[:h]
-	}
-	for _, part := range strings.Split(query, "&") {
-		name, value, hasValue := strings.Cut(part, "=")
-		if !hasValue || value == "" {
-			continue
-		}
-		if decoded, err := url.QueryUnescape(name); err == nil {
-			name = decoded
-		}
-		if _, bad := sensitiveQueryParams[strings.ToLower(name)]; bad {
-			if decoded, err := url.QueryUnescape(value); err == nil {
-				value = decoded
-			}
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
 // IsSensitiveHeader reports whether a header name must never be logged in clear.
 func IsSensitiveHeader(name string) bool {
 	_, bad := sensitiveHeaders[strings.ToLower(name)]
@@ -686,9 +664,11 @@ func IsSensitiveHeader(name string) bool {
 // cross-deployment correlation and offline dictionary attacks against known keys.
 // An empty salt still produces a usable (if un-salted) hash.
 //
-// Recognized sources, in order: `authorization: Bearer <key>` (OpenAI/Anthropic
-// SDKs), `x-api-key: <key>` (Anthropic), `api-key: <key>` (Azure),
-// `x-goog-api-key: <key>` and `?key=<key>` on the path (Gemini).
+// Recognized sources: `authorization: Bearer <key>` (OpenAI/Anthropic SDKs),
+// `x-api-key: <key>` (Anthropic), `api-key: <key>` (Azure), `x-goog-api-key:
+// <key>` and `?key=<key>` on the path (Gemini), a chat app's session cookie.
+// When a request carries more than one, the one its provider authenticates
+// with (credentialOrder); a blank one is never taken (readCredentials).
 func HashAPIKey(hdrs map[string]string, salt string) string {
 	key := extractAPIKey(hdrs)
 	if key == "" {
@@ -762,81 +742,172 @@ type Credential struct {
 }
 
 // APIKey is the raw credential a request carries (the one key_hash hashes),
-// or "". For identity lookups only (internal/identity): never stored.
+// or "": the one its provider authenticates with (credentialOrder), the
+// provider by the request's :authority (or Host). For identity lookups only
+// (internal/identity): never stored.
 func APIKey(hdrs map[string]string) string { return extractAPIKey(hdrs) }
 
-// extractAPIKey pulls the raw key from the recognized auth headers. Header lookup
-// is case-insensitive because upstream header maps are not normalized.
+// APIKeyAt is APIKey for a request to host, whatever its headers name.
+func APIKeyAt(host string, hdrs map[string]string) string {
+	return readCredentials(mapPairs(hdrs)).pick(host)
+}
+
+// extractAPIKey is APIKey: the request's credential, read from its headers as
+// CredentialConflict reads them (readCredentials).
 func extractAPIKey(hdrs map[string]string) string {
-	get := func(name string) string {
+	host := ""
+	for _, name := range []string{":authority", "host"} {
 		for k, v := range hdrs {
-			if strings.EqualFold(k, name) {
-				return v
+			if host == "" && strings.EqualFold(k, name) {
+				host = v
 			}
 		}
-		return ""
 	}
-	if v := get("authorization"); v != "" {
-		// Strip a "Bearer " / "Basic " scheme prefix if present.
-		if i := strings.IndexByte(v, ' '); i >= 0 {
-			return strings.TrimSpace(v[i+1:])
+	return APIKeyAt(host, hdrs)
+}
+
+// mapPairs are a header map's entries as pairs, in a fixed order (a map can
+// hold one name in two cases).
+func mapPairs(hdrs map[string]string) [][2]string {
+	out := make([][2]string, 0, len(hdrs))
+	for k, v := range hdrs {
+		out = append(out, [2]string{k, v})
+	}
+	slices.SortFunc(out, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
+	return out
+}
+
+// The credential sources a request can carry (credSet's keys).
+const (
+	srcAuthorization = "authorization"  // a bearer token (its scheme cut off)
+	srcXAPIKey       = "x-api-key"      // Anthropic's API key
+	srcAPIKey        = "api-key"        // Azure's
+	srcGoogKey       = "x-goog-api-key" // Gemini's
+	srcQuery         = "query"          // ?key= (Gemini), and the other credential query parameters
+	srcCookie        = "cookie:"        // a session cookie, by its name
+)
+
+// credSet are the credentials a request carries: each source's distinct
+// values, trimmed (Unicode white space, so a no-break space too), blank ones
+// left out, in the order sent.
+type credSet map[string][]string
+
+// readCredentials reads the credentials in a request's headers as sent
+// (repeats included, names in any case; Cookie headers are joined, since
+// HTTP/2 splits them). Everything that reads a request's credential reads it
+// here: the key hash, the identity lookup and CredentialConflict.
+func readCredentials(pairs [][2]string) credSet {
+	c := credSet{}
+	add := func(source, v string) {
+		if v = strings.TrimSpace(v); v != "" && !slices.Contains(c[source], v) {
+			c[source] = append(c[source], v)
 		}
-		return strings.TrimSpace(v)
 	}
-	if v := get("x-api-key"); v != "" {
-		return strings.TrimSpace(v)
-	}
-	if v := get("api-key"); v != "" {
-		return strings.TrimSpace(v)
-	}
-	if v := get("x-goog-api-key"); v != "" {
-		return strings.TrimSpace(v)
-	}
-	// Gemini also accepts the key as `?key=` on the request path.
-	if v := queryAPIKey(get(":path")); v != "" {
-		return v
+	var cookies []string
+	for _, p := range pairs {
+		name, v := strings.ToLower(p[0]), p[1]
+		switch name {
+		case srcAuthorization:
+			// A "Bearer " / "Basic " scheme is cut off.
+			if i := strings.IndexByte(v, ' '); i >= 0 {
+				v = v[i+1:]
+			}
+			add(name, v)
+		case srcXAPIKey, srcAPIKey, srcGoogKey:
+			add(name, v)
+		case ":path":
+			// Gemini also accepts the key as `?key=` on the request path.
+			for _, k := range queryAPIKeys(v) {
+				add(srcQuery, k)
+			}
+		case "cookie":
+			cookies = append(cookies, v)
+		}
 	}
 	// Browser chat apps authenticate with a session cookie instead; hashing it
-	// gives every request of a signed-in session one stable key_hash.
-	return sessionCookie(get("cookie"))
+	// gives every request of a signed-in session one stable key_hash. A cookie
+	// too large for one value may be split into chunks named "<name>.0",
+	// "<name>.1", … (NextAuth does this); those are joined in order.
+	var jar [][2]string
+	for _, part := range strings.Split(strings.Join(cookies, ";"), ";") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(part), "="); ok {
+			jar = append(jar, [2]string{k, v})
+		}
+	}
+	for _, name := range sessionCookies {
+		chunks := map[string]string{}
+		for _, kv := range jar {
+			if kv[0] == name {
+				add(srcCookie+name, kv[1])
+			} else if strings.HasPrefix(kv[0], name+".") {
+				chunks[kv[0]] = kv[1]
+			}
+		}
+		var joined strings.Builder
+		for i := 0; ; i++ {
+			v, ok := chunks[name+"."+strconv.Itoa(i)]
+			if !ok {
+				break
+			}
+			joined.WriteString(v)
+		}
+		if len(chunks) > 0 {
+			add(srcCookie+name, cmp.Or(joined.String(), "chunked"))
+		}
+	}
+	return c
+}
+
+// credentialOrder is the order a provider authenticates with the credentials
+// a request carries, when it carries more than one (issue #150): Anthropic
+// takes x-api-key before a bearer token, Gemini its key header, then the
+// query's; the rest (OpenAI, ChatGPT, any other host) the bearer token. A
+// session cookie is last everywhere: a browser sends one beside nothing else.
+func credentialOrder(host string) []string {
+	switch ProviderOf(host) {
+	case ProviderAnthropic:
+		return []string{srcXAPIKey, srcAuthorization, srcAPIKey, srcGoogKey, srcQuery}
+	case ProviderGoogle:
+		return []string{srcGoogKey, srcQuery, srcAuthorization, srcXAPIKey, srcAPIKey}
+	}
+	return []string{srcAuthorization, srcXAPIKey, srcAPIKey, srcGoogKey, srcQuery}
+}
+
+// pick is the credential a request to host authenticates with: the first
+// source in the provider's order (credentialOrder) that carries one, its
+// first value; else a session cookie's. "" when it carries none.
+func (c credSet) pick(host string) string {
+	for _, s := range credentialOrder(host) {
+		if vs := c[s]; len(vs) > 0 {
+			return vs[0]
+		}
+	}
+	for _, name := range sessionCookies {
+		if vs := c[srcCookie+name]; len(vs) > 0 {
+			return vs[0]
+		}
+	}
+	return ""
+}
+
+// multiple reports whether the request carries more than one credential: two
+// sources, or one source with two values.
+func (c credSet) multiple() bool {
+	if len(c) > 1 {
+		return true
+	}
+	for _, vs := range c {
+		if len(vs) > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // sessionCookies are the cookies that carry a chat app's signed-in session.
 var sessionCookies = []string{
 	"sessionKey",                       // claude.ai
 	"__Secure-next-auth.session-token", // chatgpt.com (when no bearer token is sent)
-}
-
-// sessionCookie returns the first session cookie's value in a Cookie header.
-// A cookie too large for one header value may be split into chunks named
-// "<name>.0", "<name>.1", … (NextAuth does this); those are joined in order.
-func sessionCookie(header string) string {
-	if header == "" {
-		return ""
-	}
-	vals := map[string]string{}
-	for _, part := range strings.Split(header, ";") {
-		if k, v, ok := strings.Cut(strings.TrimSpace(part), "="); ok {
-			vals[k] = v
-		}
-	}
-	for _, name := range sessionCookies {
-		if v := vals[name]; v != "" {
-			return v
-		}
-		var joined strings.Builder
-		for i := 0; ; i++ {
-			v, ok := vals[name+"."+strconv.Itoa(i)]
-			if !ok {
-				break
-			}
-			joined.WriteString(v)
-		}
-		if joined.Len() > 0 {
-			return joined.String()
-		}
-	}
-	return ""
 }
 
 // ClientIP returns the caller's source IP. Each header in trustedHeaders is
@@ -988,65 +1059,19 @@ type Verdict struct {
 // CredentialConflict is why a request's credential is ambiguous, or "": it
 // carries more than one credential source (Authorization, x-api-key,
 // api-key, x-goog-api-key, a `?key=` query, a session cookie), or one of them
-// repeated with different values. extractAPIKey hashes one of them by its own
-// order; the provider may authenticate with another (Anthropic prefers
-// x-api-key to a bearer), so the key hash wouldn't name the credential used.
-// pairs are the request's headers as sent, repeats included, names in any
-// case. Cookie headers are joined (HTTP/2 splits them).
+// repeated with different values. The key hash names the one its provider
+// authenticates with (credentialOrder), but a provider whose order isn't
+// known for sure may take another. pairs are the request's headers as sent,
+// repeats included, names in any case (readCredentials).
 func CredentialConflict(pairs [][2]string) string {
-	values := map[string][]string{} // source -> distinct values
-	add := func(source, v string) {
-		if v = strings.TrimSpace(v); v != "" && !slices.Contains(values[source], v) {
-			values[source] = append(values[source], v)
-		}
-	}
-	var cookies []string
-	for _, p := range pairs {
-		name, v := strings.ToLower(p[0]), p[1]
-		switch name {
-		case "authorization":
-			if i := strings.IndexByte(v, ' '); i >= 0 {
-				v = v[i+1:]
-			}
-			add(name, v)
-		case "x-api-key", "api-key", "x-goog-api-key":
-			add(name, v)
-		case ":path":
-			for _, k := range queryAPIKeys(v) {
-				add("query", k)
-			}
-		case "cookie":
-			cookies = append(cookies, v)
-		}
-	}
-	for _, part := range strings.Split(strings.Join(cookies, ";"), ";") {
-		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
-		if !ok {
-			continue
-		}
-		for _, name := range sessionCookies {
-			if k == name {
-				add("cookie:"+name, v)
-			} else if strings.HasPrefix(k, name+".") { // a chunk of a split session cookie
-				add("cookie:"+name, "chunked")
-			}
-		}
-	}
-	switch {
-	case len(values) > 1:
+	if readCredentials(pairs).multiple() {
 		return "multiple_credentials"
-	case len(values) == 1:
-		for _, vs := range values {
-			if len(vs) > 1 {
-				return "multiple_credentials"
-			}
-		}
 	}
 	return ""
 }
 
 // queryAPIKeys are every credential-bearing query parameter's value in a
-// path (queryAPIKey returns the first).
+// path.
 func queryAPIKeys(p string) []string {
 	q := strings.IndexByte(p, '?')
 	if q < 0 {
