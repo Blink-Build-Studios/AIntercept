@@ -226,9 +226,14 @@ class AuditSink:
         self._thread.start()
 
     def _run(self) -> None:
-        self.flush()
-        while not self._stop.wait(self.flush_seconds):
-            self.flush()
+        while True:
+            try:
+                self.flush()
+            except Exception:  # the spool unreadable, say: alarmed, and the uploads go on
+                self.stats["upload_failures"] += 1
+                log.exception("ALARM mcp audit: an upload pass failed; it's tried again")
+            if self._stop.wait(self.flush_seconds):
+                return
 
     def close(self) -> None:
         """Stops the uploads and flushes what's spooled (shutdown)."""

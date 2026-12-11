@@ -443,3 +443,24 @@ def test_arguments_are_kept_as_given_and_bounded():
     assert args == {"a": 1, "b": None, "c": '{"x": [1]}', "d": "y" * audit.ARG_BYTES} and cut == ["d"]
     many, cut = audit.arguments({f"k{i}": i for i in range(audit.ARG_KEYS + 3)})
     assert len(many) == audit.ARG_KEYS and cut == ["(+3 arguments)"]
+
+
+def test_the_uploads_go_on_after_a_failed_pass(tmp_path, monkeypatch, caplog):
+    """A pass that fails unexpectedly is alarmed, and the next one runs."""
+    sink = audit.AuditSink(LocalSource(tmp_path / "store"), "", tmp_path / "spool", pod="api-0", flush_seconds=0.01)
+    passes = []
+    real = sink.flush
+
+    def flaky():
+        passes.append(1)
+        if len(passes) == 1:
+            raise PermissionError("spool")
+        return real()
+
+    monkeypatch.setattr(sink, "flush", flaky)
+    with caplog.at_level(logging.INFO, logger="aintercept_api"):
+        sink.start()
+        assert wait_for(lambda: len(passes) >= 3)
+        sink.close()
+    assert sink.stats["upload_failures"] == 1
+    assert any("ALARM mcp audit: an upload pass failed" in r.getMessage() for r in caplog.records)
