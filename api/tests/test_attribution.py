@@ -29,6 +29,12 @@ CODEX = "codex_exec/0.164.0 (Mac OS 15.3.1; arm64)"
 _minutes = itertools.count()
 
 
+def reset_clock() -> None:
+    """Start `at` over at 08:00 (conftest does it before each test)."""
+    global _minutes
+    _minutes = itertools.count()
+
+
 def at(day: str, minute: int | None = None) -> str:
     """A time on `day` (2026-10-25), each call a minute apart unless given."""
     m = next(_minutes) % 600 if minute is None else minute

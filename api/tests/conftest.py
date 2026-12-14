@@ -19,6 +19,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -56,6 +57,19 @@ def make_client(store, **kwargs) -> TestClient:
     """A client with the frozen clock and query id."""
     app = create_app(store=store, clock=lambda: FROZEN_NOW, query_id=lambda: FROZEN_QUERY_ID)
     return TestClient(app, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _attribution_clock() -> None:
+    """Each test starts the attribution helpers' clock (tests/test_attribution.py `at`) at 08:00.
+
+    The clock is a module-level counter, so without this a test's times depended on how many calls
+    the tests before it in the same process had made. pytest-xdist groups the test files by worker,
+    and the number of workers follows the CPU count: `make regen` wrote different samples on a
+    2-CPU machine than on a 4-CPU one. Looked up, not imported: that module imports this one."""
+    module = sys.modules.get("tests.test_attribution")
+    if module is not None:
+        module.reset_clock()
 
 
 @pytest.fixture(scope="session")

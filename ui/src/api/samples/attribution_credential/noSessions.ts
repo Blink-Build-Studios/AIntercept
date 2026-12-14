@@ -91,7 +91,7 @@ const sample: components["schemas"]["CredentialDetailResponse"] = {
     "firstSeen": "2026-10-28T08:00:00Z",
     "host": "api.anthropic.com",
     "keyHint": "sk-ant\u2026a3f9",
-    "lastSeen": "2026-10-28T15:40:00Z",
+    "lastSeen": "2026-10-28T11:44:00Z",
     "lookups": [
       {
         "at": "2026-10-28T08:00:00Z",
@@ -119,7 +119,7 @@ const sample: components["schemas"]["CredentialDetailResponse"] = {
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
     "from": "2026-10-21T18:00:00Z",
-    "lastDataAt": "2026-10-28T15:40:00Z",
+    "lastDataAt": "2026-10-28T11:44:00Z",
     "page": null,
     "pageSize": null,
     "to": null,
