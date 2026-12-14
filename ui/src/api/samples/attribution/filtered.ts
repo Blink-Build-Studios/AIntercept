@@ -238,7 +238,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
           "firstSeen": "2026-10-28T08:00:00Z",
           "host": "api.anthropic.com",
           "keyHint": "sk-ant\u2026a3f9",
-          "lastSeen": "2026-10-28T17:30:00Z",
+          "lastSeen": "2026-10-28T11:44:00Z",
           "modelCalls": 3,
           "org": {
             "name": "Northwind Labs"
@@ -263,7 +263,7 @@ const sample: components["schemas"]["AttributionResponse"] = {
   "meta": {
     "asOf": "2026-11-04T18:05:00Z",
     "from": "2026-10-21T18:00:00Z",
-    "lastDataAt": "2026-11-04T17:15:00Z",
+    "lastDataAt": "2026-11-04T12:00:00Z",
     "page": 1,
     "pageSize": 20,
     "to": null,
